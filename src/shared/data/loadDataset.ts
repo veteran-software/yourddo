@@ -8,9 +8,12 @@ interface ManualPayload extends DatasetFile {
   name: string
 }
 
-interface LatestRelease {
+export interface DataRevision {
   gameVersion: string
   dataVersion: number
+}
+
+interface LatestRelease extends DataRevision {
   baseUrl: string
 }
 
@@ -134,6 +137,11 @@ const loadLatestRelease = (): Promise<LatestRelease> => {
       throw cause
     })
   return latestPromise
+}
+
+export const loadDataRevision = async (): Promise<DataRevision> => {
+  const { gameVersion, dataVersion } = await loadLatestRelease()
+  return { gameVersion, dataVersion }
 }
 
 export const loadGameVersion = async (): Promise<string> => (await loadLatestRelease()).gameVersion

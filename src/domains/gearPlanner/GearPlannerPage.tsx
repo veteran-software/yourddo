@@ -17,6 +17,8 @@ import LoadoutComparison from './components/LoadoutComparison'
 import AugmentsTool from './tools/AugmentsTool'
 import FarmingTool from './tools/FarmingTool'
 import { IconFlag } from '@tabler/icons-react'
+import BuildDataChangesTool from './tools/BuildDataChangesTool'
+import { useBuildRevision } from './buildRevision'
 import LevelMilestonesTool from './tools/LevelMilestonesTool'
 import LevelRangeInputs, { type LevelRange } from './components/LevelRangeInputs'
 import FocusStatEditor from './tools/FocusStatEditor'
@@ -77,6 +79,7 @@ import {
   UnstyledButton
 } from '@mantine/core'
 import {
+  IconArrowsDiff,
   IconCopy,
   IconHistory,
   IconColumns2,
@@ -1350,6 +1353,8 @@ const GearPlannerWorkspace = () => {
       effectiveAugmentSlots
     ]
   )
+  const revision = dataState.status === 'ready' ? dataState.data.revision : undefined
+  const buildReport = useBuildRevision(revision, activeSetup, allEffects, ownerSets)
   const setState = ownerSets[owner]
   const baseEffects = useMemo(
     () => allEffects.filter((effect) => effect.slot && slotOwner(effect.slot) === owner),
@@ -1584,6 +1589,21 @@ const GearPlannerWorkspace = () => {
             label: 'History',
             icon: <IconHistory stroke={2} />,
             content: <PlannerHistoryTool entries={history.entries} />
+          },
+          {
+            id: 'build-data-changes',
+            label: 'Build data changes',
+            icon: <IconArrowsDiff stroke={2} />,
+            content: (
+              <Stack p='md'>
+                <BuildDataChangesTool
+                  key={activeSetup.id}
+                  revision={revision}
+                  report={buildReport}
+                  hasGear={Object.values(equipment).some(Boolean)}
+                />
+              </Stack>
+            )
           },
           {
             id: 'sharing',

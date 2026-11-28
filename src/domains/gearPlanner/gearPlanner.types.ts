@@ -170,6 +170,7 @@ export interface GearPlannerSourceDataset {
 }
 
 export interface GearPlannerData {
+  revision?: import('../../shared/data/loadDataset').DataRevision
   enchantmentNames?: readonly string[]
   augmentEnchantmentNames?: readonly string[]
   enchantmentAliases?: ReadonlyMap<string, string>

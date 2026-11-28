@@ -9,7 +9,7 @@ import { loadOptionalSlaveLordsData } from '../slaveLords/loadSlaveLordsData'
 import type { GearPlannerStandardSetDefinition } from './standardSetDefinitions.ts'
 import { slaveLordsSetDefinitions } from './slaveLordsCrafting'
 import { craftItemKey, type GearCraftingData } from './crafting.ts'
-import { hasDatasetFile, loadDatasetFile } from '../../shared/data/loadDataset.ts'
+import { hasDatasetFile, loadDataRevision, loadDatasetFile } from '../../shared/data/loadDataset.ts'
 import { loadNearlyFinishedRecipes } from '../nearlyFinished/loadRecipes'
 import { loadNativeNamedUpgrades } from './nativeUpgradeData'
 import { loadNearlyCompleteRecipes } from '../nearlyComplete/recipes'
@@ -337,6 +337,7 @@ export const loadGearPlannerData = async (): Promise<import('./gearPlanner.types
   for (const set of slaveLords ? slaveLordsSetDefinitions(slaveLords) : []) standardSets.set(set.name, set)
   return {
     ...normalized,
+    revision: await loadDataRevision(),
     enchantmentAliases: itemCatalog.aliases,
     enchantmentNames: itemCatalog.enchantmentNames,
     augmentEnchantmentNames: sockets.enchantmentNames,
