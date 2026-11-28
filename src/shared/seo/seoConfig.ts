@@ -22,6 +22,11 @@ const ROUTE_SEO_DATA = [
     'Search your Dungeon Helper Trove inventory for DDO gear, ingredients, and storage locations.'
   ],
   [
+    '/set-reference',
+    'DDO Set & Effect Reference | YourDDO',
+    'Find DDO set bonus effects, piece thresholds, and qualifying equipment, augments, and filigrees.'
+  ],
+  [
     '/essence-crafting',
     'DDO Essence Crafting Planner | YourDDO',
     'Browse and plan Essence Crafting recipes, augment options, and item upgrades with the YourDDO crafting tool.'

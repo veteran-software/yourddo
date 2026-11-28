@@ -24,6 +24,7 @@ export const navigation: NavigationGroup[] = [
     items: [
       { label: 'Gear Planner', path: '/gear-planner' },
       { label: 'Inventory Explorer', path: '/inventory-explorer' },
+      { label: 'Set & Effect Reference', path: '/set-reference' },
       { label: 'Saga Tracker', path: '/saga-tracker' }
     ]
   },

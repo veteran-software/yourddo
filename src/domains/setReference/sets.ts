@@ -1,0 +1,101 @@
+import { filigreeSetNames } from '../gearPlanner/filigrees'
+import type { GearPlannerData, GearPlannerSetBonus } from '../gearPlanner/gearPlanner.types'
+import { formatGearPlannerSetEffect } from '../gearPlanner/sets'
+import type { GearPlannerStandardSetDefinition } from '../gearPlanner/standardSetDefinitions'
+
+interface SetMember {
+  name: string
+  level: number
+  sources: Set<string>
+}
+
+interface ReferenceSet extends GearPlannerStandardSetDefinition {
+  key: string
+  kind: 'Gear' | 'Filigree'
+  members: Map<string, SetMember>
+}
+
+const normalized = (text: string) => text.toLowerCase().trim()
+
+export function referenceSets(
+  data: Pick<GearPlannerData, 'standardSets' | 'filigreeSetDefinitions' | 'items' | 'augments' | 'filigrees'>
+) {
+  const gear = [...(data.standardSets ?? [])].map(([id, set]): ReferenceSet => ({
+    ...set,
+    key: 'gear:' + String(id),
+    kind: 'Gear',
+    members: new Map()
+  }))
+  const filigreeSets = data.filigreeSetDefinitions.map((set): ReferenceSet => ({
+    ...set,
+    key: 'filigree:' + set.name,
+    kind: 'Filigree',
+    members: new Map()
+  }))
+  const gearByName = Map.groupBy(gear, (set) => normalized(set.name))
+  const gearByKey = new Map(gear.map((set) => [set.key, set]))
+  const filigreeByName = new Map(filigreeSets.map((set) => [normalized(set.name), set]))
+
+  const addMember = (set: ReferenceSet | undefined, key: string, name: string, level: number, source: string) => {
+    if (!set) return
+    const member = set.members.get(key)
+    if (member) member.sources.add(source)
+    else set.members.set(key, { name, level, sources: new Set([source]) })
+  }
+
+  const gearSetFor = (bonus: GearPlannerSetBonus) => {
+    const exact = gearByKey.get('gear:' + String(bonus.id))
+    if (exact) return exact
+    const matches = gearByName.get(normalized(bonus.name))
+    return matches?.length === 1 ? matches[0] : undefined
+  }
+
+  const itemNamesById = new Map<number, string>()
+  for (const item of data.items) {
+    if (item.source.catalogId !== undefined) itemNamesById.set(item.source.catalogId, item.source.name)
+    for (const bonus of item.source.setBonus ?? []) {
+      addMember(
+        gearSetFor(bonus),
+        JSON.stringify([item.source.catalogId, item.source.name, item.minimumLevel]),
+        item.source.name,
+        item.minimumLevel,
+        item.slot
+      )
+    }
+  }
+  for (const augment of data.augments) {
+    for (const bonus of augment.setBonus ?? []) {
+      addMember(
+        gearSetFor(bonus),
+        'augment:' + augment.name,
+        augment.name,
+        augment.minLevel,
+        augment.augmentType + ' augment'
+      )
+    }
+  }
+  for (const filigree of data.filigrees) {
+    for (const group of filigreeSetNames(filigree)) {
+      addMember(filigreeByName.get(normalized(group)), filigree.id, filigree.name, filigree.minimumLevel, 'Filigree')
+    }
+  }
+  return [...gear, ...filigreeSets]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((set) => {
+      const members = [...set.members.values()].sort((a, b) => a.name.localeCompare(b.name) || a.level - b.level)
+      const thresholds = [...set.thresholds]
+        .sort((a, b) => a.threshold - b.threshold)
+        .map((tier) => ({
+          ...tier,
+          requiredItem: tier.requiredItemId === undefined ? undefined : itemNamesById.get(tier.requiredItemId)
+        }))
+      const search = normalized(
+        [
+          set.name,
+          ...thresholds.flatMap((tier) => tier.effects.map(formatGearPlannerSetEffect)),
+          ...members.map((member) => member.name)
+        ].join(' ')
+      )
+      return { ...set, members, thresholds, search }
+    })
+}

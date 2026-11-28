@@ -24,6 +24,8 @@ customHeaders:
   - { pattern: '/incredible-potential/', headers: *pageHeaders }
   - { pattern: '/inventory-explorer', headers: *pageHeaders }
   - { pattern: '/inventory-explorer/', headers: *pageHeaders }
+  - { pattern: '/set-reference', headers: *pageHeaders }
+  - { pattern: '/set-reference/', headers: *pageHeaders }
   - { pattern: '/legendary-green-steel', headers: *pageHeaders }
   - { pattern: '/legendary-green-steel/', headers: *pageHeaders }
   - { pattern: '/monastery-of-the-scorpion', headers: *pageHeaders }

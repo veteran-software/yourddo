@@ -9,6 +9,7 @@ const routes = [
   ['/essence-crafting', 'essenceCrafting/EssenceCraftingPage'],
   ['/gear-planner', 'gearPlanner/GearPlannerPage'],
   ['/inventory-explorer', 'inventoryExplorer/InventoryExplorerPage'],
+  ['/set-reference', 'setReference/SetReferencePage'],
   ['/green-steel', 'heroicGreenSteel/HeroicGreenSteelPage'],
   ['/legendary-green-steel', 'legendaryGreenSteel/LegendaryGreenSteelPage'],
   ['/alchemical', 'alchemical/AlchemicalPage'],
