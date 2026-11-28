@@ -1,9 +1,18 @@
-import { gearPlannerCharacterSlots, type GearPlannerItem, type GearPlannerSlot } from './gearPlanner.types'
+import {
+  gearPlannerCharacterSlots,
+  type GearPlannerData,
+  type GearPlannerItem,
+  type GearPlannerSlot
+} from './gearPlanner.types'
 import {
   createEmptyGearPlannerSelectionState,
   equipGearPlannerItemInSelection,
-  type GearPlannerEquipment
+  setGearPlannerSlottedAugment,
+  type GearPlannerSelectionState
 } from './planner'
+import { gearPlannerAugmentIdentity, isCompatibleGearPlannerAugment } from './augments'
+import { applyGearCraft, gearCraftGroups } from './crafting'
+import { getEffectiveGearPlannerAugmentSlots } from './reforging'
 import { createGearPlannerSetup, nextSetupName, type GearPlannerSetupsState } from './setups'
 import type { TroveEquippedItem } from './troveV5'
 
@@ -37,15 +46,69 @@ function catalogIdentity(item: GearPlannerItem) {
   return JSON.stringify([item.sourceFile, pageTitle ?? name, item.minimumLevel])
 }
 
-interface EquippedLoadout {
+interface EquippedLoadout extends Pick<GearPlannerSelectionState, 'equipment' | 'slottedAugments'> {
   character: string
-  equipment: GearPlannerEquipment
 }
 
-export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], catalog: readonly GearPlannerItem[]) {
+function applyTroveModifications(
+  selection: GearPlannerSelectionState,
+  base: GearPlannerItem,
+  row: TroveEquippedItem,
+  data: GearPlannerData,
+  report: (name: string, reason: string) => void
+) {
+  const baseEffects = new Set(base.source.enchantments?.map(({ name }) => nameKey(name)))
+  const extraEffects = new Set(row.effectNames?.map(nameKey).filter((label) => !baseEffects.has(label)))
+  const understood = new Set<string>()
+  let item = base
+  for (const group of gearCraftGroups(item, data.crafting)) {
+    const candidates = group.choices.flatMap((choice) => {
+      const label = nameKey(choice.label)
+      const heard = (row.upgrades ?? []).find((kind) => {
+        if (group.system === 'mythic') return /^Mythic\b/i.test(kind) && choice.label === /\+\d+$/.exec(kind)?.[0]
+        return nameKey(kind) === label && !baseEffects.has(label)
+      })
+      // A full recipe label can identify an upgrade when the item's own effects differ from its catalog base.
+      return heard || (label.length >= 5 && extraEffects.has(label)) ? [{ choice, heard }] : []
+    })
+    if (candidates.length !== 1) continue
+    const { choice, heard } = candidates[0]
+    const updated = applyGearCraft(item, group, choice.id, data.crafting)
+    if (updated !== item && heard) understood.add(heard)
+    item = updated
+  }
+  for (const label of row.upgrades ?? []) {
+    if (!understood.has(label) && !nameKey(item.source.name).endsWith('(' + nameKey(label) + ')')) {
+      report(row.name, 'Review upgrade ' + label)
+    }
+  }
+
+  let next = item === base ? selection : { ...selection, equipment: { ...selection.equipment, [item.slot]: item } }
+  const sockets = getEffectiveGearPlannerAugmentSlots(item, undefined, data.reforging)
+  for (const { name, socket } of row.slottedAugments ?? []) {
+    const augments = data.augments.filter((augment) => nameKey(augment.name) === nameKey(name))
+    const position = socket && slotKey(socket.replace(/augment slot$/i, '').trim())
+    const matches = sockets.flatMap((slot, index) => {
+      if (next.slottedAugments[item.id]?.[index]) return []
+      if (position && slotKey(slot.name ?? '') !== slotKey(socket) && slotKey(slot.augmentType) !== position) return []
+      return augments
+        .filter((augment) => isCompatibleGearPlannerAugment(slot, augment))
+        .map((augment) => ({ augment, index }))
+    })
+    if (matches.length === 1) {
+      const [{ augment, index }] = matches
+      next = setGearPlannerSlottedAugment(next, item.id, index, augment, sockets)
+    } else {
+      report(row.name, 'Review slotted augment ' + name)
+    }
+  }
+  return next
+}
+
+export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], data: GearPlannerData) {
   const equippedNames = new Set(equipped.map(({ name }) => nameKey(name)))
   const byName = Map.groupBy(
-    catalog.filter(({ source }) => equippedNames.has(nameKey(source.name))),
+    data.items.filter(({ source }) => equippedNames.has(nameKey(source.name))),
     ({ source }) => nameKey(source.name)
   )
   const loadouts: EquippedLoadout[] = []
@@ -58,7 +121,8 @@ export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], cat
       continue
     }
     const report = (name: string, reason: string) => issues.push(character + ' · ' + name + ' · ' + reason)
-    const matches = rows.flatMap(({ name, slots: reportedSlots, minimumLevel }) => {
+    const matches = rows.flatMap((row) => {
+      const { name, slots: reportedSlots, minimumLevel } = row
       const named = byName.get(nameKey(name)) ?? []
       const hinted = new Set(reportedSlots.flatMap((slot) => slots.get(slotKey(slot)) ?? []))
       const allowed = named.filter(
@@ -81,28 +145,28 @@ export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], cat
       }
       const bySlot = new Map(candidates.map((item) => [item.slot, item]))
       const choices = gearPlannerCharacterSlots.flatMap((slot) => bySlot.get(slot) ?? [])
-      return [{ name, choices }]
+      return [{ row, choices }]
     })
     const slotOrder = (item: GearPlannerItem) => gearPlannerCharacterSlots.findIndex((slot) => slot === item.slot)
     matches.sort((a, b) => a.choices.length - b.choices.length || slotOrder(a.choices[0]) - slotOrder(b.choices[0]))
     let selection = createEmptyGearPlannerSelectionState()
-    for (const { name, choices } of matches) {
+    for (const { row, choices } of matches) {
       const available = choices.filter(({ slot }) => !selection.equipment[slot])
       let placed = false
       for (const item of available) {
         const next = equipGearPlannerItemInSelection(selection, item.slot, item)
         if (next === selection || (selection.equipment['Off Hand'] && !next.equipment['Off Hand'])) continue
         if (available.length > 1) inferred += 1
-        selection = next
+        selection = applyTroveModifications(next, item, row, data, report)
         placed = true
         break
       }
       if (!placed && !(choices.length === 1 && selection.equipment[choices[0].slot]?.id === choices[0].id)) {
-        report(name, 'Could not place alongside the other equipped items')
+        report(row.name, 'Could not place alongside the other equipped items')
       }
     }
     if (gearPlannerCharacterSlots.some((slot) => selection.equipment[slot])) {
-      loadouts.push({ character, equipment: selection.equipment })
+      loadouts.push({ character, equipment: selection.equipment, slottedAugments: selection.slottedAugments })
     }
   }
   return { loadouts, issues, inferred }
@@ -114,19 +178,38 @@ export function addTroveLoadouts(
 ): GearPlannerSetupsState {
   const setups = [...state.setups]
   let activeSetupId: string | undefined
-  for (const { character, equipment, id } of loadouts) {
+  for (const { character, equipment, slottedAugments, id } of loadouts) {
     const prefix = 'trove-equipped:' + JSON.stringify(nameKey(character)) + ':'
     const existing = setups.find(
       (setup) =>
         setup.id.startsWith(prefix) &&
-        gearPlannerCharacterSlots.every((slot) => setup.equipment[slot]?.id === equipment[slot]?.id)
+        gearPlannerCharacterSlots.every((slot) => {
+          const left = setup.equipment[slot]
+          const right = equipment[slot]
+          if (!left || !right) return left === right
+          const crafts = (item: GearPlannerItem) =>
+            item.crafts
+              ?.map(({ system, id: choiceId }) => system + ':' + choiceId)
+              .sort()
+              .join('|') ?? ''
+          const augments = (record: GearPlannerSelectionState['slottedAugments'], item: GearPlannerItem) =>
+            Object.entries(record[item.id] ?? {}).map(([index, augment]) => [
+              index,
+              gearPlannerAugmentIdentity(augment)
+            ])
+          return (
+            left.id === right.id &&
+            crafts(left) === crafts(right) &&
+            JSON.stringify(augments(setup.slottedAugments, left)) === JSON.stringify(augments(slottedAugments, right))
+          )
+        })
     )
     if (existing) {
       activeSetupId ??= existing.id
       continue
     }
     const setup = createGearPlannerSetup(prefix + id, nextSetupName(setups, 'Equipped · ' + character))
-    setups.push({ ...setup, equipment })
+    setups.push({ ...setup, equipment, slottedAugments })
     activeSetupId ??= setup.id
   }
   if (!activeSetupId || (setups.length === state.setups.length && activeSetupId === state.activeSetupId)) return state

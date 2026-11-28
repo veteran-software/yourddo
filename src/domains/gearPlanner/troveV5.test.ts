@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { importTroveV5 } from './troveV5'
+import { importTroveV5, readPendingTroveEquipped } from './troveV5'
 
 const snapshot = (name: string, data: unknown) => new File([JSON.stringify(data)], name)
 const bank = (name: string) => ({
@@ -29,7 +29,7 @@ describe('Trove v5 inventory', () => {
     const { inventory, equipped, fileCount } = await importTroveV5(files)
     expect(fileCount).toBe(4)
     expect(equipped).toEqual([
-      { character: 'Character', name: 'Helm', slots: ['Head'] },
+      { character: 'Character', name: 'Helm', slots: ['Head'], effectNames: ['Insight'] },
       { character: 'Character', name: 'Helm', slots: ['Head'] }
     ])
     expect(Object.fromEntries(inventory)).toEqual({
@@ -43,6 +43,48 @@ describe('Trove v5 inventory', () => {
       ingot: ['Shared Crafting Bank · Tab name · Page 1']
     })
   })
+  it('keeps detected item upgrades and filled sockets in the pending character import', async () => {
+    const { equipped } = await importTroveV5([
+      snapshot('hero-inventory.json', {
+        Name: 'Hero',
+        Inventory: [
+          {
+            Name: 'Ring (Unsuppressed)',
+            Container: 'Equipped',
+            Effects: [
+              { Name: 'Mythic Ring Boost +1' },
+              { Name: 'Reaper Enchantment: Power' },
+              { Name: 'Upgradeable Item (Black Abbot)' }
+            ],
+            AugmentSlots: [
+              { Name: 'Green Augment Slot', Effect: { Name: 'Topaz of Electric Resistance 10' } },
+              { Color: 'Red' },
+              { Color: 'Blue', Effect: null }
+            ]
+          },
+          {
+            Name: 'Helm',
+            Container: 'Equipped',
+            Effects: [{ Name: 'Nearly Complete: Insightful Ability Score' }],
+            AugmentSlots: [{ Color: 'Yellow' }]
+          }
+        ]
+      })
+    ])
+    expect(equipped).toEqual([
+      {
+        character: 'Hero',
+        name: 'Ring (Unsuppressed)',
+        slots: [],
+        effectNames: ['Mythic Ring Boost +1', 'Reaper Enchantment: Power', 'Upgradeable Item (Black Abbot)'],
+        upgrades: ['Unsuppressed', 'Mythic Ring Boost +1', 'Reaper Enchantment: Power'],
+        slottedAugments: [{ name: 'Topaz of Electric Resistance 10', socket: 'Green Augment Slot' }]
+      },
+      { character: 'Hero', name: 'Helm', slots: [], effectNames: ['Nearly Complete: Insightful Ability Score'] }
+    ])
+    expect(readPendingTroveEquipped(JSON.stringify(equipped))).toEqual(equipped)
+  })
+
   it('imports bank-level items alongside older paged snapshots without counting tab reports', async () => {
     const { inventory, fileCount } = await importTroveV5([
       snapshot('account.json', {

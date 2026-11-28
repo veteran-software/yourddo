@@ -697,7 +697,10 @@ describe('GearPlannerPage', () => {
   it('creates only the selected Trove v5 setups and reuses an identical import', async () => {
     const items = [
       item('helm', gearPlannerSlots.head, 'Quiet Helm', 10),
-      item('epic-helm', gearPlannerSlots.head, 'Quiet Helm', 20),
+      {
+        ...item('epic-helm', gearPlannerSlots.head, 'Quiet Helm', 20),
+        source: { name: 'Quiet Helm', type: 'Helmet', minLevel: 20, augments: [{ augmentType: 'Green' }] }
+      },
       item('first-ring', gearPlannerSlots.firstFinger, 'Quiet Ring'),
       item('second-ring', gearPlannerSlots.secondFinger, 'Quiet Ring'),
       item('spare', gearPlannerSlots.eyes, 'Spare Goggles')
@@ -712,7 +715,14 @@ describe('GearPlannerPage', () => {
       snapshot('robin-inventory.json', {
         Name: 'Robin',
         Inventory: [
-          { Name: 'Quiet Helm', Container: 'Equipped', EquipsTo: ['Head'], MinimumLevel: 20 },
+          {
+            Name: 'Quiet Helm',
+            Container: 'Equipped',
+            EquipsTo: ['Head'],
+            MinimumLevel: 20,
+            Effects: [{ Name: 'Mythic Head Boost +2' }],
+            AugmentSlots: [{ Name: 'Green Augment Slot', Effect: { Name: 'Topaz of Electric Resistance 10' } }]
+          },
           { Name: 'Quiet Ring', Container: 'Equipped', EquipsTo: ['Finger2'] },
           { Name: 'Unknown Gear', Container: 'Equipped', EquipsTo: ['Neck'] },
           { Name: 'Spare Goggles', Container: 'Inventory' }
@@ -722,7 +732,17 @@ describe('GearPlannerPage', () => {
         Inventory: [{ CharacterName: 'Dara', Name: 'Quiet Helm', Container: 'Equipped', MinLevel: 10 }]
       })
     ]
-    await renderReadyPage(dataWithItems(items))
+    await renderReadyPage(
+      dataWithItems(items, [
+        {
+          name: 'Topaz of Electric Resistance 10',
+          augmentType: 'Yellow',
+          minLevel: 1,
+          effectsAdded: [{ name: 'Electric Resistance', modifier: 10 }],
+          source: { id: 491 }
+        }
+      ])
+    )
     const upload = async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Import Trove' }))
       const dialog = await screen.findByRole('dialog', { name: 'DH Trove Import' })
@@ -744,6 +764,13 @@ describe('GearPlannerPage', () => {
       target: { value: 'rob' }
     })
     expect(picker.queryByRole('checkbox', { name: 'Dara' })).toBeNull()
+    expect(picker.getByText(/1 with boosts or upgrades · 1 slotted augment/)).toBeTruthy()
+    const details = picker.getByText('Upgrades and augments')
+    fireEvent.click(details)
+    expect(details.closest('details')?.open).toBe(true)
+    expect(picker.getByText('Mythic Head Boost +2')).toBeTruthy()
+    expect(picker.getByText('Green Augment Slot · Topaz of Electric Resistance 10')).toBeTruthy()
+    expect(picker.getByRole<HTMLButtonElement>('button', { name: 'Create setups' }).disabled).toBe(true)
     fireEvent.click(picker.getByRole('checkbox', { name: 'Robin' }))
     fireEvent.click(picker.getByRole('button', { name: 'Create 1 setup' }))
     expect(await screen.findByText('Equipped setup ready for 1 character.')).toBeTruthy()
@@ -759,6 +786,8 @@ describe('GearPlannerPage', () => {
     await waitFor(() => {
       const saved = localStorage.getItem(GEAR_PLANNER_STORAGE_KEY) ?? ''
       expect(saved).toContain('epic-helm')
+      expect(saved).toContain('augment:491')
+      expect(saved).toContain('mythic')
     })
     const repeat = await upload()
     fireEvent.click(repeat.getByRole('checkbox', { name: 'Robin' }))

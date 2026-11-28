@@ -1694,7 +1694,7 @@ const GearPlannerWorkspace = () => {
   const [troveReport, setTroveReport] = useState<EquippedImportReport | null>(null)
   const confirmTroveLoadouts = (selected: readonly TroveEquippedItem[], batch: readonly TroveEquippedItem[]) => {
     if (dataState.status !== 'ready') return
-    const { loadouts, issues, inferred } = resolveTroveLoadouts(selected, dataState.data.items)
+    const { loadouts, issues, inferred } = resolveTroveLoadouts(selected, dataState.data)
     const drafts = loadouts.map((loadout) => ({ ...loadout, id: createGearPlannerSetupId() }))
     if (addTroveLoadouts(plannerState, drafts) !== plannerState) {
       appliedTroveRows.current = batch
