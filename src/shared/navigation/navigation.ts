@@ -23,6 +23,7 @@ export const navigation: NavigationGroup[] = [
     icon: IconTool,
     items: [
       { label: 'Gear Planner', path: '/gear-planner' },
+      { label: 'Inventory Explorer', path: '/inventory-explorer' },
       { label: 'Saga Tracker', path: '/saga-tracker' }
     ]
   },

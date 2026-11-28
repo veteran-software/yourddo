@@ -17,6 +17,11 @@ const ROUTE_SEO_DATA = [
     'Plan DDO gear setups, augment slots, set bonuses, filigrees, and item conflicts with the YourDDO Gear Planner.'
   ],
   [
+    '/inventory-explorer',
+    'DDO Inventory Explorer | YourDDO',
+    'Search your Dungeon Helper Trove inventory for DDO gear, ingredients, and storage locations.'
+  ],
+  [
     '/essence-crafting',
     'DDO Essence Crafting Planner | YourDDO',
     'Browse and plan Essence Crafting recipes, augment options, and item upgrades with the YourDDO crafting tool.'

@@ -107,7 +107,9 @@ const AppLayout = ({ develop }: { develop: boolean }) => {
 
             <Group gap='xs' wrap='nowrap' style={{ flexShrink: 0 }}>
               <ThemeSwitch />
-              {pathname !== '/gear-planner' && <TroveImport compact />}
+              {!['/gear-planner', '/inventory-explorer'].includes(pathname.replace(/\/+$/, '')) && (
+                <TroveImport compact />
+              )}
               {!mobileOpened && (
                 <ServerStatusShortcut
                   live={status.live}

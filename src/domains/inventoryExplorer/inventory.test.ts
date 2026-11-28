@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest'
+import { TroveSnapshot } from '../gearPlanner/trove'
+import { filterInventory, inventoryEntries } from './inventory'
+
+describe('Inventory Explorer', () => {
+  it('totals the visible stock and leaves earlier imports with unknown quantities', () => {
+    const inventory = new TroveSnapshot()
+    inventory.record('Magic Item Essence', 'Robin (Inventory)', 'Robin', 7, 'BtC')
+    inventory.record('Magic Item Essence', 'Shared Crafting Bank · Main', '', 80, 'BtA')
+    inventory.set('old item', ['Robin (Bank)'])
+    const entries = inventoryEntries(inventory)
+    const filter = { query: '', character: null, storage: null, binding: null }
+    expect(filterInventory(entries, filter).map(({ name, total }) => [name, total])).toEqual([
+      ['Magic Item Essence', 87],
+      ['old item', null]
+    ])
+    expect(filterInventory(entries, { ...filter, query: 'essence', storage: 'Shared Crafting Bank' })[0].total).toBe(80)
+    expect(
+      filterInventory(entries, { ...filter, query: 'essence', character: 'Robin', binding: 'character' })[0].total
+    ).toBe(7)
+  })
+})

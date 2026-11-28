@@ -8,6 +8,7 @@ const routes = [
   ['/dinosaur-bone', 'dinosaurBone/DinosaurBonePage'],
   ['/essence-crafting', 'essenceCrafting/EssenceCraftingPage'],
   ['/gear-planner', 'gearPlanner/GearPlannerPage'],
+  ['/inventory-explorer', 'inventoryExplorer/InventoryExplorerPage'],
   ['/green-steel', 'heroicGreenSteel/HeroicGreenSteelPage'],
   ['/legendary-green-steel', 'legendaryGreenSteel/LegendaryGreenSteelPage'],
   ['/alchemical', 'alchemical/AlchemicalPage'],

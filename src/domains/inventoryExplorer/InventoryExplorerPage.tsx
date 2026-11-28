@@ -1,0 +1,195 @@
+import {
+  Accordion,
+  Badge,
+  Button,
+  Group,
+  Pagination,
+  Paper,
+  Select,
+  SimpleGrid,
+  Stack,
+  Text,
+  TextInput,
+  Title
+} from '@mantine/core'
+import { IconBackpack, IconSearch } from '@tabler/icons-react'
+import { useDeferredValue, useMemo, useState } from 'react'
+import { TroveImport } from '../gearPlanner/components/TroveInventory'
+import { troveCharacterNames } from '../gearPlanner/trove'
+import { useTroveInventory } from '../gearPlanner/troveContext'
+import TrackerLayout from '../../shared/layout/TrackerLayout'
+import { filterInventory, inventoryEntries, storageLocations } from './inventory'
+
+const pageSize = 35
+const bindings = [
+  { value: 'character', label: 'Character-bound' },
+  { value: 'transferable', label: 'Transferable' },
+  { value: 'unknown', label: 'Binding unknown' }
+]
+
+export default function InventoryExplorerPage() {
+  const { inventory, importedAt } = useTroveInventory()
+  const [query, setQuery] = useState('')
+  const [character, setCharacter] = useState<string | null>(null)
+  const [storage, setStorage] = useState<string | null>(null)
+  const [binding, setBinding] = useState<string | null>(null)
+  const [page, setPage] = useState(1)
+  const deferredQuery = useDeferredValue(query)
+  const items = useMemo(() => inventoryEntries(inventory), [inventory])
+  const names = useMemo(() => troveCharacterNames(inventory), [inventory])
+  const results = useMemo(
+    () => filterInventory(items, { query: deferredQuery, character, storage, binding }),
+    [items, deferredQuery, character, storage, binding]
+  )
+  const pages = Math.ceil(results.length / pageSize)
+  const currentPage = Math.min(page, Math.max(1, pages))
+  const start = (currentPage - 1) * pageSize
+  const clear = () => {
+    setQuery('')
+    setCharacter(null)
+    setStorage(null)
+    setBinding(null)
+    setPage(1)
+  }
+
+  return (
+    <TrackerLayout
+      title='Inventory Explorer'
+      description='Find gear and ingredients across your imported Trove inventory.'
+    >
+      <Stack gap='md'>
+        <Group justify='space-between'>
+          <Text size='sm' c='dimmed'>
+            {importedAt
+              ? 'Imported ' +
+                new Date(importedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+              : 'Trove inventory'}
+          </Text>
+          <TroveImport />
+        </Group>
+        {items.length > 0 ? (
+          <>
+            <Paper withBorder p='md'>
+              <Stack gap='sm'>
+                <TextInput
+                  label='Find an item or ingredient'
+                  placeholder='Search by name'
+                  leftSection={<IconSearch size={16} />}
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.currentTarget.value)
+                    setPage(1)
+                  }}
+                />
+                <SimpleGrid cols={{ base: 1, xs: 3 }} spacing='sm'>
+                  <Select
+                    label='Character'
+                    data={names}
+                    value={character}
+                    placeholder='All characters and shared storage'
+                    clearable
+                    searchable
+                    onChange={(value) => {
+                      setCharacter(value)
+                      setPage(1)
+                    }}
+                  />
+                  <Select
+                    label='Storage'
+                    data={storageLocations}
+                    value={storage}
+                    placeholder='All locations'
+                    clearable
+                    onChange={(value) => {
+                      setStorage(value)
+                      setPage(1)
+                    }}
+                  />
+                  <Select
+                    label='Binding'
+                    data={bindings}
+                    value={binding}
+                    placeholder='All binding types'
+                    clearable
+                    onChange={(value) => {
+                      setBinding(value)
+                      setPage(1)
+                    }}
+                  />
+                </SimpleGrid>
+              </Stack>
+            </Paper>
+            <Group justify='space-between'>
+              <Text size='sm' fw={600} role='status'>
+                {results.length.toLocaleString()} {results.length === 1 ? 'item' : 'items'}
+              </Text>
+              {(query.length > 0 || character !== null || storage !== null || binding !== null) && (
+                <Button variant='subtle' size='compact-sm' onClick={clear}>
+                  Clear filters
+                </Button>
+              )}
+            </Group>
+            {results.length ? (
+              <Accordion variant='separated' multiple>
+                {results.slice(start, start + pageSize).map(({ id, name, rows, total }) => (
+                  <Accordion.Item key={id} value={encodeURIComponent(id)}>
+                    <Accordion.Control>
+                      <Group component='span' justify='space-between' gap='xs'>
+                        <Text component='span' fw={600} size='sm' style={{ overflowWrap: 'anywhere' }}>
+                          {name}
+                        </Text>
+                        <Badge variant='light' color={total === null ? 'gray' : 'teal'}>
+                          {total === null ? 'Quantity unknown' : '×' + total.toLocaleString()}
+                        </Badge>
+                      </Group>
+                    </Accordion.Control>
+                    <Accordion.Panel>
+                      <Stack gap='xs'>
+                        {rows.map(({ location, quantity, bindingLabel }, index) => (
+                          <Group
+                            key={JSON.stringify([location, bindingLabel, index])}
+                            justify='space-between'
+                            align='flex-start'
+                          >
+                            <div>
+                              <Text size='sm'>{location || 'Location unavailable'}</Text>
+                              <Text size='xs' c='dimmed'>
+                                {bindingLabel}
+                              </Text>
+                            </div>
+                            {quantity !== null && (
+                              <Text size='sm' fw={600}>
+                                ×{quantity.toLocaleString()}
+                              </Text>
+                            )}
+                          </Group>
+                        ))}
+                      </Stack>
+                    </Accordion.Panel>
+                  </Accordion.Item>
+                ))}
+              </Accordion>
+            ) : (
+              <Paper withBorder p='lg'>
+                <Text c='dimmed'>No inventory matches these filters.</Text>
+              </Paper>
+            )}
+            {pages > 1 && <Pagination total={pages} value={currentPage} onChange={setPage} size='sm' mx='auto' />}
+          </>
+        ) : (
+          <Paper withBorder p='xl'>
+            <Stack gap='xs' align='center' ta='center'>
+              <IconBackpack size={30} aria-hidden />
+              <Title order={2} size='h4'>
+                Import your Trove inventory
+              </Title>
+              <Text size='sm' c='dimmed'>
+                Your holdings will appear here by item name, with counts and storage locations.
+              </Text>
+            </Stack>
+          </Paper>
+        )}
+      </Stack>
+    </TrackerLayout>
+  )
+}
