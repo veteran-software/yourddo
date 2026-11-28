@@ -248,6 +248,40 @@ describe('GearPlannerPage', () => {
     expect(checkbox.checked).toBe(false)
   })
 
+  it('links saved setups in level order and opens a milestone setup', async () => {
+    const earlyHelm = item('early-helm', 'Head', 'Early Helm')
+    const laterHelm = item('later-helm', 'Head', 'Later Helm', 25)
+    const early = createGearPlannerSetup('default', 'Early build')
+    early.equipment.Head = earlyHelm
+    const later = createGearPlannerSetup('later', 'Later build')
+    later.equipment.Head = laterHelm
+    localStorage.setItem(
+      GEAR_PLANNER_STORAGE_KEY,
+      JSON.stringify(
+        createGearPlannerExport({
+          setups: [early, later],
+          activeSetupId: early.id
+        })
+      )
+    )
+    await renderReadyPage(dataWithItems([earlyHelm, laterHelm]))
+    fireEvent.click(screen.getByRole('button', { name: 'Level milestones' }))
+    const add = () => fireEvent.click(screen.getByRole('button', { name: 'Add milestone' }))
+    const level = screen.getByRole('textbox', { name: 'Character level' })
+    fireEvent.change(level, { target: { value: '10' } })
+    add()
+    fireEvent.click(screen.getByRole('combobox', { name: 'Setup for this milestone' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Later build' }))
+    fireEvent.change(level, { target: { value: '20' } })
+    add()
+    expect(screen.getByRole('button', { name: /Level 10 · Early build/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Level 20 · Later build/ }))
+    expect(await screen.findByText('Early Helm → Later Helm')).toBeTruthy()
+    expect(screen.getByText('Later Helm (ML 25)')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Open setup' }))
+    expect(screen.getByRole('tab', { name: 'Later build' }).getAttribute('aria-selected')).toBe('true')
+  })
+
   it('totals remaining crafting steps against the selected Trove character and saves progress', async () => {
     const stock = new TroveSnapshot()
     stock.record('Magic Item Essence', 'Robin (Inventory)', 'Robin', 3, 'BtC')

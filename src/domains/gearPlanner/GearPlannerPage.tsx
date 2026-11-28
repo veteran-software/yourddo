@@ -16,6 +16,8 @@ import SlotUpgrades from './components/SlotUpgrades'
 import LoadoutComparison from './components/LoadoutComparison'
 import AugmentsTool from './tools/AugmentsTool'
 import FarmingTool from './tools/FarmingTool'
+import { IconFlag } from '@tabler/icons-react'
+import LevelMilestonesTool from './tools/LevelMilestonesTool'
 import LevelRangeInputs, { type LevelRange } from './components/LevelRangeInputs'
 import FocusStatEditor from './tools/FocusStatEditor'
 import { applyRecommendedAugments, type AugmentSelection } from './augmentRecommendations'
@@ -1403,6 +1405,13 @@ const GearPlannerWorkspace = () => {
     )
   }
 
+  const openSetup = (id: string) => {
+    setReturnSlot(null)
+    setMode('equipped')
+    editPlanner((current) => selectGearPlannerSetup(current, id))
+    setPersistenceEnabled(true)
+  }
+
   const tools: readonly WorkspaceTool[] = [
     ...(dataState.status === 'ready'
       ? [
@@ -1540,6 +1549,20 @@ const GearPlannerWorkspace = () => {
                   revealWorkspace()
                   requestAnimationFrame(() => detailHeadingRef.current?.focus({ preventScroll: true }))
                 }}
+              />
+            )
+          },
+          {
+            id: 'level-milestones',
+            label: 'Level milestones',
+            icon: <IconFlag stroke={2} />,
+            content: (
+              <LevelMilestonesTool
+                setups={plannerState.setups}
+                activeSetupId={activeSetup.id}
+                data={dataState.data}
+                essence={dataState.essenceData}
+                onOpenSetup={openSetup}
               />
             )
           },
@@ -2023,12 +2046,7 @@ const GearPlannerWorkspace = () => {
               <Tabs
                 value={activeSetup.id}
                 onChange={(id) => {
-                  if (id) {
-                    setReturnSlot(null)
-                    setMode('equipped')
-                    editPlanner((current) => selectGearPlannerSetup(current, id))
-                    setPersistenceEnabled(true)
-                  }
+                  if (id) openSetup(id)
                 }}
               >
                 <Tabs.List>
