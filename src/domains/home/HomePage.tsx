@@ -2,6 +2,7 @@ import { ActionIcon, Anchor, Button, Group, Paper, Stack, Text, Title } from '@m
 import {
   IconArrowUpRight,
   IconBook2,
+  IconUser,
   IconClock,
   IconCompass,
   IconNews,
@@ -156,7 +157,7 @@ export default function HomePage() {
                 {group.label}
               </Title>
               <div className={styles.tools}>
-                {group.items.map((tool, index) => {
+                {group.items.map((tool) => {
                   const id = tool.path.slice(1),
                     pinned = pins.includes(id)
                   return (
@@ -168,7 +169,13 @@ export default function HomePage() {
                         aria-label={'Open ' + tool.label}
                       >
                         {group.label === 'Tools' &&
-                          (index === 0 ? <IconShield aria-hidden /> : <IconBook2 aria-hidden />)}
+                          (tool.path === '/character-builder' ? (
+                            <IconUser aria-hidden />
+                          ) : tool.path === '/gear-planner' ? (
+                            <IconShield aria-hidden />
+                          ) : (
+                            <IconBook2 aria-hidden />
+                          ))}
                         {tool.label}
                       </Anchor>
                       <ActionIcon

@@ -12,6 +12,11 @@ export interface SeoConfig {
 const ROUTE_SEO_DATA = [
   ['/', 'YourDDO | DDO crafting tools and planners', DEFAULT_DESCRIPTION],
   [
+    '/character-builder',
+    'DDO Character Builder | YourDDO',
+    'Plan DDO classes, skills, feats, spells, enhancements, and epic destinies level by level.'
+  ],
+  [
     '/gear-planner',
     'DDO Gear Planner | YourDDO',
     'Plan DDO gear setups, augment slots, set bonuses, filigrees, and item conflicts with the YourDDO Gear Planner.'

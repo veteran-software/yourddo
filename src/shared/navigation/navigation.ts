@@ -1,4 +1,4 @@
-import { type Icon, IconBlocks, IconHome, IconPuzzle, IconTool } from '@tabler/icons-react'
+import { type Icon, IconBlocks, IconHome, IconPuzzle, IconLibrary, IconTool } from '@tabler/icons-react'
 
 export interface NavigationItem {
   label: string
@@ -22,9 +22,8 @@ export const navigation: NavigationGroup[] = [
     label: 'Tools',
     icon: IconTool,
     items: [
+      { label: 'Character Builder', path: '/character-builder' },
       { label: 'Gear Planner', path: '/gear-planner' },
-      { label: 'Inventory Explorer', path: '/inventory-explorer' },
-      { label: 'Set & Effect Reference', path: '/set-reference' },
       { label: 'Saga Tracker', path: '/saga-tracker' }
     ]
   },
@@ -60,6 +59,14 @@ export const navigation: NavigationGroup[] = [
       { label: 'The Key to the Mythal', path: '/the-key-to-the-mythal' },
       { label: 'Toxic Treatment', path: '/toxic-treatment' },
       { label: 'Total Chaos', path: '/total-chaos' }
+    ]
+  },
+  {
+    label: 'Utilities',
+    icon: IconLibrary,
+    items: [
+      { label: 'Inventory Explorer', path: '/inventory-explorer' },
+      { label: 'Set & Effect Reference', path: '/set-reference' }
     ]
   }
 ]

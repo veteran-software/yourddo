@@ -72,7 +72,7 @@ describe('SidebarNavigation', () => {
   it('renders groups as accessible, collapsed menu controls when no child route is active', () => {
     renderSidebar()
 
-    for (const label of ['Tools', 'Crafting', 'Puzzle Solvers']) {
+    for (const label of ['Tools', 'Crafting', 'Puzzle Solvers', 'Utilities']) {
       const group = screen.getByRole('button', { name: label })
       expect(group.getAttribute('aria-expanded')).toBe('false')
     }
@@ -85,6 +85,15 @@ describe('SidebarNavigation', () => {
 
     expect(screen.getByRole('button', { name: 'Crafting' }).getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByRole('link', { name: 'Essence Crafting' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('opens Utilities with both reference links when browsing inventory', () => {
+    renderSidebar({ pathname: '/inventory-explorer' })
+
+    expect(screen.getByRole('button', { name: 'Utilities' }).getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Tools' }).getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByRole('link', { name: 'Inventory Explorer' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('link', { name: 'Set & Effect Reference' }).getAttribute('href')).toBe('/set-reference')
   })
 
   it('lists The Shroud alphabetically under Puzzle Solvers and activates it at its canonical route', () => {
@@ -137,7 +146,8 @@ describe('SidebarNavigation', () => {
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
       'Tools',
       'Crafting',
-      'Puzzle Solvers'
+      'Puzzle Solvers',
+      'Utilities'
     ])
     expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Home',

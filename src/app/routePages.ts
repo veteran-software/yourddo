@@ -7,6 +7,7 @@ const routes = [
   ['/cauldron-of-cadence', 'cauldronOfCadence/CauldronOfCadencePage'],
   ['/dinosaur-bone', 'dinosaurBone/DinosaurBonePage'],
   ['/essence-crafting', 'essenceCrafting/EssenceCraftingPage'],
+  ['/character-builder', 'characterBuilder/CharacterBuilderPage'],
   ['/gear-planner', 'gearPlanner/GearPlannerPage'],
   ['/inventory-explorer', 'inventoryExplorer/InventoryExplorerPage'],
   ['/set-reference', 'setReference/SetReferencePage'],

@@ -16,6 +16,8 @@ customHeaders:
   - { pattern: '/dinosaur-bone/', headers: *pageHeaders }
   - { pattern: '/essence-crafting', headers: *pageHeaders }
   - { pattern: '/essence-crafting/', headers: *pageHeaders }
+  - { pattern: '/character-builder', headers: *pageHeaders }
+  - { pattern: '/character-builder/', headers: *pageHeaders }
   - { pattern: '/gear-planner', headers: *pageHeaders }
   - { pattern: '/gear-planner/', headers: *pageHeaders }
   - { pattern: '/green-steel', headers: *pageHeaders }
