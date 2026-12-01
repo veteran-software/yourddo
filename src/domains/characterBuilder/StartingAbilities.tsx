@@ -1,22 +1,8 @@
-import {
-  ActionIcon,
-  Badge,
-  Button,
-  Checkbox,
-  Group,
-  Modal,
-  NumberInput,
-  Paper,
-  Radio,
-  SimpleGrid,
-  Stack,
-  Text,
-  Title
-} from '@mantine/core'
+import { ActionIcon, Badge, Group, Paper, Text, Title } from '@mantine/core'
 import { IconMinus, IconPlus } from '@tabler/icons-react'
-import { useState } from 'react'
-import { firstLife, reincarnationKinds, type Build, type CreationInputs } from './model'
+import type { Build } from './model'
 import type { PointBuy } from './pointBuy'
+import { BuilderTooltip } from './BuilderTooltip'
 import styles from './builder.module.css'
 
 export function StartingAbilities({
@@ -28,7 +14,6 @@ export function StartingAbilities({
   pointBuy: PointBuy
   update: (patch: Partial<Build>) => void
 }) {
-  const [settings, setSettings] = useState<CreationInputs | null>(null)
   const { tier, budget, spent, remaining, rows, reason, invalid, complete } = pointBuy
   const over = remaining !== null && remaining < 0
   const status = invalid.length ? 'Invalid score' : over ? 'Over budget' : complete ? 'Complete' : 'Draft'
@@ -74,10 +59,14 @@ export function StartingAbilities({
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ ability, purchased, modifier, score, cost }) => (
+            {rows.map(({ ability, purchased, modifier, score, cost, increaseCost }) => (
               <tr key={ability}>
                 <th scope='row'>
-                  <abbr title={ability}>{ability.slice(0, 3).toUpperCase()}</abbr>
+                  <BuilderTooltip label={ability} inline>
+                    <abbr aria-label={ability} tabIndex={0}>
+                      {ability.slice(0, 3).toUpperCase()}
+                    </abbr>
+                  </BuilderTooltip>
                 </th>
                 <td>
                   <div className={styles.buyStep}>
@@ -97,7 +86,9 @@ export function StartingAbilities({
                       size='xs'
                       variant='subtle'
                       aria-label={'Increase ' + ability}
-                      disabled={purchased >= 18}
+                      disabled={
+                        purchased >= 18 || (remaining !== null && (increaseCost === null || increaseCost > remaining))
+                      }
                       onClick={() => {
                         adjust(ability, 1)
                       }}
@@ -137,93 +128,7 @@ export function StartingAbilities({
             </Text>
           )}
         </div>
-        <Button
-          size='compact-sm'
-          variant='light'
-          onClick={() => {
-            setSettings(b.creation ?? firstLife())
-          }}
-        >
-          Build settings
-        </Button>
       </div>
-      <Modal
-        opened={settings !== null}
-        onClose={() => {
-          setSettings(null)
-        }}
-        title='Starting build settings'
-        centered
-      >
-        {settings && (
-          <Stack>
-            <Checkbox
-              label='32-point builds unlocked on this server'
-              checked={settings.unlocked32}
-              onChange={(e) => {
-                setSettings({ ...settings, unlocked32: e.currentTarget.checked })
-              }}
-            />
-            {b.iconicId !== null && (
-              <Radio.Group
-                label='Iconic starting profile'
-                value={settings.iconicProfile}
-                onChange={(value) => {
-                  if (value === 'default' || value === 'custom') setSettings({ ...settings, iconicProfile: value })
-                }}
-              >
-                <Group mt={4}>
-                  <Radio value='default' label='Default profile' />
-                  <Radio value='custom' label='Custom build' />
-                </Group>
-              </Radio.Group>
-            )}
-            <div>
-              <Text fw={650} size='sm'>
-                Completed reincarnations
-              </Text>
-              <Text size='xs' c='dimmed'>
-                Count each event once, including an Iconic True Reincarnation that awarded two feats. Epic Reincarnation
-                keeps the current build tier.
-              </Text>
-            </div>
-            <SimpleGrid cols={2} spacing='sm'>
-              {reincarnationKinds.map((kind) => (
-                <NumberInput
-                  key={kind}
-                  label={kind}
-                  value={settings.reincarnations[kind]}
-                  min={0}
-                  allowDecimal={false}
-                  allowNegative={false}
-                  onChange={(v) => {
-                    if (v === '' || (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0))
-                      setSettings({ ...settings, reincarnations: { ...settings.reincarnations, [kind]: v || 0 } })
-                  }}
-                />
-              ))}
-            </SimpleGrid>
-            <Group justify='flex-end'>
-              <Button
-                variant='default'
-                onClick={() => {
-                  setSettings(null)
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={() => {
-                  update({ creation: settings })
-                  setSettings(null)
-                }}
-              >
-                Apply settings
-              </Button>
-            </Group>
-          </Stack>
-        )}
-      </Modal>
     </Paper>
   )
 }

@@ -31,6 +31,7 @@ export function TreeLinks({ tree }: { tree: Tree }) {
       )
       const measured: Link[] = []
       for (const node of tree.nodes) {
+        if (node.tier === 0) continue
         const to = icons.get(node.location)
         if (!to) continue
         for (const loc of node.prerequisiteLocations ?? []) {
@@ -69,11 +70,10 @@ export function TreeLinks({ tree }: { tree: Tree }) {
         <path
           key={key}
           transform={`translate(${String(x)} ${String(y)}) rotate(${String(angle)})`}
-          d='m-1.75 -3.5 3.5 3.5 -3.5 3.5'
-          fill='none'
-          stroke='currentColor'
-          strokeWidth='1.75'
-          strokeLinecap='round'
+          d={angle === 0 || angle === 180 ? 'M-3 -1.5H-1V-4L3 0 -1 4V1.5H-3Z' : 'M-5 -2H-1V-5L5 0 -1 5V2H-5Z'}
+          fill='currentColor'
+          stroke='#f0ebe2'
+          strokeWidth='0.85'
           strokeLinejoin='round'
         />
       ))}

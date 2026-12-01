@@ -20,20 +20,6 @@
 .score small {
   color: var(--app-accent);
 }
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(14rem, 19vw, 19rem);
-  gap: 1rem;
-  align-items: start;
-}
-.editor,
-.sheet {
-  min-width: 0;
-}
-.sheet {
-  display: grid;
-  gap: 1rem;
-}
 .score strong {
   display: block;
 }
@@ -61,12 +47,6 @@
   justify-content: space-between;
   padding: 0.34rem 0;
   border-bottom: 1px solid var(--app-border);
-}
-.layout[data-tree-workspace] {
-  grid-template-columns: minmax(0, 1fr);
-}
-.layout[data-tree-workspace] .sheet {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
 }
 .treeBoards {
   display: grid;
@@ -104,8 +84,8 @@
   height: 100%;
   pointer-events: none;
   z-index: 1;
-  color: var(--app-accent);
-  filter: drop-shadow(0 0 1px var(--app-panel));
+  color: #4c4944;
+  filter: drop-shadow(0 1px 0 #211f1dc9);
 }
 .tree {
   position: relative;
@@ -166,21 +146,176 @@
   max-width: 100%;
   height: auto;
 }
+.rankChoice {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  padding: 2px;
+  background: var(--app-panel);
+  color: var(--app-heading);
+  border: 1px solid var(--app-border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.rankChoice[aria-pressed='true'],
+.rankChoice:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 1px;
+}
+.rankChoice:hover {
+  border-color: var(--app-accent);
+}
+.rankChoice[aria-disabled='true'] {
+  cursor: not-allowed;
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.nodeTooltip,
+.compactTooltip {
+  --tooltip-bg: #212738;
+  --tooltip-color: #e9eaf0;
+  border: 1px solid #82704e;
+  border-radius: 6px;
+  box-shadow: 0 6px 20px #11152155;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
 .nodeTooltip {
-  width: min(22rem, calc(100vw - 1.5rem));
-  max-height: min(55vh, 28rem);
+  width: min(23rem, calc(100vw - 1.5rem));
+  padding: 0;
+}
+.compactTooltip {
+  max-width: min(20rem, calc(100vw - 1.5rem));
+  color: #fff3d9;
+}
+.tipHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 5px 5px 0 0;
+  border-bottom: 1px solid #685d48;
+  background: linear-gradient(110deg, #393844, #252b3d 85%);
+}
+.tipArt {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  display: grid;
+  place-items: center;
+  color: #e0c88e;
+  border: 1px solid #988158;
+  background: #1c202c;
+  border-radius: 3px;
+}
+.tipHeader small,
+.tipChoiceName {
+  display: block;
+  color: #e3ca96;
+}
+.tipHeader small {
+  font-size: 0.7rem;
+  line-height: 1.3;
+}
+.tipHeader strong {
+  display: block;
+  color: #fff3d9;
+  font-size: 1rem;
+  line-height: 1.25;
+}
+.tipTitle {
+  flex: 1;
+  min-width: 0;
+}
+.tipCost {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  gap: 0.1rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid #82704e;
+  border-radius: 4px;
+  background: #292619;
+  color: #ffdf96;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tipCost > span {
+  color: #e3ca96;
+  font-size: 0.63rem;
+  font-weight: 500;
+}
+.tipChoiceHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.tipBody {
+  max-height: min(38dvh, 20rem);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 0.65rem 0.8rem;
-}
-.nodeTooltip small {
-  display: block;
+  scrollbar-color: #726c63 #212738;
 }
 .tooltipChoice {
   display: grid;
+  gap: 0.45rem;
+  padding: 0.65rem 0.8rem;
+  font-size: 0.83rem;
+  line-height: 1.45;
+}
+.tooltipChoice + .tooltipChoice {
+  border-top: 1px solid #41495a;
+}
+.requirements > strong {
+  margin-inline-end: 0.4rem;
+}
+.tooltipChoice .requirements {
+  padding-inline-start: 0.55rem;
+  border-inline-start: 2px solid #9a8050;
+  color: #ccd1df;
+  font-size: 0.77rem;
+}
+.tooltipChoice .requirements > strong {
+  display: block;
+  color: #e3ca96;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tipFooter {
+  padding: 0.45rem 0.8rem;
+  border-top: 1px solid #41495a;
+  border-radius: 0 0 5px 5px;
+  background: #191e2c;
+  color: #c6ccdb;
+  font-size: 0.75rem;
+}
+.tipFooter > div,
+.tipFooter span,
+.tipFooter p {
+  display: flex;
+  align-items: center;
   gap: 0.35rem;
-  margin-block: 0.4rem;
-  font-size: 0.8rem;
+}
+.tipFooter > div {
+  justify-content: space-between;
+}
+.tipFooter strong {
+  color: #e3ca96;
+}
+.tipFooter p {
+  align-items: baseline;
+  color: #f0b6b3;
+  margin: 0.3rem 0 0;
+}
+.tipFooter svg {
+  flex: none;
+  align-self: center;
 }
 .issue {
   display: block;
@@ -196,11 +331,6 @@
 }
 .issue strong {
   color: var(--app-accent);
-}
-@media (max-width: 52em) {
-  .layout {
-    grid-template-columns: 1fr;
-  }
 }
 .tier button[aria-disabled='true'] {
   cursor: not-allowed;
@@ -229,6 +359,126 @@
 .tier:last-child {
   padding-top: 0.4rem;
   border-top: 1px solid var(--app-border);
+}
+.treeCard {
+  border: 2px solid #302d29;
+  border-radius: 6px;
+}
+.treeCard .tree {
+  padding: 0.4rem;
+  row-gap: 0.4rem;
+  background-color: #504b45;
+  background-size: 100% 100%;
+  box-shadow: inset 0 0 0 1px #aaa092;
+}
+.treeCard .tier {
+  gap: 2px;
+}
+.treeCard .tier > strong {
+  justify-self: start;
+  padding: 1px 4px;
+  border-radius: 2px;
+  color: #f0ebdf;
+  background: #292621df;
+  font-size: 0.6rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.treeCard .tier button {
+  --rim: #77736c;
+  --glow: transparent;
+  color: #eee8df;
+  gap: 0;
+  background: linear-gradient(#33302d, #191816);
+  border: 2px solid var(--rim);
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px #242221,
+    0 0 4px var(--glow),
+    inset 0 0 0 1px #79746e;
+}
+.treeCard .nodeIcon {
+  border: 1px solid #302d29;
+  border-radius: 2px 2px 0 0;
+  background: #34312d;
+}
+.treeCard .nodeRank {
+  line-height: 1;
+  min-height: 0.8rem;
+  padding-top: 1px;
+  font-size: 0.65rem;
+  font-weight: 650;
+}
+.treeCard button[data-purchased] .nodeIcon::after {
+  display: none;
+}
+.treeCard button[data-purchased] {
+  --rim: #c4a568;
+}
+.treeCard button[data-trainable] {
+  --rim: #abdfff;
+  --glow: #82c5fb;
+}
+.treeCard button[data-tier-five-locked] {
+  --rim: #df5f58;
+}
+.treeCard button[aria-disabled='true'] img {
+  filter: grayscale(1) brightness(0.63);
+}
+.treeCard button[data-trainable]:hover,
+.treeCard .tier button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 1px;
+}
+.treeCard .tier[data-tier='0'] {
+  border: 1px solid #847b6b;
+  border-radius: 4px;
+  background: #24211ec9;
+  padding: 0.25rem;
+}
+.treeCard .tier[data-tier='0'] > strong {
+  justify-self: center;
+  background: transparent;
+}
+.treeCard .tier[data-tier='0'] .tierRow {
+  gap: 4px;
+}
+.treeCard .treeHeading {
+  --app-heading: #faf6ed;
+  gap: 0.3rem;
+  padding: 0.35rem;
+  background: linear-gradient(#39342e, #24211e);
+  border-top: 1px solid #857b68;
+  color: #faf6ed;
+}
+.treeSelect {
+  flex: 1;
+  min-width: 0;
+  padding: 0.25rem 0.1rem;
+  font: inherit;
+  font-size: 0.8rem;
+  color: #faf6ed;
+  color-scheme: dark;
+  background: #27231f;
+  border: 1px solid #96886b;
+  border-radius: 3px;
+}
+.treeCard .treeHeading h3 {
+  flex: 1;
+  font-size: 0.86rem;
+}
+.treeCard .treeHeading :global(.mantine-Badge-root) {
+  color: #f1deb4;
+  background: #211f1b;
+}
+.treeCard .treeHeading button {
+  background: #37332d;
+  border-color: #96886b;
+  color: #f4ead7;
+}
+.treeCard .treeHeading button:disabled {
+  color: #b6b1a9;
+  border-color: #61594e;
 }
 .hero p {
   line-height: 1.22;
@@ -272,6 +522,10 @@
   background: var(--app-active);
   border-color: var(--app-accent);
   font-weight: 700;
+}
+.levelNumbers button[data-incomplete],
+.levelNumbers button[aria-invalid='true'] {
+  border-bottom: 2px dashed var(--mantine-color-error);
 }
 @media (max-width: 42em) {
   .levelNumbers {
@@ -415,6 +669,16 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
+.choiceCategory > summary {
+  cursor: pointer;
+  padding: 0.45rem 0.25rem;
+  border-bottom: 1px solid var(--app-border);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+.choiceCategory > summary:hover {
+  background: var(--app-active);
+}
 .choiceRow {
   display: flex;
   width: 100%;
@@ -467,6 +731,12 @@
   white-space: nowrap;
   text-align: end;
 }
+.skillTable th.skillEffectiveTotal {
+  white-space: normal;
+}
+.skillTrainingTable :is(th, td):not(:first-child) {
+  text-align: center;
+}
 .skillTable th span {
   display: flex;
   gap: 0.35rem;
@@ -476,6 +746,23 @@
   display: block;
   font-weight: 400;
   color: var(--mantine-color-dimmed);
+}
+.skillBreakdown {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+.skillBreakdown > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.skillBreakdown dd {
+  margin: 0;
+  color: #e3ca96;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .abilityChoices {
   display: grid;
@@ -535,30 +822,16 @@
   min-width: 1.15rem;
 }
 
-.destinyUnlocks {
-  max-width: 18rem;
-}
-.destinyMatches {
+.emptyTreeSlot {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 0.4rem;
-  margin: 0.35rem 0 0;
-  padding: 0;
-  list-style-position: inside;
+  gap: 0.35rem;
+  padding: 0.65rem;
+  border: 1px dashed var(--app-border);
+  border-radius: 4px;
+  font-size: 0.8rem;
 }
-.destinyMatches li {
-  padding: 0.4rem 0.6rem;
-  background: var(--app-active);
-  border-inline-start: 2px solid var(--app-accent);
-  font-size: 0.85rem;
-}
-.destinyMatches small {
-  display: block;
-}
-.universalChoices {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: 0.55rem 0.75rem;
+.emptyTreeSlot select {
+  width: 100%;
 }
 
 .levelGrants {

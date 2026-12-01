@@ -20,6 +20,14 @@ afterEach(() => {
 
 it('requires confirmation and resets only the active saved build in place', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn()
+      unobserve = vi.fn()
+      disconnect = vi.fn()
+    }
+  )
   const user = userEvent.setup()
   const other = { id: 1, build: { ...newBuild(), name: 'Bard', racialAP: 4 } }
   const build = { ...newBuild(), name: 'Warlock', supremeTome: 8, unlocks: [24] }

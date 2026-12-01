@@ -1,11 +1,15 @@
-import { Alert, Badge, Button, Group, Modal, Paper, Select, Stack, Text, Title, Tooltip } from '@mantine/core'
+import { Alert, Badge, Button, Group, Modal, Paper, Select, Stack, Text, Title } from '@mantine/core'
 import { IconGitBranch } from '@tabler/icons-react'
+import { TreeTooltipContent } from './TreeTooltipContent'
+import { TreeChoicePicker } from './TreeChoicePicker'
 import { TreeLinks } from './TreeLinks'
 import { TreeNodeInfo } from './TreeNodeInfo'
-import { useRef, useState } from 'react'
+import { type ReactNode, useContext, useRef, useState } from 'react'
 import type { Catalog, Tree } from './catalog'
-import type { Build, Decision, Pool } from './model'
+import type { Build, Decision, Pool, TreeSelection } from './model'
 import { rankPurchase, type Sheet } from './sheet'
+import { CharacterIcons } from './iconContext'
+import { BuilderTooltip } from './BuilderTooltip'
 import { GameIcon } from './artwork'
 import styles from './builder.module.css'
 export interface TreeControls {
@@ -13,11 +17,24 @@ export interface TreeControls {
   data: Catalog
   s: Sheet
   remove: (d: Decision, target: HTMLElement) => void
+  resetTree: (treeId: number, selection?: TreeSelection) => string | undefined
   add: (d: Decision) => void
 }
-export function TreePanel({ data, build, s, tree, remove, add }: TreeControls & { tree: Tree }) {
+export function TreePanel({
+  data,
+  build,
+  s,
+  tree,
+  remove,
+  add,
+  resetTree,
+  selector
+}: TreeControls & { tree: Tree; selector?: ReactNode }) {
   const [location, setLocation] = useState<number | null>(null)
   const [choosing, setChoosing] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [resetError, setResetError] = useState('')
+  const background = useContext(CharacterIcons)?.backgrounds.get(tree.backgroundIconId ?? -1)
   const touch = useRef(false)
   const [pool, setPool] = useState<Pool>('Ordinary AP')
   const node = tree.nodes.find((n) => n.location === location)
@@ -33,8 +50,12 @@ export function TreePanel({ data, build, s, tree, remove, add }: TreeControls & 
   const nodes = tree.nodes.map((n) => {
     const trained = s.ranks.get(String(tree.id) + '/' + String(n.location))
     const count = trained?.rank ?? 0
-    const next = n.ranks.find((r) => r.rank === count + 1)
-    const choices = (next?.choices ?? []).map((choice) => {
+    const next = n.ranks.find((r) => r.rank === count + 1)?.choices ?? []
+    const continuation =
+      trained && n.ranks.some((r) => r.choices.length > 1)
+        ? next.filter((choice) => choice.prerequisites?.allOfFeatIds?.includes(trained.choice))
+        : next
+    const choices = continuation.map((choice) => {
       const purchase = {
         kind: 'rank' as const,
         tree: tree.id,
@@ -48,7 +69,8 @@ export function TreePanel({ data, build, s, tree, remove, add }: TreeControls & 
     })
     const locked = choices.length ? choices.every((c) => c.reason) : true
     const reason = locked ? (choices[0]?.reason ?? 'All recorded ranks purchased') : undefined
-    return { node: n, count, trained, choices, reason }
+    const maxRank = trained && choices.length === 0 ? count : n.ranks.length
+    return { node: n, count, maxRank, trained, choices, reason }
   })
   const selectedNode = nodes.find((n) => n.node === node)
   const trainedChoice = selectedNode?.trained && s.sources.get(selectedNode.trained.choice)?.feature
@@ -58,7 +80,7 @@ export function TreePanel({ data, build, s, tree, remove, add }: TreeControls & 
     return (
       <div key={c.id}>
         <Text fw={650}>
-          {choices.length > 1 || c.name !== node?.name ? c.name : ''}
+          {c.name !== node?.name ? c.name : ''}
           {c.abilityType ? ' · ' + c.abilityType : ''}
         </Text>
         {node && (
@@ -66,9 +88,9 @@ export function TreePanel({ data, build, s, tree, remove, add }: TreeControls & 
             <TreeNodeInfo data={data} tree={tree} node={node} choice={c} rank={purchase.rank} />
           </Stack>
         )}
-        {(reason !== undefined || currency === 'Ordinary AP') && (
+        {reason !== undefined && (
           <Text size='xs' c='dimmed' mt='xs'>
-            {reason ?? 'Heroic AP earning schedule unpublished'}
+            {reason}
           </Text>
         )}
         <Button
@@ -86,6 +108,18 @@ export function TreePanel({ data, build, s, tree, remove, add }: TreeControls & 
       </div>
     )
   })
+  const untrain = selectedNode?.trained && (
+    <Button
+      variant='subtle'
+      size='compact-sm'
+      color='gray'
+      onClick={(event) => {
+        if (selectedNode.trained) remove(selectedNode.trained, event.currentTarget)
+      }}
+    >
+      Untrain rank {selectedNode.count}
+    </Button>
+  )
   const details = node && (
     <>
       {choices.length === 0 && trainedChoice && (
@@ -95,31 +129,136 @@ export function TreePanel({ data, build, s, tree, remove, add }: TreeControls & 
         </Stack>
       )}
       {rankOptions}
-      {selectedNode?.trained && (
-        <Button
-          variant='subtle'
-          size='compact-sm'
-          color='gray'
-          onClick={(event) => {
-            if (selectedNode.trained) remove(selectedNode.trained, event.currentTarget)
-          }}
-        >
-          Untrain rank {selectedNode.count}
-        </Button>
-      )}
+      {untrain}
     </>
   )
-  return (
-    <Paper component='section' aria-label={tree.name} withBorder className={styles.treeCard}>
-      <Group justify='space-between' wrap='nowrap' className={styles.treeHeading}>
+  const heading = (
+    <Group justify='space-between' wrap='nowrap' className={styles.treeHeading}>
+      {selector ?? (
         <Title order={3} size='h5'>
           <GameIcon id={tree.iconId} size={22} />
           {tree.name}
         </Title>
-        <Badge size='sm' variant='light'>
-          {s.spent.get(tree.id) ?? 0} {epic ? 'DP' : 'AP'}
-        </Badge>
-      </Group>
+      )}
+      <Badge size='sm' variant='light'>
+        {s.spent.get(tree.id) ?? 0} {epic ? 'DP' : 'AP'}
+      </Badge>
+      <Button
+        size='compact-xs'
+        variant='default'
+        disabled={!build.levels.some((l) => l.decisions.some((d) => d.kind === 'rank' && d.tree === tree.id))}
+        onClick={() => {
+          setResetError('')
+          setConfirmReset(true)
+        }}
+      >
+        Reset tree
+      </Button>
+    </Group>
+  )
+  return (
+    <Paper component='section' aria-label={tree.name} withBorder className={styles.treeCard}>
+      <div className={styles.tree} style={background ? { backgroundImage: 'url(' + background + ')' } : undefined}>
+        <TreeLinks tree={tree} />
+        {tiers.map((t) => {
+          const row = nodes.filter((entry) => entry.node.tier === t)
+          const columns = Math.max(5, ...row.map((entry) => entry.node.column))
+          return (
+            <div
+              className={styles.tier}
+              key={t}
+              data-tier={t}
+              role='group'
+              aria-label={t ? 'Tier ' + String(t) : 'Core'}
+            >
+              <strong>{t ? 'T' + String(t) : epic ? 'Core destinies' : 'Core enhancements'}</strong>
+              <div
+                className={styles.tierRow}
+                style={{ gridTemplateColumns: 'repeat(' + String(columns) + ', minmax(0, var(--tree-icon-size)))' }}
+              >
+                {row.map(({ node: n, count, maxRank, trained, reason, choices: nextChoices }) => {
+                  const locked = !!reason && (!trained || nextChoices.length > 0)
+                  const owned = trained && s.sources.get(trained.choice)?.feature
+                  const inspected = nextChoices.length ? nextChoices.map((c) => c.choice) : owned ? [owned] : []
+                  const rank = nextChoices.length ? count + 1 : count
+                  return (
+                    <BuilderTooltip
+                      rich
+                      key={n.location}
+                      disabled={choosing}
+                      zIndex={290}
+                      label={
+                        <TreeTooltipContent
+                          data={data}
+                          tree={tree}
+                          node={n}
+                          features={inspected}
+                          title={n.name}
+                          icon={owned?.iconId ?? n.iconId}
+                          rank={rank}
+                          progress={String(count) + ' / ' + String(maxRank) + ' ranks trained'}
+                          reason={reason}
+                          complete={count > 0 && count === maxRank}
+                        />
+                      }
+                    >
+                      <button
+                        type='button'
+                        aria-label={n.name + ' ' + String(count) + ' / ' + String(maxRank)}
+                        aria-disabled={locked || undefined}
+                        onPointerDown={(event) => {
+                          touch.current = event.pointerType === 'touch'
+                        }}
+                        data-trainable={!reason || undefined}
+                        data-tier-five-locked={(t === 5 && locked) || undefined}
+                        data-purchased={count > 0 || undefined}
+                        aria-pressed={location === n.location}
+                        onClick={() => {
+                          if (touch.current && locked) {
+                            touch.current = false
+                            setLocation(n.location)
+                            setChoosing(true)
+                            return
+                          }
+                          touch.current = false
+                          if (locked) return
+                          setLocation(n.location)
+                          const eligibleChoices = nextChoices.filter((c) => !c.reason)
+                          if (nextChoices.length === 1 && eligibleChoices.length === 1) add(eligibleChoices[0].purchase)
+                          else if (eligibleChoices.length > 0) setChoosing(true)
+                        }}
+                        onContextMenu={(event) => {
+                          event.preventDefault()
+                          if (!touch.current && trained) remove(trained, event.currentTarget)
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Delete' && trained) {
+                            event.preventDefault()
+                            remove(trained, event.currentTarget)
+                          }
+                        }}
+                        style={{ gridColumn: n.column }}
+                      >
+                        <span className={styles.nodeIcon} data-tree-location={n.location}>
+                          <GameIcon
+                            id={owned?.iconId ?? n.iconId}
+                            size={48}
+                            fallback={<IconGitBranch size={36} aria-hidden />}
+                          />
+                        </span>
+                        <small className={styles.nodeRank}>
+                          {count}/{maxRank}
+                        </small>
+                      </button>
+                    </BuilderTooltip>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      {heading}
       {epic && s.level >= data.destinyRules.fateBonusesMinimumCharacterLevel && (
         <Group>
           <Button
@@ -139,6 +278,7 @@ export function TreePanel({ data, build, s, tree, remove, add }: TreeControls & 
       {pools.length > 1 && (
         <Select
           label='Spend from'
+          size='xs'
           data={pools}
           value={currency}
           onChange={(v) => {
@@ -146,127 +286,78 @@ export function TreePanel({ data, build, s, tree, remove, add }: TreeControls & 
           }}
         />
       )}
-      <div className={styles.tree}>
-        <TreeLinks tree={tree} />
-        {tiers.map((t) => {
-          const row = nodes.filter((entry) => entry.node.tier === t)
-          const columns = Math.max(5, ...row.map((entry) => entry.node.column))
-          return (
-            <div className={styles.tier} key={t}>
-              <strong>{t ? 'Tier ' + String(t) : 'Core'}</strong>
-              <div
-                className={styles.tierRow}
-                style={{ gridTemplateColumns: 'repeat(' + String(columns) + ', minmax(0, var(--tree-icon-size)))' }}
-              >
-                {row.map(({ node: n, count, trained, reason, choices: nextChoices }) => {
-                  const locked = !!reason && !trained
-                  const owned = trained && s.sources.get(trained.choice)?.feature
-                  const inspected = nextChoices.length ? nextChoices.map((c) => c.choice) : owned ? [owned] : []
-                  const rank = nextChoices.length ? count + 1 : count
-                  return (
-                    <Tooltip
-                      key={n.location}
-                      multiline
-                      withArrow
-                      interactive
-                      openDelay={200}
-                      disabled={choosing}
-                      zIndex={290}
-                      events={{ hover: true, focus: true, touch: false }}
-                      classNames={{ tooltip: styles.nodeTooltip }}
-                      label={
-                        <>
-                          <strong>{n.name}</strong>
-                          <small>
-                            {count} / {n.ranks.length} ranks trained
-                          </small>
-                          {inspected.map((c) => (
-                            <div key={c.id} className={styles.tooltipChoice}>
-                              {c.name !== n.name && <strong>{c.name}</strong>}
-                              <TreeNodeInfo data={data} tree={tree} node={n} choice={c} rank={rank} />
-                            </div>
-                          ))}
-                          {reason && <small>{reason}</small>}
-                        </>
-                      }
-                    >
-                      <button
-                        type='button'
-                        aria-label={n.name + ' ' + String(count) + ' / ' + String(n.ranks.length)}
-                        aria-disabled={locked || undefined}
-                        onPointerDown={(event) => {
-                          touch.current = event.pointerType === 'touch'
-                        }}
-                        data-purchased={count > 0 || undefined}
-                        aria-pressed={location === n.location}
-                        onClick={() => {
-                          if (touch.current) {
-                            touch.current = false
-                            setLocation(n.location)
-                            setChoosing(true)
-                            return
-                          }
-                          if (locked) return
-                          setLocation(n.location)
-                          const eligibleChoices = nextChoices.filter((c) => !c.reason)
-                          if (eligibleChoices.length === 1) add(eligibleChoices[0].purchase)
-                          else if (eligibleChoices.length > 1) setChoosing(true)
-                        }}
-                        onContextMenu={(event) => {
-                          event.preventDefault()
-                          if (!touch.current && trained) remove(trained, event.currentTarget)
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Delete' && trained) {
-                            event.preventDefault()
-                            remove(trained, event.currentTarget)
-                          }
-                        }}
-                        style={{ gridColumn: n.column }}
-                      >
-                        <span className={styles.nodeIcon} data-tree-location={n.location}>
-                          <GameIcon id={n.iconId} size={48} fallback={<IconGitBranch size={36} aria-hidden />} />
-                        </span>
-                        <small className={styles.nodeRank}>
-                          {count}/{n.ranks.length}
-                        </small>
-                      </button>
-                    </Tooltip>
-                  )
-                })}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-      {node && (
-        <Paper withBorder p='md'>
-          <Stack gap='xs'>
-            <Title order={4}>{node.name}</Title>
-            {node.knownDiscrepancy && (
-              <Alert color='yellow'>
-                The listed rank count and recorded paths differ. Each rank below shows its recorded choices.
+
+      {confirmReset && (
+        <Modal
+          opened
+          onClose={() => {
+            setConfirmReset(false)
+          }}
+          title={'Reset ' + tree.name + '?'}
+          centered
+          size='sm'
+        >
+          <Stack>
+            <Text size='sm'>Refund all ranks in this tree across the entire build.</Text>
+            {resetError && (
+              <Alert color='red' role='alert'>
+                {resetError}
               </Alert>
             )}
-            {node.knownDiscrepancy &&
-              node.ranks.map((r) => (
-                <Text size='sm' key={r.rank}>
-                  Rank {r.rank} · {r.choices.map((c) => c.name).join(' / ')}
-                </Text>
-              ))}
-            {!choosing && details}
-            <Modal
-              opened={choosing}
-              onClose={() => {
-                setChoosing(false)
-              }}
-              title={node.name + ' · Rank ' + String((selectedNode?.count ?? 0) + (choices.length ? 1 : 0))}
-              centered
-            >
-              <Stack>{choosing && details}</Stack>
-            </Modal>
+            <Group justify='flex-end'>
+              <Button
+                variant='default'
+                data-autofocus
+                onClick={() => {
+                  setConfirmReset(false)
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                color='red'
+                onClick={() => {
+                  const reason = resetTree(tree.id)
+                  if (reason) setResetError(reason)
+                  else {
+                    setLocation(null)
+                    setConfirmReset(false)
+                  }
+                }}
+              >
+                Reset tree
+              </Button>
+            </Group>
           </Stack>
-        </Paper>
+        </Modal>
+      )}
+      {node && choosing && (
+        <Modal
+          opened
+          onClose={() => {
+            setChoosing(false)
+          }}
+          title={node.name + ' · Rank ' + String((selectedNode?.count ?? 0) + (choices.length ? 1 : 0))}
+          centered
+        >
+          {choices.length > 1 ? (
+            <>
+              <TreeChoicePicker
+                data={data}
+                tree={tree}
+                node={node}
+                choices={choices}
+                onPick={(purchase) => {
+                  setChoosing(false)
+                  add(purchase)
+                }}
+              />
+              {untrain}
+            </>
+          ) : (
+            <Stack>{details}</Stack>
+          )}
+        </Modal>
       )}
     </Paper>
   )

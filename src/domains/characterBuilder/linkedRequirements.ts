@@ -2,13 +2,14 @@ import type { Tree, TreeNode } from './catalog'
 
 export function linkedRequirements(tree: Tree, node: TreeNode, rank: number) {
   return (node.prerequisiteLocations ?? []).map((location) => {
-    // Enlightened Spirit publishes these two links but omits their rank-for-rank requirements.
-    const matchingRank =
-      tree.id === 1879212775 && ((location === 2 && node.location === 7) || (location === 7 && node.location === 12))
+    const parent = tree.nodes.find((n) => n.location === location)
+    const matched = tree.id === 1879212775 && node.location === 7 && location === 2
     return {
       location,
-      name: tree.nodes.find((n) => n.location === location)?.name ?? 'Tree location ' + String(location),
-      rank: matchingRank ? rank : 1
+      name: parent?.name ?? 'Tree location ' + String(location),
+      // Only Defense → Bastion has a confirmed upstream rank for each purchase.
+      rank: matched ? rank : 1,
+      unverifiedRank: !matched && (parent?.ranks.length ?? 0) > 1 && rank > 1
     }
   })
 }

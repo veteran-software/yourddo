@@ -27,8 +27,11 @@ export function startingPointBuy(b: Build, race: Race | undefined, iconic: Class
   const rows = abilities.map((ability) => {
     const purchased = b.abilities[ability]
     const modifier = race?.abilityModifiers?.[ability] ?? 0
-    const cost = costs[purchased - 8] ?? null
-    return { ability, purchased, modifier, score: purchased + modifier, cost }
+    const costIndex = purchased - 8
+    const cost = costs[costIndex] ?? null
+    const nextCost = costs[costIndex + 1]
+    const increaseCost = cost !== null && nextCost !== undefined ? nextCost - cost : null
+    return { ability, purchased, modifier, score: purchased + modifier, cost, increaseCost }
   })
   const invalid = rows.filter((r) => r.cost === null)
   const spent = invalid.length ? null : rows.reduce((sum, r) => sum + (r.cost ?? 0), 0)

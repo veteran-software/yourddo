@@ -2,6 +2,7 @@ import type { Casting } from './catalog'
 
 export const maxAbilityTome = 8
 export const maxSkillTome = 5
+export const maxClassTrees = 3
 export const maxUniversalTrees = 3
 export const lastLevel = 36
 export const abilities = ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma'] as const
@@ -22,6 +23,7 @@ export type Decision =
   | { kind: 'tome'; ability: string; bonus: number }
   | { kind: 'skill'; id: number; points: number }
   | { kind: 'feat'; id: number; slot: Slot }
+  // Older saves may contain a cast-time option. Learning the spell unlocks the full roster.
   | ({ kind: 'spell'; option?: Casting } & Casting)
   | { kind: 'rank'; tree: number; location: number; rank: number; choice: number; pool: Pool }
   | { kind: 'slotTree'; tree: number }
@@ -51,7 +53,9 @@ export interface Build {
   tomes: Record<string, number>
   skillTomes: Record<number, number>
   supremeTome: number
-  universalTrees?: number[]
+  classTrees?: number[]
+  universalTrees?: (number | null)[]
+  destinySlots?: (number | null)[]
   creation: CreationInputs | null
   pastLives: number[]
   unlockedDestinyCount?: number
@@ -62,6 +66,9 @@ export interface Build {
   destinyTomes: number
   levels: Level[]
 }
+export type TreeSelection = Partial<
+  Pick<Build, 'classTrees' | 'universalTrees' | 'destinySlots' | 'unlocks' | 'unlockedDestinyCount'>
+>
 export const newLevel = (classId: number | null = null): Level => ({ classId, decisions: [] })
 export const newBuild = (): Build => ({
   version: 1,
@@ -73,6 +80,7 @@ export const newBuild = (): Build => ({
   tomes: {},
   supremeTome: 0,
   skillTomes: {},
+  classTrees: [],
   universalTrees: [],
   creation: firstLife(),
   pastLives: [],
@@ -88,6 +96,11 @@ export function parseBuild(raw: string): Build {
   const b = JSON.parse(raw) as Build & { pointBuy?: number | null }
   const integer = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
   const ids = (v: unknown) => Array.isArray(v) && v.every(integer)
+  function validSlots(slots: unknown, max: number) {
+    if (!Array.isArray(slots) || slots.length > max) return false
+    const selected = slots.filter((id) => id !== null)
+    return ids(selected) && new Set(selected).size === selected.length
+  }
   const ability = (a: string) => abilities.some((v) => a === v)
   function decision(d: Decision) {
     switch (d.kind) {
@@ -138,12 +151,15 @@ export function parseBuild(raw: string): Build {
           ([id, n]) => String(Number(id)) === id && integer(Number(id)) && integer(n)
         ))) ||
     (b.supremeTome !== undefined && !integer(b.supremeTome)) ||
-    (b.universalTrees !== undefined &&
-      (!ids(b.universalTrees) ||
-        new Set(b.universalTrees).size !== b.universalTrees.length ||
-        b.universalTrees.length > maxUniversalTrees)) ||
+    (b.classTrees !== undefined &&
+      (!ids(b.classTrees) ||
+        new Set(b.classTrees).size !== b.classTrees.length ||
+        b.classTrees.length > maxClassTrees)) ||
+    (b.universalTrees !== undefined && !validSlots(b.universalTrees, maxUniversalTrees)) ||
+    (b.destinySlots !== undefined && !validSlots(b.destinySlots, 3)) ||
     !ids(b.pastLives) ||
     !ids(b.unlocks) ||
+    b.destinySlots?.some((id) => id !== null && !b.unlocks.includes(id)) ||
     (b.unlockedDestinyCount !== undefined && !integer(b.unlockedDestinyCount)) ||
     ![b.racialAP, b.universalAP, b.inherentFate, b.destinyTomes].every(integer) ||
     !Array.isArray(b.levels) ||

@@ -1,15 +1,12 @@
+import styles from './builder.module.css'
 import { linkedRequirements } from './linkedRequirements'
-import type { Catalog, Feature, Tree, TreeNode } from './catalog'
+import { requirementName, type Catalog, type Feature, type Tree, type TreeNode } from './catalog'
 
-function requirementName(id: number, tree: Tree, data: Catalog) {
-  for (const node of tree.nodes) {
-    for (const rank of node.ranks) {
-      const choice = rank.choices.find((c) => c.id === id)
-      if (choice) return choice.name + ' (rank ' + String(rank.rank) + ')'
-    }
-  }
-  return data.feats.get(id)?.name ?? 'Ability ' + String(id)
-}
+// These rank-one records are alternate copies of the same enhancement.
+const wandMasteryVariants = new Set([
+  1879180467, 1879184562, 1879180659, 1879165424, 1879153760, 1879198808, 1879198776, 1879213057, 1879226316,
+  1879252165, 1879252107, 1879256154
+])
 
 export function TreeNodeInfo({
   data,
@@ -35,11 +32,11 @@ export function TreeNodeInfo({
   for (const link of linkedRequirements(tree, node, rank))
     requirements.push(link.name + ' (rank ' + String(link.rank) + ')')
   if (p?.characterLevel) requirements.push('Character level ' + String(p.characterLevel))
-  if (p?.classId) requirements.push(data.classes.get(p.classId)?.name ?? 'Class ' + String(p.classId))
+  if (p?.classId) requirements.push(data.classes.get(p.classId)?.name ?? 'Unidentified class')
   if (p?.classLevels?.length)
     requirements.push(
       p.classLevels
-        .map((c) => (data.classes.get(c.classId)?.name ?? 'Class ' + String(c.classId)) + ' ' + String(c.level))
+        .map((c) => (data.classes.get(c.classId)?.name ?? 'Unidentified class') + ' ' + String(c.level))
         .join(' or ')
     )
   if (p?.atCreationOnly) requirements.push('Character creation')
@@ -48,24 +45,30 @@ export function TreeNodeInfo({
   if (p?.baseAttackBonus) requirements.push('Base attack bonus ' + String(p.baseAttackBonus))
   const species = (ids: number[]) =>
     ids
-      .map((id) => [...data.races.values()].find((r) => r.speciesId === id)?.name ?? 'Species ' + String(id))
+      .map((id) => [...data.races.values()].find((r) => r.speciesId === id)?.name ?? 'Unidentified species')
       .join(' or ')
   if (p?.requiredSpeciesIds?.length) requirements.push(species(p.requiredSpeciesIds))
   if (p?.excludedSpeciesIds?.length) requirements.push('Excludes ' + species(p.excludedSpeciesIds))
   if (p?.performRanks) requirements.push(String(p.performRanks) + ' Perform ranks')
-  for (const id of p?.allOfFeatIds ?? []) requirements.push(requirementName(id, tree, data))
+  for (const id of p?.allOfFeatIds ?? []) requirements.push(requirementName(id, data, tree))
   if (p?.anyOfFeatIds?.length)
-    requirements.push('One of ' + p.anyOfFeatIds.map((id) => requirementName(id, tree, data)).join(', '))
-  if (p?.excludedFeatIds?.length)
-    requirements.push('Excludes ' + p.excludedFeatIds.map((id) => requirementName(id, tree, data)).join(', '))
+    requirements.push('One of ' + p.anyOfFeatIds.map((id) => requirementName(id, data, tree)).join(', '))
+  if (p?.excludedFeatIds?.length) {
+    const exclusions = p.excludedFeatIds
+    if (wandMasteryVariants.has(choice.id) && exclusions.every((id) => wandMasteryVariants.has(id)))
+      requirements.push('Only one version of Wand and Scroll Mastery can be trained')
+    else
+      requirements.push('Excludes ' + [...new Set(exclusions.map((id) => requirementName(id, data, tree)))].join(', '))
+  }
   if (p && 'rules' in p) requirements.push('Additional unverified game requirements')
   return (
     <>
       <div style={{ whiteSpace: 'pre-line' }}>
         {choice.description?.trim() ? choice.description : 'Description unavailable.'}
       </div>
-      <div>
-        <strong>Prerequisites</strong> · {[...new Set(requirements)].join(' · ') || 'None'}
+      <div className={styles.requirements}>
+        <strong>Prerequisites</strong>
+        <span>{[...new Set(requirements)].join(' · ') || 'None'}</span>
       </div>
     </>
   )

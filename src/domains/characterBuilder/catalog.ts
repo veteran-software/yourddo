@@ -49,9 +49,13 @@ export interface Race extends Named {
   saveModifiers?: Record<string, number>
   grantedFeats?: Named[]
   racialFeatOptions?: Named[]
+  racialPastLifeFeats?: (Named & { rank: number })[]
+  bonusSkillPointsPerLevel?: number
   bonusFeatsAtCreation?: number
 }
 export interface Skill extends Named {
+  canUseUntrained: boolean
+  classSkillFor: number[]
   keyAbility: string
   description: string
   armorCheckPenaltyMultiplier: number
@@ -81,6 +85,8 @@ export interface Book {
   knownSpellsByClassLevel?: number[][]
 }
 export interface Requirements {
+  rules?: { operation: string; testedPropertyId: number; value: unknown }[]
+  traitRequirements?: { propertyId: number; value: number }[]
   characterLevel?: number
   classLevels?: { classId: number; level: number }[]
   classId?: number
@@ -256,9 +262,14 @@ export async function loadCharacterCatalog(read: ReadFile = loadDatasetFile) {
       const rows = await file<{ id: number; width: number; height: number; pngBase64: string }[]>(
         manifest.resources.icons
       )
-      return new Map(
-        rows.filter((r) => r.width === r.height).map((r) => [r.id, 'data:image/png;base64,' + r.pngBase64])
-      )
+      const icons = new Map<number, string>()
+      const backgrounds = new Map<number, string>()
+      for (const r of rows) {
+        if (r.width > r.height) continue
+        const images = r.width === r.height ? icons : backgrounds
+        images.set(r.id, 'data:image/png;base64,' + r.pngBase64)
+      }
+      return { icons, backgrounds }
     },
     async loadTree(id: number) {
       const entry = treeIndex.get(id)
@@ -274,4 +285,22 @@ export function resolveCasting(data: Catalog, ref: Casting) {
   const spell = data.spells.get(ref.spellId)
   const variant = spell?.castings.find((v) => v.id === ref.castingId)
   return spell && variant ? { ...spell, ...variant, spellId: spell.id, castingId: variant.id } : undefined
+}
+
+export function castingChoiceNames(data: Catalog, spell: Pick<Spell, 'castingChoices'> | undefined) {
+  return spell?.castingChoices?.map((choice) => data.spells.get(choice.spellId)?.name ?? 'Unnamed option') ?? []
+}
+
+export function requirementName(id: number, data: Catalog, tree?: Tree) {
+  const feat = data.feats.get(id)
+  if (feat) return feat.name
+  for (const record of tree ? [tree, ...data.trees.values()] : data.trees.values()) {
+    for (const node of record.nodes) {
+      for (const rank of node.ranks) {
+        const choice = rank.choices.find((c) => c.id === id)
+        if (choice) return choice.name + ' (rank ' + String(rank.rank) + ')'
+      }
+    }
+  }
+  return 'Unidentified ability'
 }
