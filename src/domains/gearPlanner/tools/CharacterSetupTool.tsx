@@ -84,11 +84,13 @@ export default function CharacterSetupTool({
   updateLevels,
   settings,
   focusEditor,
+  buildImport,
   weaponTypes,
   onChange
 }: Readonly<{
   levels: LevelRange
   updateLevels: (update: Partial<LevelRange>) => void
+  buildImport?: ReactNode
   focusEditor: ReactNode
   weaponTypes: string[]
   settings: CharacterSettings
@@ -97,6 +99,7 @@ export default function CharacterSetupTool({
   const unavailable = settings.weapons.filter((value) => !weaponTypes.includes(value))
   return (
     <Stack p='md' gap='md'>
+      {buildImport}
       <CharacterLevelRange levels={levels} updateLevels={updateLevels} />
       <MultiSelect
         label='Character classes'

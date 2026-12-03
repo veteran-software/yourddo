@@ -1,3 +1,5 @@
+import { combinedLoadoutEffects } from './importedCharacter'
+import CharacterImportPanel from './tools/CharacterImportPanel'
 import { keyedEntries } from '../../shared/ui/keyedEntries'
 import KnownDiscrepancies from './components/KnownDiscrepancies'
 import {
@@ -16,6 +18,9 @@ import SlotUpgrades from './components/SlotUpgrades'
 import LoadoutComparison from './components/LoadoutComparison'
 import AugmentsTool from './tools/AugmentsTool'
 import FarmingTool from './tools/FarmingTool'
+import BuildDataChangesTool from './tools/BuildDataChangesTool'
+import { useBuildRevision } from './buildRevision'
+import LevelMilestonesTool from './tools/LevelMilestonesTool'
 import LevelRangeInputs, { type LevelRange } from './components/LevelRangeInputs'
 import FocusStatEditor from './tools/FocusStatEditor'
 import { applyRecommendedAugments, type AugmentSelection } from './augmentRecommendations'
@@ -75,6 +80,7 @@ import {
   UnstyledButton
 } from '@mantine/core'
 import {
+  IconArrowsDiff,
   IconCopy,
   IconHistory,
   IconColumns2,
@@ -110,6 +116,7 @@ import {
   IconPencil,
   IconPlus,
   IconTrash,
+  IconFlag,
   IconX
 } from '@tabler/icons-react'
 import {
@@ -200,7 +207,8 @@ import {
   setGearPlannerSetupReforgingState,
   setGearPlannerSetupUnlockedFiligreeSlots,
   updateGearPlannerSetupLevels,
-  updateSetupCharacter
+  updateSetupCharacter,
+  setImportedCharacter
 } from './setups.ts'
 import EnchantmentsTool, { EquippedEnchantmentList } from './tools/EnchantmentsTool.tsx'
 import SharingTool, { ImportDetails } from './tools/SharingTool'
@@ -1348,6 +1356,8 @@ const GearPlannerWorkspace = () => {
       effectiveAugmentSlots
     ]
   )
+  const revision = dataState.status === 'ready' ? dataState.data.revision : undefined
+  const buildReport = useBuildRevision(revision, activeSetup, allEffects, ownerSets)
   const setState = ownerSets[owner]
   const baseEffects = useMemo(
     () => allEffects.filter((effect) => effect.slot && slotOwner(effect.slot) === owner),
@@ -1357,7 +1367,10 @@ const GearPlannerWorkspace = () => {
   const conflictSources = useMemo(() => conflictEligibleEffectSources(baseEffects), [baseEffects])
   const comparison = useMemo(() => createCandidateComparison(conflictSources), [conflictSources])
   const conflicts = useMemo(() => resolveEffectConflicts(conflictSources), [conflictSources])
-  const summary = useMemo(() => aggregateEffectSummary(effects), [effects])
+  const summary = useMemo(
+    () => aggregateEffectSummary(combinedLoadoutEffects(effects, activeSetup.importedCharacter, equipment, owner)),
+    [effects, activeSetup.importedCharacter, equipment, owner]
+  )
   const weaponTypes = useMemo(
     () => (dataState.status === 'ready' ? catalogWeaponTypes(dataState.data) : []),
     [dataState]
@@ -1403,6 +1416,13 @@ const GearPlannerWorkspace = () => {
     )
   }
 
+  const openSetup = (id: string) => {
+    setReturnSlot(null)
+    setMode('equipped')
+    editPlanner((current) => selectGearPlannerSetup(current, id))
+    setPersistenceEnabled(true)
+  }
+
   const tools: readonly WorkspaceTool[] = [
     ...(dataState.status === 'ready'
       ? [
@@ -1412,6 +1432,18 @@ const GearPlannerWorkspace = () => {
             icon: <IconUserCog stroke={2} />,
             content: (
               <CharacterSetupTool
+                buildImport={
+                  <CharacterImportPanel
+                    key={activeSetup.id}
+                    snapshot={activeSetup.importedCharacter}
+                    aliases={dataState.data.enchantmentAliases}
+                    onChange={(snapshot) => {
+                      applySetupState(snapshot ? 'Imported character build' : 'Removed character build', (current) =>
+                        setImportedCharacter(current, activeSetup.id, snapshot)
+                      )
+                    }}
+                  />
+                }
                 focusEditor={
                   <FocusStatEditor
                     data={dataState.data}
@@ -1446,6 +1478,7 @@ const GearPlannerWorkspace = () => {
       renderContent: (revealWorkspace) => (
         <EnchantmentsTool
           summary={summary}
+          character={owner === 'Character' ? activeSetup.importedCharacter : undefined}
           candidates={catalogItems}
           minimumLevel={activeSetup.minimumLevel}
           maximumLevel={activeSetup.maximumLevel}
@@ -1544,6 +1577,20 @@ const GearPlannerWorkspace = () => {
             )
           },
           {
+            id: 'level-milestones',
+            label: 'Level milestones',
+            icon: <IconFlag stroke={2} />,
+            content: (
+              <LevelMilestonesTool
+                setups={plannerState.setups}
+                activeSetupId={activeSetup.id}
+                data={dataState.data}
+                essence={dataState.essenceData}
+                onOpenSetup={openSetup}
+              />
+            )
+          },
+          {
             id: 'farming',
             label: 'Farming list',
             icon: <IconMapPin stroke={2} />,
@@ -1561,6 +1608,21 @@ const GearPlannerWorkspace = () => {
             label: 'History',
             icon: <IconHistory stroke={2} />,
             content: <PlannerHistoryTool entries={history.entries} />
+          },
+          {
+            id: 'build-data-changes',
+            label: 'Build data changes',
+            icon: <IconArrowsDiff stroke={2} />,
+            content: (
+              <Stack p='md'>
+                <BuildDataChangesTool
+                  key={activeSetup.id}
+                  revision={revision}
+                  report={buildReport}
+                  hasGear={Object.values(equipment).some(Boolean)}
+                />
+              </Stack>
+            )
           },
           {
             id: 'sharing',
@@ -1694,7 +1756,7 @@ const GearPlannerWorkspace = () => {
   const [troveReport, setTroveReport] = useState<EquippedImportReport | null>(null)
   const confirmTroveLoadouts = (selected: readonly TroveEquippedItem[], batch: readonly TroveEquippedItem[]) => {
     if (dataState.status !== 'ready') return
-    const { loadouts, issues, inferred } = resolveTroveLoadouts(selected, dataState.data.items)
+    const { loadouts, issues, inferred } = resolveTroveLoadouts(selected, dataState.data)
     const drafts = loadouts.map((loadout) => ({ ...loadout, id: createGearPlannerSetupId() }))
     if (addTroveLoadouts(plannerState, drafts) !== plannerState) {
       appliedTroveRows.current = batch
@@ -1940,7 +2002,7 @@ const GearPlannerWorkspace = () => {
     )
 
   return (
-    <WorkspaceLayout tools={tools} scrollMain={false}>
+    <WorkspaceLayout tools={tools} scrollMain={false} toolPanelWidth='27.8rem'>
       <Stack className={classes.planner} gap='sm' p={{ base: 'xs', sm: 'md' }}>
         <Group className={`${workspace.banner} ${classes.masthead}`} justify='space-between'>
           <Group gap='sm' wrap='nowrap'>
@@ -2023,12 +2085,7 @@ const GearPlannerWorkspace = () => {
               <Tabs
                 value={activeSetup.id}
                 onChange={(id) => {
-                  if (id) {
-                    setReturnSlot(null)
-                    setMode('equipped')
-                    editPlanner((current) => selectGearPlannerSetup(current, id))
-                    setPersistenceEnabled(true)
-                  }
+                  if (id) openSetup(id)
                 }}
               >
                 <Tabs.List>

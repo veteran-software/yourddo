@@ -3,6 +3,40 @@ import { IconSearch } from '@tabler/icons-react'
 import { useState } from 'react'
 import type { TroveEquippedItem } from '../troveV5'
 
+function ModifiedGear({ items }: Readonly<{ items: readonly TroveEquippedItem[] }>) {
+  const modified = items.filter(
+    ({ upgrades, slottedAugments }) => Boolean(upgrades?.length) || Boolean(slottedAugments?.length)
+  )
+  if (!modified.length) return null
+  return (
+    <Text component='details' size='xs' ml='lg'>
+      <Text component='summary' size='xs' c='dimmed' style={{ cursor: 'pointer' }}>
+        Upgrades and augments
+      </Text>
+      <Stack component='ul' gap={6} pl='md' my={6}>
+        {modified.map(({ name, slots, upgrades, slottedAugments }, index) => (
+          <li key={JSON.stringify([name, slots, index])}>
+            <Text size='xs' fw={600}>
+              {name}
+            </Text>
+            {upgrades?.map((upgrade) => (
+              <Text size='xs' key={upgrade}>
+                {upgrade}
+              </Text>
+            ))}
+            {slottedAugments?.map(({ name: augment, socket }, position) => (
+              <Text size='xs' key={JSON.stringify([socket, augment, position])}>
+                {socket ? socket + ' · ' : 'Slotted augment · '}
+                {augment}
+              </Text>
+            ))}
+          </li>
+        ))}
+      </Stack>
+    </Text>
+  )
+}
+
 export default function TroveEquippedPicker({
   rows,
   onCancel,
@@ -48,23 +82,33 @@ export default function TroveEquippedPicker({
           <Paper withBorder>
             <ScrollArea.Autosize mah='min(38dvh, 20rem)' offsetScrollbars>
               <Stack gap='sm' p='sm' role='group' aria-label='Trove characters'>
-                {visible.map(([key, items]) => (
-                  <Checkbox
-                    key={key}
-                    label={items[0].character}
-                    description={String(items.length) + (items.length === 1 ? ' equipped item' : ' equipped items')}
-                    checked={selected.has(key)}
-                    onChange={(event) => {
-                      const checked = event.currentTarget.checked
-                      setSelected((previous) => {
-                        const next = new Set(previous)
-                        if (checked) next.add(key)
-                        else next.delete(key)
-                        return next
-                      })
-                    }}
-                  />
-                ))}
+                {visible.map(([key, items]) => {
+                  const upgrades = items.filter((item) => item.upgrades?.length).length
+                  const augments = items.reduce((count, item) => count + (item.slottedAugments?.length ?? 0), 0)
+                  const counts = [String(items.length) + (items.length === 1 ? ' equipped item' : ' equipped items')]
+                  if (upgrades) counts.push(String(upgrades) + ' with boosts or upgrades')
+                  if (augments)
+                    counts.push(String(augments) + (augments === 1 ? ' slotted augment' : ' slotted augments'))
+                  return (
+                    <Stack key={key} gap={4}>
+                      <Checkbox
+                        label={items[0].character}
+                        description={counts.join(' · ')}
+                        checked={selected.has(key)}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked
+                          setSelected((previous) => {
+                            const next = new Set(previous)
+                            if (checked) next.add(key)
+                            else next.delete(key)
+                            return next
+                          })
+                        }}
+                      />
+                      <ModifiedGear items={items} />
+                    </Stack>
+                  )
+                })}
                 {!visible.length && (
                   <Text size='sm' c='dimmed'>
                     No characters match your search.

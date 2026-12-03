@@ -1,3 +1,4 @@
+import { isImportedCharacter, type ImportedCharacter } from './importedCharacter'
 import { convertLegacyGearSave } from './legacyImport'
 import { gearCraftGroups, applyGearCraft, craftStageOrder } from './crafting.ts'
 import type { EssenceCraftingData } from '../essenceCrafting/essenceCrafting.types.ts'
@@ -112,6 +113,7 @@ export interface PersistedGearPlannerSetupV1 {
   name: string
   minimumLevel: number
   maximumLevel: number
+  importedCharacter?: ImportedCharacter
   character?: CharacterSettings
   equipment: Record<(typeof gearPlannerCharacterSlots)[number], string | null> &
     Partial<Record<GearPlannerSlot, string | null>>
@@ -435,6 +437,9 @@ const parseSetup = (
 ): PersistedGearPlannerSetupV1 => {
   const path = `setups[${String(index)}]`
   const record = requiredRecord(value, path)
+  const importedCharacter = record.importedCharacter
+  if (importedCharacter !== undefined && !isImportedCharacter(importedCharacter))
+    throw new InvalidGearPlannerStateError(path + '.importedCharacter contains an invalid character snapshot')
   const id = requiredString(record.id, `${path}.id`)
   if (id !== id.trim()) throw new InvalidGearPlannerStateError(`${path}.id must not have surrounding whitespace`)
   const name = requiredString(record.name, `${path}.name`).trim()
@@ -442,6 +447,7 @@ const parseSetup = (
   const maximumLevel = requiredLevel(record.maximumLevel, `${path}.maximumLevel`)
   if (minimumLevel > maximumLevel) throw new InvalidGearPlannerStateError(`${path} has an invalid level range`)
   return {
+    ...(importedCharacter && { importedCharacter }),
     id,
     name,
     minimumLevel,
@@ -522,6 +528,7 @@ export const serializeGearPlannerState = (state: GearPlannerSetupsState): Persis
     minimumLevel: setup.minimumLevel,
     maximumLevel: setup.maximumLevel,
     character: setup.character,
+    ...(setup.importedCharacter && { importedCharacter: setup.importedCharacter }),
     equipment: Object.fromEntries(
       allGearPlannerSlots
         .filter((slot) => slotOwner(slot) === 'Character' || setup.equipment[slot])
@@ -958,6 +965,7 @@ export const restorePersistedGearPlannerState = (
     const focusStats = character.focusStats?.map((name) => data.enchantmentAliases?.get(name.toLowerCase()) ?? name)
     let setup: GearPlannerSetup = {
       ...createGearPlannerSetup(savedSetup.id, savedSetup.name),
+      ...(savedSetup.importedCharacter && { importedCharacter: savedSetup.importedCharacter }),
       character: focusStats ? { ...character, focusStats: [...new Set(focusStats)] } : character,
       minimumLevel: savedSetup.minimumLevel,
       maximumLevel: savedSetup.maximumLevel,

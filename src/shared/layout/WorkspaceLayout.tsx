@@ -30,6 +30,7 @@ interface WorkspaceLayoutProps {
   tools?: readonly WorkspaceTool[]
   defaultActiveToolId?: string
   toolPanelWidth?: string | number
+  tooltipClassName?: string
   // Temporary adapter for the unmigrated Dinosaur Bone consumer.
   inspector?: ReactNode
   inspectorTitle?: string
@@ -62,6 +63,7 @@ const WorkspaceLayout = ({
   tools,
   defaultActiveToolId,
   toolPanelWidth = defaultToolPanelWidth,
+  tooltipClassName,
   inspector,
   inspectorTitle
 }: WorkspaceLayoutProps) => {
@@ -194,7 +196,12 @@ const WorkspaceLayout = ({
     }
 
     return (
-      <Tooltip key={`tooltip-${tool.id}-${String(index)}`} label={tool.label} position='left'>
+      <Tooltip
+        key={`tooltip-${tool.id}-${String(index)}`}
+        label={tool.label}
+        position='left'
+        classNames={{ tooltip: tooltipClassName }}
+      >
         <ActionIcon
           type='button'
           variant={active ? 'light' : 'subtle'}
@@ -288,7 +295,11 @@ const WorkspaceLayout = ({
                   <Text component='h2' m={0} flex={1} miw={0} fz='h2' lh='h2' fw={700} truncate>
                     {panelTool.label}
                   </Text>
-                  <Tooltip label={`Close ${panelTool.label}`} position='left'>
+                  <Tooltip
+                    label={`Close ${panelTool.label}`}
+                    position='left'
+                    classNames={{ tooltip: tooltipClassName }}
+                  >
                     <ActionIcon
                       variant='subtle'
                       color='gray'
@@ -334,7 +345,7 @@ const WorkspaceLayout = ({
               </Stack>
             </ScrollArea>
             <Divider my={4} />
-            <Tooltip label={railLabel} position='left'>
+            <Tooltip label={railLabel} position='left' classNames={{ tooltip: tooltipClassName }}>
               <ActionIcon
                 variant='subtle'
                 color='gray'

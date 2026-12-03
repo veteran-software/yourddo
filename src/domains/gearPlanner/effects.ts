@@ -21,6 +21,7 @@ import {
 } from './reforging.ts'
 
 export type GearPlannerEffectSourceCategory =
+  | 'character'
   | 'crafting'
   | 'equipped-item'
   | 'reforging-tier'
@@ -35,6 +36,8 @@ export interface GearPlannerEffectSource {
   id: string
   effect: GearPlannerEffect
   category: GearPlannerEffectSourceCategory
+  typedPenalty?: boolean
+  characterSource?: string
   itemId?: string
   itemName?: string
   slot?: string
@@ -88,7 +91,7 @@ export interface GearPlannerEffectConflictResolution {
 }
 
 const stackableBonusTypes = new Set(['no type', 'reaper', 'mythic'])
-const summingBonusTypes = new Set(['reaper', 'mythic'])
+const summingBonusTypes = new Set(['reaper', 'mythic', 'character'])
 export const isSummingBonusType = (bonusType: string) => summingBonusTypes.has(bonusType)
 const legacyUpgradePlaceholders = new Set([
   'Craftable Rune Arm',
@@ -326,9 +329,10 @@ const withEffectiveEntries = (
 ): GearPlannerEffectSummaryGroup => {
   const summing = isSummingBonusType(bonusType)
   const prowessStrength = stackedProwessStrength(entries)
-  const effectiveValue = summing
-    ? entries.reduce((total, entry) => total + entry.comparisonValue, 0)
-    : Math.max(...entries.map((entry) => entry.comparisonValue), prowessStrength || -Infinity)
+  let effectiveValue: number
+  if (summing) effectiveValue = entries.reduce((total, entry) => total + entry.comparisonValue, 0)
+  else if (entries[0].typedPenalty) effectiveValue = Math.min(...entries.map((entry) => entry.comparisonValue))
+  else effectiveValue = Math.max(...entries.map((entry) => entry.comparisonValue), prowessStrength || -Infinity)
   const effectiveDisplay =
     entries
       .find((entry) => entry.comparisonValue === effectiveValue && sourceDisplay(entry))

@@ -8,10 +8,11 @@ import { BackupOnly } from './plannerView'
 interface SharingPanelProps {
   permalink?: string
   discord: string
+  discordMessages?: string[]
   forum: string
   shareHint?: string
   disableText?: boolean
-  preview?: boolean
+  preview?: boolean | 'monospace'
   downloads?: { discord: string; forum: string }
   jsonExport?: { text: () => string; filename: string; hint?: string }
   jsonImport?: {
@@ -26,6 +27,7 @@ interface SharingPanelProps {
 export default function SharingPanel({
   permalink,
   discord,
+  discordMessages,
   forum,
   shareHint,
   disableText,
@@ -43,9 +45,13 @@ export default function SharingPanel({
   } | null>(null)
   const [input, setInput] = useState('')
   const [previewFormat, setPreviewFormat] = useState(permalink ? 'Permalink' : 'Forum BBCode')
+  const [messageIndex, setMessageIndex] = useState(0)
+  const multipart = discordMessages && discordMessages.length > 1
+  const part = Math.min(messageIndex, Math.max(0, (discordMessages?.length ?? 1) - 1))
+  const discordText = discordMessages?.[part] ?? discord
   const outputs = [
     ...(permalink ? [{ label: 'Permalink', text: permalink }] : []),
-    { label: 'Discord Markdown', text: discord },
+    { label: 'Discord Markdown', text: discordText },
     { label: 'Forum BBCode', text: forum }
   ]
 
@@ -133,12 +139,26 @@ export default function SharingPanel({
               Copy Permalink
             </Button>
           )}
+          {multipart && (
+            <NativeSelect
+              label='Discord message'
+              value={part}
+              data={discordMessages.map((_, i) => ({
+                value: String(i),
+                label: 'Message ' + String(i + 1) + ' of ' + String(discordMessages.length)
+              }))}
+              onChange={(e) => {
+                setMessageIndex(Number(e.currentTarget.value))
+                setStatus(null)
+              }}
+            />
+          )}
           <Button
             leftSection={<IconCopy size={18} />}
             disabled={disableText}
-            onClick={() => void copy(discord, 'Discord Markdown')}
+            onClick={() => void copy(discordText, multipart ? 'Message ' + String(part + 1) : 'Discord Markdown')}
           >
-            Copy Discord
+            {multipart ? 'Copy Discord message ' + String(part + 1) : 'Copy Discord'}
           </Button>
           <Button
             leftSection={<IconCopy size={18} />}
@@ -162,7 +182,13 @@ export default function SharingPanel({
                 <Textarea
                   label='Share preview'
                   readOnly
-                  rows={5}
+                  rows={preview === 'monospace' ? 12 : 5}
+                  wrap={preview === 'monospace' ? 'off' : undefined}
+                  styles={
+                    preview === 'monospace'
+                      ? { input: { fontFamily: 'var(--mantine-font-family-monospace)' } }
+                      : undefined
+                  }
                   value={outputs.find((o) => o.label === previewFormat)?.text ?? ''}
                   onFocus={(e) => {
                     e.currentTarget.select()
@@ -196,7 +222,7 @@ export default function SharingPanel({
               </Stack>
             </details>
           )}
-          {downloads && discord.length > 2000 && (
+          {downloads && !multipart && discord.length > 2000 && (
             <Text size='xs' c='dimmed'>
               This setup exceeds 2,000 characters. Download the Discord Markdown to share it as an attachment.
             </Text>

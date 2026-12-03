@@ -17,11 +17,13 @@ function bindingRestriction(binding: unknown): TroveHolding['binding'] {
 
 export class TroveSnapshot extends Map<string, string[]> {
   importedAt?: string
+  readonly displayNames = new Map<string, string>()
   readonly holdings = new Map<string, TroveHolding[]>()
 
   record(name: string, location: string, character: unknown, quantity: number, binding: unknown) {
     const key = itemKey(name)
     addTroveOwner(this, key, location)
+    if (key && !this.displayNames.has(key)) this.displayNames.set(key, name.trim())
     const entries = this.holdings.get(key) ?? []
     const shared = location.startsWith('Shared Bank') || location.startsWith('Shared Crafting Bank')
     const owner = !shared && typeof character === 'string' && !/^[-—–]$/.test(character.trim()) ? character.trim() : ''
@@ -49,7 +51,8 @@ export function serializeTroveInventory(inventory: TroveInventory, importedAt: s
   const items = [...inventory].map(([name, owners]) => [
     name,
     owners,
-    inventory instanceof TroveSnapshot ? inventory.holdings.get(name) : undefined
+    inventory instanceof TroveSnapshot ? inventory.holdings.get(name) : undefined,
+    inventory instanceof TroveSnapshot ? inventory.displayNames.get(name) : undefined
   ])
   return JSON.stringify({ items, importedAt })
 }
@@ -111,12 +114,16 @@ function restoreEntry(inventory: TroveSnapshot, entry: unknown) {
   }
   if (!Array.isArray(entry)) return
   const fields: readonly unknown[] = entry
-  const [name, owners, quantities] = fields
+  const [name, owners, quantities, displayName] = fields
   if (typeof name !== 'string' || !Array.isArray(owners)) return
-  addTroveOwner(inventory, name, '')
+  const key = itemKey(name)
+  addTroveOwner(inventory, key, '')
+  if (typeof displayName === 'string' && key && itemKey(displayName) === key) {
+    inventory.displayNames.set(key, displayName)
+  }
   if (Array.isArray(quantities)) {
     const holdings = quantities.filter(isHolding)
-    if (holdings.length) inventory.holdings.set(name, holdings)
+    if (holdings.length) inventory.holdings.set(key, holdings)
   }
   for (const owner of owners) if (typeof owner === 'string') addTroveOwner(inventory, name, owner)
 }

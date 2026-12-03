@@ -86,6 +86,8 @@ export interface GearPlannerBinding {
 }
 
 export interface GearPlannerSourceItem {
+  baseStats?: Record<string, unknown>
+  blockingEffects?: readonly GearPlannerEffect[]
   discrepancyNotes?: readonly string[]
   blockedSlots?: readonly string[]
   catalogId?: number
@@ -170,6 +172,7 @@ export interface GearPlannerSourceDataset {
 }
 
 export interface GearPlannerData {
+  revision?: import('../../shared/data/loadDataset').DataRevision
   enchantmentNames?: readonly string[]
   augmentEnchantmentNames?: readonly string[]
   enchantmentAliases?: ReadonlyMap<string, string>

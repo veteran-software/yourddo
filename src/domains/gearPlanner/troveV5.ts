@@ -1,14 +1,34 @@
 import { TroveSnapshot, troveOwner } from './trove.ts'
 
+interface TroveSlottedAugment {
+  name: string
+  socket?: string
+}
+
 export interface TroveEquippedItem {
   character: string
   name: string
   slots: string[]
   minimumLevel?: number
+  upgrades?: readonly string[]
+  effectNames?: readonly string[]
+  slottedAugments?: readonly TroveSlottedAugment[]
 }
 
 export const pendingTroveEquippedKey = 'yourddo:gear-planner:trove-equipped-pending:v1'
 export const emptyTroveEquipped: readonly TroveEquippedItem[] = []
+
+const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
+
+function isSlottedAugment(value: unknown): value is TroveSlottedAugment {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'name' in value &&
+    isText(value.name) &&
+    (!('socket' in value) || isText(value.socket))
+  )
+}
 
 function isEquippedItem(value: unknown): value is TroveEquippedItem {
   return (
@@ -22,6 +42,10 @@ function isEquippedItem(value: unknown): value is TroveEquippedItem {
     'slots' in value &&
     Array.isArray(value.slots) &&
     value.slots.every((slot: unknown) => typeof slot === 'string') &&
+    (!('effectNames' in value) || (Array.isArray(value.effectNames) && value.effectNames.every(isText))) &&
+    (!('upgrades' in value) || (Array.isArray(value.upgrades) && value.upgrades.every(isText))) &&
+    (!('slottedAugments' in value) ||
+      (Array.isArray(value.slottedAugments) && value.slottedAugments.every(isSlottedAugment))) &&
     (!('minimumLevel' in value) ||
       (typeof value.minimumLevel === 'number' && Number.isSafeInteger(value.minimumLevel) && value.minimumLevel > 0))
   )
@@ -40,6 +64,38 @@ export function readPendingTroveEquipped(raw: string | undefined): readonly Trov
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected an object')
   return value as Record<string, unknown>
+}
+
+function optionalRecord(value: unknown): Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? record(value) : {}
+}
+
+function equippedModifications(name: string, { Effects, AugmentSlots }: Readonly<Record<string, unknown>>) {
+  const upgrades = new Set<string>()
+  const version = /\(([^()]*\bUpgraded|Unsuppressed)\)\s*$/i.exec(name)?.[1]
+  if (version) upgrades.add(version)
+  const effectNames = (Array.isArray(Effects) ? Effects : [])
+    .map((effect) => optionalRecord(effect).Name)
+    .filter(isText)
+    .map((label) => label.trim())
+  for (const label of effectNames) {
+    if (/^(?:Mythic\b.*\bBoost\s*\+\d+$|Reaper Enchantment:\s*\S|Bound and Attuned$)/i.test(label)) upgrades.add(label)
+  }
+  const slottedAugments: TroveSlottedAugment[] = (Array.isArray(AugmentSlots) ? AugmentSlots : []).flatMap(
+    (value: unknown) => {
+      const slot = optionalRecord(value)
+      const augment = optionalRecord(slot.Effect).Name
+      if (!isText(augment)) return []
+      const colorSlot = isText(slot.Color) ? slot.Color + ' Augment Slot' : undefined
+      const socket = isText(slot.Name) ? slot.Name : colorSlot
+      return [{ name: augment.trim(), ...(socket && { socket: socket.trim() }) }]
+    }
+  )
+  return {
+    ...(upgrades.size && { upgrades: [...upgrades] }),
+    ...(effectNames.length && { effectNames }),
+    ...(slottedAugments.length && { slottedAugments })
+  }
 }
 
 function itemDetails(where: string, row: Record<string, unknown>, bankDetails: readonly string[]) {
@@ -89,7 +145,8 @@ function collectItems(
         character: typeof owner === 'string' && !/^[-—–]$/.test(owner.trim()) ? owner.trim() : '',
         name: Name.trim(),
         slots: slots.filter((slot): slot is string => typeof slot === 'string' && slot.trim() !== ''),
-        ...(Number.isSafeInteger(minimumLevel) && minimumLevel > 0 && { minimumLevel })
+        ...(Number.isSafeInteger(minimumLevel) && minimumLevel > 0 && { minimumLevel }),
+        ...equippedModifications(Name, item)
       })
     }
     const details = itemDetails(where, item, typeof bankDetails === 'function' ? bankDetails(item) : bankDetails)

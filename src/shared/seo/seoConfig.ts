@@ -12,9 +12,24 @@ export interface SeoConfig {
 const ROUTE_SEO_DATA = [
   ['/', 'YourDDO | DDO crafting tools and planners', DEFAULT_DESCRIPTION],
   [
+    '/character-builder',
+    'DDO Character Builder | YourDDO',
+    'Plan DDO classes, skills, feats, spells, enhancements, and epic destinies level by level.'
+  ],
+  [
     '/gear-planner',
     'DDO Gear Planner | YourDDO',
     'Plan DDO gear setups, augment slots, set bonuses, filigrees, and item conflicts with the YourDDO Gear Planner.'
+  ],
+  [
+    '/inventory-explorer',
+    'DDO Inventory Explorer | YourDDO',
+    'Search your Dungeon Helper Trove inventory for DDO gear, ingredients, and storage locations.'
+  ],
+  [
+    '/set-reference',
+    'DDO Set & Effect Reference | YourDDO',
+    'Find DDO set bonus effects, piece thresholds, and qualifying equipment, augments, and filigrees.'
   ],
   [
     '/essence-crafting',
