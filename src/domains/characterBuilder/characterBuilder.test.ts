@@ -675,23 +675,32 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
       goals: [{ tree: third, node, choice: node.ranks[0].choices[0].id }]
     }).build
     expect(() => previewQuickStart(existing, catalog, settings)).toThrow(/AP available at level 20/)
-    const tight = structuredClone(existing)
-    const budget = (draft.sheet.spent.get(kensei.id) ?? 0) + 41
-    while (calculate(tight, catalog, 20).pools['Ordinary AP'] < budget) tight.levels[19].decisions.pop()
-    const noWeakness = third.nodes.find((n) => n.name === 'No Weakness')
-    if (!noWeakness) throw Error('Missing Vanguard filler')
-    const priorRank =
-      calculate(tight, catalog, 20).ranks.get(String(third.id) + '/' + String(noWeakness.location))?.rank ?? 0
-    tight.levels[19].decisions.push({
-      kind: 'rank',
-      tree: third.id,
-      location: noWeakness.location,
-      rank: priorRank + 1,
-      choice: noWeakness.ranks[priorRank].choices[0].id,
-      pool: 'Ordinary AP'
-    })
-    expect(calculate(tight, catalog, 20).pools['Ordinary AP']).toBe(budget)
+    const tight = newBuild()
+    const picks = [
+      [31, 1],
+      [1, 1],
+      [2, 1],
+      [2, 2],
+      [2, 3],
+      [3, 1],
+      [4, 1]
+    ]
+    for (const [location, rankNumber] of picks) {
+      const choice = third.nodes.find((n) => n.location === location)?.ranks.find((r) => r.rank === rankNumber)
+        ?.choices[0]
+      if (!choice) throw Error('Missing Vanguard rank')
+      tight.levels[1].decisions.push({
+        kind: 'rank',
+        tree: third.id,
+        location,
+        rank: rankNumber,
+        choice: choice.id,
+        pool: 'Ordinary AP'
+      })
+    }
     const exact = previewQuickStart(tight, catalog, settings)
+    expect(exact.build.levels[0].decisions.some((d) => d.kind === 'rank')).toBe(false)
+    expect(exact.build.levels[1].decisions.filter((d) => d.kind === 'rank')).toEqual(tight.levels[1].decisions)
     expect(exact.sheet.pools['Ordinary AP']).toBe(0)
     expect(exact.sheet.issues).toEqual([])
   })
@@ -808,7 +817,7 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
       through: 36,
       goals
     }
-    const { build: draft, sheet, paths } = previewQuickStart(base, catalog, settings)
+    const { build: draft, sheet, enhancementLevels } = previewQuickStart(base, catalog, settings)
     expect(base).toEqual(original)
     expect(sheet.issues).toEqual([])
     expect(sheet.pending).toEqual([])
@@ -837,7 +846,27 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
       expect(result.build.abilities).toEqual(newBuild().abilities)
       expect(result.build.levels.flatMap((l) => l.decisions).every((d) => d.kind === 'rank')).toBe(true)
     }
-    expect(paths.every((p) => p.purchases.length > 1)).toBe(true)
+    expect(enhancementLevels[0].level).toBe(1)
+    expect(enhancementLevels.at(-1)?.level).toBe(20)
+    expect(enhancementLevels.find((l) => l.purchases.some((p) => p.name === 'Eldritch Wave'))?.level).toBe(12)
+    expect(enhancementLevels.find((l) => l.purchases.some((p) => p.name === 'Heretical Lore'))?.level).toBe(20)
+    let spent = 0
+    for (const { level, purchases, spent: cost } of enhancementLevels) {
+      const ranks = draft.levels[level - 1].decisions.filter((d) => d.kind === 'rank')
+      expect(purchases.map((p) => [p.name, p.rank])).toEqual(
+        ranks.map((d) => [
+          catalog.trees
+            .get(d.tree)
+            ?.nodes.find((n) => n.location === d.location)
+            ?.ranks[d.rank - 1]?.choices.find((c) => c.id === d.choice)?.name,
+          d.rank
+        ])
+      )
+      spent += cost
+      expect(calculate(draft, catalog, level).ordinarySpent).toBe(spent)
+      expect(spent).toBeLessThanOrEqual(4 * level)
+    }
+    expect(spent).toBe(73)
     expect(draft.levels[3].decisions.filter((d) => d.kind === 'ability')).toEqual(original.levels[3].decisions)
     expect(draft.levels[35].decisions).toContainEqual({ kind: 'ability', ability: 'Charisma' })
     expect(priorities.every((id) => (sheet.skills.get(id) ?? 0) > 0)).toBe(true)

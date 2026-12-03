@@ -18,7 +18,7 @@ import type { Catalog, Named, Tree } from './catalog'
 import { abilities, newBuild, type Build } from './model'
 import { IconCompass, IconGitBranch, IconFlag, IconAdjustments } from '@tabler/icons-react'
 import styles from './builder.module.css'
-import { previewQuickStart, quickStartEnhancementLevel, type EnhancementGoal } from './quickStartPlan'
+import { previewQuickStart, type EnhancementGoal } from './quickStartPlan'
 
 const options = (values: Named[]) =>
   values.map((v) => ({ value: String(v.id), label: v.name })).sort((a, b) => a.label.localeCompare(b.label))
@@ -242,25 +242,37 @@ function QuickStartForm({
             <section className={styles.quickSection}>
               <Group justify='space-between'>
                 <Title order={3} size='h5'>
-                  Enhancement spending
+                  Enhancement progression
                 </Title>
                 <Badge>{preview.sheet.pools['Ordinary AP']} AP left</Badge>
               </Group>
-              {preview.paths.map(({ tree, goals: targets, purchases }) => (
-                <details className={styles.quickPath} key={tree.id}>
+              {preview.paths.map(({ tree, goals: targets }) => (
+                <Group key={tree.id} justify='space-between' wrap='nowrap'>
+                  <span className={styles.quickTreeLabel}>
+                    <strong>{tree.name}</strong>
+                    <span>{targets.map((g) => g.node.name).join(', ')}</span>
+                  </span>
+                  <Badge size='sm' variant='light'>
+                    {preview.sheet.spent.get(tree.id)} AP
+                  </Badge>
+                </Group>
+              ))}
+              {preview.enhancementLevels.map(({ level, spent, purchases }, i) => (
+                <details className={styles.quickPath} key={level} open={i === 0}>
                   <summary>
-                    <span className={styles.quickTreeLabel}>
-                      <strong>{tree.name}</strong>
-                      <span>{targets.map((g) => g.node.name).join(', ')}</span>
-                    </span>
+                    <strong>Level {level}</strong>
                     <Badge size='sm' variant='light'>
-                      {preview.sheet.spent.get(tree.id)} AP
+                      {spent} AP
                     </Badge>
                   </summary>
                   <ol className={styles.quickPurchases}>
-                    {purchases.length === 0 && <li>Already trained</li>}
-                    {purchases.map((p, i) => (
-                      <li key={i}>{p}</li>
+                    {purchases.map((p, index) => (
+                      <li key={index}>
+                        <strong>{p.name}</strong> · Rank {p.rank} · {p.cost} AP
+                        <Text size='xs' c='dimmed'>
+                          {p.tree} · {p.role}
+                        </Text>
+                      </li>
                     ))}
                   </ol>
                 </details>
@@ -279,7 +291,7 @@ function QuickStartForm({
             </Button>
             <Button
               onClick={() => {
-                create(preview.build, preview.paths.length ? quickStartEnhancementLevel : undefined)
+                create(preview.build, preview.enhancementLevels[0]?.level)
               }}
             >
               Save as new character
