@@ -290,11 +290,13 @@ type ReadFile = <T>(path: string) => Promise<T>
 async function readFiles<T>(files: string[], read: (path: string) => Promise<T>) {
   const results = new Map<string, T>()
   const queue = [...new Set(files)].values()
-  await Promise.all(
-    Array.from({ length: 8 }, async () => {
-      for (const path of queue) results.set(path, await read(path))
-    })
-  )
+  async function readNext(): Promise<void> {
+    const next = queue.next()
+    if (next.done) return
+    results.set(next.value, await read(next.value))
+    return readNext()
+  }
+  await Promise.all(Array.from({ length: 8 }, readNext))
   return results
 }
 

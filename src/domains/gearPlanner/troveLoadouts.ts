@@ -50,8 +50,7 @@ interface EquippedLoadout extends Pick<GearPlannerSelectionState, 'equipment' | 
   character: string
 }
 
-function applyTroveModifications(
-  selection: GearPlannerSelectionState,
+function applyTroveCrafts(
   base: GearPlannerItem,
   row: TroveEquippedItem,
   data: GearPlannerData,
@@ -83,6 +82,16 @@ function applyTroveModifications(
     }
   }
 
+  return item
+}
+function applyTroveModifications(
+  selection: GearPlannerSelectionState,
+  base: GearPlannerItem,
+  row: TroveEquippedItem,
+  data: GearPlannerData,
+  report: (name: string, reason: string) => void
+) {
+  const item = applyTroveCrafts(base, row, data, report)
   let next = item === base ? selection : { ...selection, equipment: { ...selection.equipment, [item.slot]: item } }
   const sockets = getEffectiveGearPlannerAugmentSlots(item, undefined, data.reforging)
   for (const { name, socket } of row.slottedAugments ?? []) {
@@ -103,6 +112,31 @@ function applyTroveModifications(
     }
   }
   return next
+}
+
+function placeEquippedItems(
+  matches: { row: TroveEquippedItem; choices: GearPlannerItem[] }[],
+  data: GearPlannerData,
+  report: (name: string, reason: string) => void
+) {
+  let inferredSlots = 0
+  let selection = createEmptyGearPlannerSelectionState()
+  for (const { row, choices } of matches) {
+    const available = choices.filter(({ slot }) => !selection.equipment[slot])
+    let placed = false
+    for (const item of available) {
+      const next = equipGearPlannerItemInSelection(selection, item.slot, item)
+      if (next === selection || (selection.equipment['Off Hand'] && !next.equipment['Off Hand'])) continue
+      if (available.length > 1) inferredSlots += 1
+      selection = applyTroveModifications(next, item, row, data, report)
+      placed = true
+      break
+    }
+    if (!placed && !(choices.length === 1 && selection.equipment[choices[0].slot]?.id === choices[0].id)) {
+      report(row.name, 'Could not place alongside the other equipped items')
+    }
+  }
+  return { selection, inferredSlots }
 }
 
 export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], data: GearPlannerData) {
@@ -149,22 +183,8 @@ export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], dat
     })
     const slotOrder = (item: GearPlannerItem) => gearPlannerCharacterSlots.findIndex((slot) => slot === item.slot)
     matches.sort((a, b) => a.choices.length - b.choices.length || slotOrder(a.choices[0]) - slotOrder(b.choices[0]))
-    let selection = createEmptyGearPlannerSelectionState()
-    for (const { row, choices } of matches) {
-      const available = choices.filter(({ slot }) => !selection.equipment[slot])
-      let placed = false
-      for (const item of available) {
-        const next = equipGearPlannerItemInSelection(selection, item.slot, item)
-        if (next === selection || (selection.equipment['Off Hand'] && !next.equipment['Off Hand'])) continue
-        if (available.length > 1) inferred += 1
-        selection = applyTroveModifications(next, item, row, data, report)
-        placed = true
-        break
-      }
-      if (!placed && !(choices.length === 1 && selection.equipment[choices[0].slot]?.id === choices[0].id)) {
-        report(row.name, 'Could not place alongside the other equipped items')
-      }
-    }
+    const { selection, inferredSlots } = placeEquippedItems(matches, data, report)
+    inferred += inferredSlots
     if (gearPlannerCharacterSlots.some((slot) => selection.equipment[slot])) {
       loadouts.push({ character, equipment: selection.equipment, slottedAugments: selection.slottedAugments })
     }

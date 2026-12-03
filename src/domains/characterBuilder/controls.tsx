@@ -16,14 +16,14 @@ export function Picker({
   onPick,
   placeholder,
   disabled = false
-}: {
+}: Readonly<{
   label: string
   items: PickerItem[] | PickerGroup[]
   id: number | null
   onPick: (id: number) => void
   placeholder?: string
   disabled?: boolean
-}) {
+}>) {
   const names = new Set<string>(),
     duplicates = new Set<string>()
   const icons = useContext(CharacterIcons)?.icons
@@ -71,14 +71,14 @@ export function Amount({
   max,
   placeholder,
   disabled = false
-}: {
+}: Readonly<{
   label: string
   max?: number
   value?: number | null
   change: (v: number | undefined) => void
   placeholder?: string
   disabled?: boolean
-}) {
+}>) {
   return (
     <NumberInput
       label={label}

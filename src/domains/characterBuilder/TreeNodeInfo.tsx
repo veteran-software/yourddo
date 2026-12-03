@@ -8,20 +8,7 @@ const wandMasteryVariants = new Set([
   1879252165, 1879252107, 1879256154
 ])
 
-export function TreeNodeInfo({
-  data,
-  tree,
-  node,
-  choice,
-  rank
-}: {
-  data: Catalog
-  tree: Tree
-  node: TreeNode
-  choice: Feature
-  rank: number
-}) {
-  const p = choice.prerequisites
+function treeRequirements(data: Catalog, tree: Tree, node: TreeNode, rank: number) {
   const requirements: string[] = []
   if (tree.kind === 'epic-destiny')
     requirements.push(
@@ -31,6 +18,10 @@ export function TreeNodeInfo({
   if (node.pointsSpentInTree) requirements.push(String(node.pointsSpentInTree) + ' points spent in ' + tree.name)
   for (const link of linkedRequirements(tree, node, rank))
     requirements.push(link.name + ' (rank ' + String(link.rank) + ')')
+  return requirements
+}
+function trainingRequirements(data: Catalog, p: Feature['prerequisites']) {
+  const requirements: string[] = []
   if (p?.characterLevel) requirements.push('Character level ' + String(p.characterLevel))
   if (p?.classId) requirements.push(data.classes.get(p.classId)?.name ?? 'Unidentified class')
   if (p?.classLevels?.length)
@@ -50,6 +41,11 @@ export function TreeNodeInfo({
   if (p?.requiredSpeciesIds?.length) requirements.push(species(p.requiredSpeciesIds))
   if (p?.excludedSpeciesIds?.length) requirements.push('Excludes ' + species(p.excludedSpeciesIds))
   if (p?.performRanks) requirements.push(String(p.performRanks) + ' Perform ranks')
+  return requirements
+}
+function featRequirements(data: Catalog, tree: Tree, choice: Feature) {
+  const p = choice.prerequisites
+  const requirements: string[] = []
   for (const id of p?.allOfFeatIds ?? []) requirements.push(requirementName(id, data, tree))
   if (p?.anyOfFeatIds?.length)
     requirements.push('One of ' + p.anyOfFeatIds.map((id) => requirementName(id, data, tree)).join(', '))
@@ -61,6 +57,27 @@ export function TreeNodeInfo({
       requirements.push('Excludes ' + [...new Set(exclusions.map((id) => requirementName(id, data, tree)))].join(', '))
   }
   if (p && 'rules' in p) requirements.push('Additional unverified game requirements')
+  return requirements
+}
+
+export function TreeNodeInfo({
+  data,
+  tree,
+  node,
+  choice,
+  rank
+}: Readonly<{
+  data: Catalog
+  tree: Tree
+  node: TreeNode
+  choice: Feature
+  rank: number
+}>) {
+  const requirements = [
+    ...treeRequirements(data, tree, node, rank),
+    ...trainingRequirements(data, choice.prerequisites),
+    ...featRequirements(data, tree, choice)
+  ]
   return (
     <>
       <div style={{ whiteSpace: 'pre-line' }}>

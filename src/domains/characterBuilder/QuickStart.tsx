@@ -1,3 +1,4 @@
+import { keyedEntries } from '../../shared/ui/keyedEntries'
 import {
   Alert,
   Badge,
@@ -30,7 +31,7 @@ interface QuickStartProps {
   create: (b: Build, enhancementLevel?: number) => void
 }
 
-export function QuickStart(props: QuickStartProps) {
+export function QuickStart(props: Readonly<QuickStartProps>) {
   const [blank] = useState(newBuild)
   const [useCurrent, setUseCurrent] = useState(false)
   return (
@@ -44,6 +45,150 @@ export function QuickStart(props: QuickStartProps) {
       }}
       currentName={props.build.name}
     />
+  )
+}
+
+function DraftPreview({
+  preview,
+  data,
+  priorities,
+  increases,
+  through,
+  create,
+  edit
+}: Readonly<{
+  preview: ReturnType<typeof previewQuickStart>
+  data: Catalog
+  priorities: string[]
+  increases: string | null
+  through: string
+  create: QuickStartProps['create']
+  edit: () => void
+}>) {
+  return (
+    <Stack>
+      <Title order={3}>{preview.build.name}</Title>
+      <Text size='sm'>
+        {data.races.get(preview.build.raceId ?? -1)?.name} · {preview.build.alignment} · Through level {through}
+      </Text>
+      <Paper withBorder p='md'>
+        <Stack gap='xs'>
+          <Text fw={650}>Starting abilities</Text>
+          <Group gap='xs'>
+            {preview.sheet.pointBuy.rows.map((r) => (
+              <Badge variant='light' key={r.ability}>
+                {r.ability.slice(0, 3)} {r.score}
+              </Badge>
+            ))}
+          </Group>
+          <Text size='sm'>{preview.sheet.pointBuy.remaining} starting points left to assign.</Text>
+        </Stack>
+      </Paper>
+      <div>
+        <Text fw={650}>Level-ups and skills</Text>
+        <Text size='sm'>
+          {increases
+            ? String(preview.training.filter((l) => l.increases).length) + ' increases assigned to ' + increases + '. '
+            : ''}
+          {preview.training.reduce((n, l) => n + l.remaining, 0)} skill points left to assign across heroic levels.
+        </Text>
+        <details className={styles.quickPath}>
+          <summary>
+            <strong>Review training by level</strong>
+          </summary>
+          <div className={styles.quickTrainingRows}>
+            {preview.training.map((l) => (
+              <Text size='sm' key={l.level}>
+                <strong>Level {l.level}</strong> ·{' '}
+                {[
+                  ...(l.performPoints ? [String(l.performPoints) + ' points in Perform (prerequisite)'] : []),
+                  ...l.points.flatMap((p, i) =>
+                    p ? [String(p) + ' points in ' + (data.skills.get(Number(priorities[i]))?.name ?? 'skill')] : []
+                  ),
+                  ...(l.increases && increases ? ['+1 ' + increases] : []),
+                  ...(l.level <= 20 ? [String(l.remaining) + ' left'] : [])
+                ].join(' · ')}
+                {l.belowCap.length > 0 && ' · Below rank limit: ' + l.belowCap.join(', ')}
+              </Text>
+            ))}
+          </div>
+        </details>
+      </div>
+      {preview.feats.length > 0 && (
+        <section className={styles.quickSection}>
+          <Title order={3} size='h5'>
+            Prerequisite feats
+          </Title>
+          <ul className={styles.quickPurchases}>
+            {preview.feats.map((feat) => (
+              <li key={[feat.level, feat.slot, feat.name].join('/')}>
+                <strong>Level {feat.level}</strong> · {feat.name} · {feat.slot}
+                {feat.provisional && ' (award count unconfirmed)'}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {preview.paths.length > 0 && (
+        <section className={styles.quickSection}>
+          <Group justify='space-between'>
+            <Title order={3} size='h5'>
+              Enhancement progression
+            </Title>
+            <Badge>{preview.sheet.pools['Ordinary AP']} AP left</Badge>
+          </Group>
+          {preview.paths.map(({ tree, goals: targets }) => (
+            <Group key={tree.id} justify='space-between' wrap='nowrap'>
+              <span className={styles.quickTreeLabel}>
+                <strong>{tree.name}</strong>
+                <span>{targets.map((g) => g.node.name).join(', ')}</span>
+              </span>
+              <Badge size='sm' variant='light'>
+                {preview.sheet.spent.get(tree.id)} AP
+              </Badge>
+            </Group>
+          ))}
+          {preview.enhancementLevels.map(({ level, spent, purchases }, i) => (
+            <details className={styles.quickPath} key={level} open={i === 0}>
+              <summary>
+                <strong>Level {level}</strong>
+                <Badge size='sm' variant='light'>
+                  {spent} AP
+                </Badge>
+              </summary>
+              <ol className={styles.quickPurchases}>
+                {keyedEntries(purchases).map(({ value: p, key }) => (
+                  <li key={key}>
+                    <strong>{p.name}</strong> · Rank {p.rank} · {p.cost} AP
+                    <Text size='xs' c='dimmed'>
+                      {p.tree} · {p.role}
+                    </Text>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ))}
+        </section>
+      )}
+      <Text size='sm'>You can spend the remaining points and choose feats and spells in the builder.</Text>
+      <Group justify='flex-end' gap='xs' className={styles.quickFooter}>
+        <Button
+          variant='default'
+          onClick={() => {
+            edit()
+          }}
+        >
+          Edit priorities
+        </Button>
+        <Button
+          onClick={() => {
+            create(preview.build, preview.enhancementLevels[0]?.level)
+          }}
+        >
+          Save as new character
+        </Button>
+      </Group>
+    </Stack>
   )
 }
 
@@ -63,8 +208,8 @@ function QuickStartForm({
   const classes = [...data.classes.values()].filter((c) => c.kind === 'standard' || c.kind === 'archetype')
   const races = [...data.races.values()].filter((r) => !r.iconicClassId || r.id === build.raceId)
   const skills = [...data.skills.values()]
-  const [classId, setClass] = useState<number | null>(build.levels[0].classId)
-  const [raceId, setRace] = useState<number | null>(build.raceId)
+  const [classId, setClassId] = useState<number | null>(build.levels[0].classId)
+  const [raceId, setRaceId] = useState<number | null>(build.raceId)
   const [primary, setPrimary] = useState<string | null>(null),
     [secondary, setSecondary] = useState<string | null>(null),
     [increases, setIncreases] = useState<string | null>(null)
@@ -128,6 +273,13 @@ function QuickStartForm({
           isTier && selectedTiers.some((t) => t.tree.id !== g.tree.id || (t.node === g.node && t.choice !== g.choice)),
         label: g.node.ranks[0].choices.find((c) => c.id === g.choice)?.name ?? g.node.name
       }))
+  const treePlaceholder = classId ? 'Choose a tree' : 'Choose a class first'
+  const tierMissing = !!tierTree && !tiers.length
+  const capstoneMissing = !!coreTree && !core
+  const tierError = tierMissing ? 'Choose at least one ability, or clear the Tier 5 tree to skip it.' : undefined
+  const capstoneError = capstoneMissing
+    ? 'Choose a capstone ability, or clear the capstone tree to skip it.'
+    : undefined
   const name = data.classes.get(classId ?? -1)?.name ?? 'Character'
   function review() {
     if (!classId || !raceId) return
@@ -172,132 +324,17 @@ function QuickStartForm({
       centered
     >
       {preview ? (
-        <Stack>
-          <Title order={3}>{preview.build.name}</Title>
-          <Text size='sm'>
-            {data.races.get(preview.build.raceId ?? -1)?.name} · {preview.build.alignment} · Through level {through}
-          </Text>
-          <Paper withBorder p='md'>
-            <Stack gap='xs'>
-              <Text fw={650}>Starting abilities</Text>
-              <Group gap='xs'>
-                {preview.sheet.pointBuy.rows.map((r) => (
-                  <Badge variant='light' key={r.ability}>
-                    {r.ability.slice(0, 3)} {r.score}
-                  </Badge>
-                ))}
-              </Group>
-              <Text size='sm'>{preview.sheet.pointBuy.remaining} starting points left to assign.</Text>
-            </Stack>
-          </Paper>
-          <div>
-            <Text fw={650}>Level-ups and skills</Text>
-            <Text size='sm'>
-              {increases
-                ? String(preview.training.filter((l) => l.increases).length) +
-                  ' increases assigned to ' +
-                  increases +
-                  '. '
-                : ''}
-              {preview.training.reduce((n, l) => n + l.remaining, 0)} skill points left to assign across heroic levels.
-            </Text>
-            <details className={styles.quickPath}>
-              <summary>
-                <strong>Review training by level</strong>
-              </summary>
-              <div className={styles.quickTrainingRows}>
-                {preview.training.map((l) => (
-                  <Text size='sm' key={l.level}>
-                    <strong>Level {l.level}</strong> ·{' '}
-                    {[
-                      ...(l.performPoints ? [String(l.performPoints) + ' points in Perform (prerequisite)'] : []),
-                      ...l.points.flatMap((p, i) =>
-                        p ? [String(p) + ' points in ' + (data.skills.get(Number(priorities[i]))?.name ?? 'skill')] : []
-                      ),
-                      ...(l.increases && increases ? ['+1 ' + increases] : []),
-                      ...(l.level <= 20 ? [String(l.remaining) + ' left'] : [])
-                    ].join(' · ')}
-                    {l.belowCap.length > 0 && ' · Below rank limit: ' + l.belowCap.join(', ')}
-                  </Text>
-                ))}
-              </div>
-            </details>
-          </div>
-          {preview.feats.length > 0 && (
-            <section className={styles.quickSection}>
-              <Title order={3} size='h5'>
-                Prerequisite feats
-              </Title>
-              <ul className={styles.quickPurchases}>
-                {preview.feats.map((feat) => (
-                  <li key={[feat.level, feat.slot, feat.name].join('/')}>
-                    <strong>Level {feat.level}</strong> · {feat.name} · {feat.slot}
-                    {feat.provisional && ' (award count unconfirmed)'}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {preview.paths.length > 0 && (
-            <section className={styles.quickSection}>
-              <Group justify='space-between'>
-                <Title order={3} size='h5'>
-                  Enhancement progression
-                </Title>
-                <Badge>{preview.sheet.pools['Ordinary AP']} AP left</Badge>
-              </Group>
-              {preview.paths.map(({ tree, goals: targets }) => (
-                <Group key={tree.id} justify='space-between' wrap='nowrap'>
-                  <span className={styles.quickTreeLabel}>
-                    <strong>{tree.name}</strong>
-                    <span>{targets.map((g) => g.node.name).join(', ')}</span>
-                  </span>
-                  <Badge size='sm' variant='light'>
-                    {preview.sheet.spent.get(tree.id)} AP
-                  </Badge>
-                </Group>
-              ))}
-              {preview.enhancementLevels.map(({ level, spent, purchases }, i) => (
-                <details className={styles.quickPath} key={level} open={i === 0}>
-                  <summary>
-                    <strong>Level {level}</strong>
-                    <Badge size='sm' variant='light'>
-                      {spent} AP
-                    </Badge>
-                  </summary>
-                  <ol className={styles.quickPurchases}>
-                    {purchases.map((p, index) => (
-                      <li key={index}>
-                        <strong>{p.name}</strong> · Rank {p.rank} · {p.cost} AP
-                        <Text size='xs' c='dimmed'>
-                          {p.tree} · {p.role}
-                        </Text>
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-              ))}
-            </section>
-          )}
-          <Text size='sm'>You can spend the remaining points and choose feats and spells in the builder.</Text>
-          <Group justify='flex-end' gap='xs' className={styles.quickFooter}>
-            <Button
-              variant='default'
-              onClick={() => {
-                setPreview(undefined)
-              }}
-            >
-              Edit priorities
-            </Button>
-            <Button
-              onClick={() => {
-                create(preview.build, preview.enhancementLevels[0]?.level)
-              }}
-            >
-              Save as new character
-            </Button>
-          </Group>
-        </Stack>
+        <DraftPreview
+          preview={preview}
+          data={data}
+          priorities={priorities}
+          increases={increases}
+          through={through}
+          create={create}
+          edit={() => {
+            setPreview(undefined)
+          }}
+        />
       ) : (
         <Stack>
           <section className={styles.quickSection}>
@@ -321,7 +358,7 @@ function QuickStartForm({
                 searchable
                 allowDeselect={false}
                 onChange={(v) => {
-                  setRace(Number(v))
+                  setRaceId(Number(v))
                 }}
               />
               <Select
@@ -333,7 +370,7 @@ function QuickStartForm({
                 searchable
                 allowDeselect={false}
                 onChange={(v) => {
-                  setClass(Number(v))
+                  setClassId(Number(v))
                   setTierTree(null)
                   setCoreTree(null)
                   setTiers([])
@@ -408,7 +445,7 @@ function QuickStartForm({
               <div className={styles.quickGoal}>
                 <Select
                   label='Tier 5 tree'
-                  placeholder={classId ? 'Choose a tree' : 'Choose a class first'}
+                  placeholder={treePlaceholder}
                   disabled={!classId || loading}
                   searchable
                   clearable
@@ -424,11 +461,7 @@ function QuickStartForm({
                   label='Tier 5 abilities'
                   disabled={!tierTree}
                   placeholder='Choose abilities'
-                  error={
-                    tierTree && !tiers.length
-                      ? 'Choose at least one ability, or clear the Tier 5 tree to skip it.'
-                      : undefined
-                  }
+                  error={tierError}
                   searchable
                   clearable
                   value={tiers}
@@ -439,7 +472,7 @@ function QuickStartForm({
               <div className={styles.quickGoal}>
                 <Select
                   label='Capstone tree'
-                  placeholder={classId ? 'Choose a tree' : 'Choose a class first'}
+                  placeholder={treePlaceholder}
                   disabled={!classId || loading}
                   searchable
                   clearable
@@ -456,9 +489,7 @@ function QuickStartForm({
                   label='Capstone ability'
                   disabled={!coreTree}
                   placeholder='Choose the final core ability'
-                  error={
-                    coreTree && !core ? 'Choose a capstone ability, or clear the capstone tree to skip it.' : undefined
-                  }
+                  error={capstoneError}
                   searchable
                   clearable
                   value={core}
@@ -493,8 +524,8 @@ function QuickStartForm({
             <Button
               disabled={
                 loading ||
-                (!!tierTree && !tiers.length) ||
-                (!!coreTree && !core) ||
+                tierMissing ||
+                capstoneMissing ||
                 (!!treeError &&
                   (tiers.length > 0 ||
                     !!core ||

@@ -444,6 +444,20 @@ const confirmedShieldBases = new Map([
   [1879214955, 6]
 ])
 
+function itemBaseStats(stats: Row, itemId: unknown, gameVersion?: string) {
+  const shieldBase =
+    gameVersion === 'U82.1.0' && stats.Combat_ShieldBonus === undefined
+      ? confirmedShieldBases.get(Number(itemId))
+      : undefined
+  return shieldBase === undefined ? stats : { ...stats, Combat_ShieldBonus: shieldBase }
+}
+
+function itemMinimumLevel(item: Row, name: string) {
+  if (item.minimumLevel !== undefined && !Number.isSafeInteger(item.minimumLevel))
+    throw new Error('Invalid minimum level for ' + name)
+  return typeof item.minimumLevel === 'number' ? item.minimumLevel : 1
+}
+
 export function adaptItemCategory(
   items: unknown,
   effects: unknown,
@@ -459,10 +473,6 @@ export function adaptItemCategory(
   for (const item of rows(items, 'items')) {
     const name = text(item.name, 'name')
     const stats = row(item.baseStats, name)
-    const shieldBase =
-      gameVersion === 'U82.1.0' && stats.Combat_ShieldBonus === undefined
-        ? confirmedShieldBases.get(Number(item.id))
-        : undefined
     const nativeType = text(item.itemType, name)
     const type = catalogItemType(nativeType)
     const stem = type.replaceAll(' ', '').replace(/^./, (first) => first.toLowerCase())
@@ -473,8 +483,6 @@ export function adaptItemCategory(
     const blockingEffects = rows(item.effects ?? [], name)
       .filter(isVisibleEffect)
       .flatMap((ref) => referencedEffect(blockingIndex, ref, name) ?? [])
-    if (item.minimumLevel !== undefined && !Number.isSafeInteger(item.minimumLevel))
-      throw new Error('Invalid minimum level for ' + name)
     const layers = rows(item.iconLayers, name)
       .sort((a, b) => Number(a.order) - Number(b.order))
       .flatMap((layer) => icons.get(id(layer.iconId, name)) ?? [])
@@ -485,9 +493,9 @@ export function adaptItemCategory(
       discrepancyNotes: itemDiscrepancies(item, enchantments),
       name,
       type,
-      minLevel: typeof item.minimumLevel === 'number' ? item.minimumLevel : 1,
+      minLevel: itemMinimumLevel(item, name),
       description: item.description,
-      baseStats: shieldBase === undefined ? stats : { ...stats, Combat_ShieldBonus: shieldBase },
+      baseStats: itemBaseStats(stats, item.id, gameVersion),
       ...(blockingEffects.length && { blockingEffects }),
       damageOutcomes: item.damageOutcomes,
       tier: item.tier,

@@ -15,7 +15,7 @@ export function TreeTooltipContent({
   progress,
   reason,
   complete = false
-}: {
+}: Readonly<{
   data: Catalog
   tree: Tree
   node: TreeNode
@@ -26,7 +26,7 @@ export function TreeTooltipContent({
   progress: string
   reason?: string
   complete?: boolean
-}) {
+}>) {
   function costBadge(feature: Feature, label: string) {
     const cost = rankCost(tree, feature)
     return (

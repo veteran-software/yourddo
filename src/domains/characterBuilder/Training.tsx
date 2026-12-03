@@ -1,3 +1,4 @@
+import { keyedEntries } from '../../shared/ui/keyedEntries'
 import { ActionIcon, Button, Group, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import {
   IconBook2,
@@ -27,14 +28,14 @@ function TrainingTooltip({
   footer,
   choices,
   children
-}: {
+}: Readonly<{
   entry: Named & { description?: string }
   subtitle: string
   fallback: ReactNode
   footer?: string
   choices?: string[]
   children: ReactElement
-}) {
+}>) {
   return (
     <BuilderTooltip
       rich
@@ -65,7 +66,7 @@ function TrainingTooltip({
   )
 }
 
-function Panel({ name, icon, children }: { name: string; icon: ReactNode; children: ReactNode }) {
+function Panel({ name, icon, children }: Readonly<{ name: string; icon: ReactNode; children: ReactNode }>) {
   return (
     <Paper component='section' aria-label={name} withBorder className={styles.panel}>
       <div className={styles.panelTitle}>
@@ -85,13 +86,13 @@ function SelectedChoice({
   detail,
   issue,
   remove
-}: {
+}: Readonly<{
   name: string
   icon?: number
   detail?: string
   issue?: string
   remove: () => void
-}) {
+}>) {
   return (
     <Group gap='xs' wrap='nowrap' align='center'>
       <GameIcon id={icon} size={23} />
@@ -125,13 +126,13 @@ function Feats({
   level,
   patch,
   add
-}: {
+}: Readonly<{
   s: Sheet
   data: Catalog
   level: Level
   patch: (p: Partial<Level>) => void
   add: (d: Decision) => void
-}) {
+}>) {
   const [slot, setSlot] = useState<Slot>('General')
   const [search, setSearch] = useState('')
   const selected = level.decisions.flatMap((decision, index) => (decision.kind === 'feat' ? [{ decision, index }] : []))
@@ -279,13 +280,13 @@ function Skills({
   level,
   patch,
   add
-}: {
+}: Readonly<{
   s: Sheet
   data: Catalog
   level: Level
   patch: (p: Partial<Level>) => void
   add: (d: Decision) => void
-}) {
+}>) {
   const [search, setSearch] = useState('')
   const skills = [...data.skills.values()]
     .flatMap((skill) => {
@@ -381,8 +382,8 @@ function Skills({
                 <BuilderTooltip
                   label={
                     <dl className={styles.skillBreakdown}>
-                      {score.breakdown.map(({ name, value }, index) => (
-                        <div key={index}>
+                      {keyedEntries(score.breakdown).map(({ value: { name, value }, key }) => (
+                        <div key={key}>
                           <dt>{name}</dt>
                           <dd>{value > 0 ? '+' + String(value) : value}</dd>
                         </div>
@@ -414,13 +415,13 @@ function Spells({
   level,
   patch,
   add
-}: {
+}: Readonly<{
   data: Catalog
   s: Sheet
   level: Level
   patch: (p: Partial<Level>) => void
   add: (d: Decision) => void
-}) {
+}>) {
   const [search, setSearch] = useState('')
   const selected = level.decisions.flatMap((decision, index) =>
     decision.kind === 'spell' ? [{ decision, index }] : []
@@ -561,7 +562,7 @@ export function Training({
   fillClass,
   patch,
   add
-}: {
+}: Readonly<{
   data: Catalog
   build: Build
   s: Sheet
@@ -569,7 +570,7 @@ export function Training({
   fillClass: (id: number) => void
   patch: (p: Partial<Level>) => void
   add: (d: Decision) => void
-}) {
+}>) {
   const iconic = data.classes.get(build.iconicId ?? -1)
   const cls = data.classes.get((s.level === 1 ? iconic?.startingClassId : undefined) ?? level.classId ?? -1)
   const heroic = s.level <= 20

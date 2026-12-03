@@ -1,3 +1,4 @@
+import { keyedEntries } from '../../shared/ui/keyedEntries'
 import { Text } from '@mantine/core'
 import { IconSum } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
@@ -15,7 +16,7 @@ interface Props {
   children?: ReactNode
 }
 
-export function StatBreakdown({ title, close, closeLabel, totalLabel, total, rows, empty, children }: Props) {
+export function StatBreakdown({ title, close, closeLabel, totalLabel, total, rows, empty, children }: Readonly<Props>) {
   return (
     <BuilderInfoModal
       title={title}
@@ -33,8 +34,8 @@ export function StatBreakdown({ title, close, closeLabel, totalLabel, total, row
         <>
           <h3 className={styles.statSourcesHeading}>Sources</h3>
           <dl className={styles.statSources}>
-            {rows.map(({ name, detail, amount }, i) => (
-              <div key={i}>
+            {keyedEntries(rows).map(({ value: { name, detail, amount }, key }) => (
+              <div key={key}>
                 <dt>
                   <span>{name}</span>
                   {detail && <small>{detail}</small>}

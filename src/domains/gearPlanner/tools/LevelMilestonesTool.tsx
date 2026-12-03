@@ -54,6 +54,12 @@ function readMilestones(raw: string | undefined): Milestone[] {
   }
 }
 
+function equipmentChange(before: string, after: string) {
+  if (before === '—') return after
+  if (after === '—') return 'Unequip ' + before
+  return before + ' → ' + after
+}
+
 export default function LevelMilestonesTool({
   setups,
   activeSetupId,
@@ -72,7 +78,7 @@ export default function LevelMilestonesTool({
     defaultValue: [],
     deserialize: readMilestones
   })
-  const [draftLevel, setLevel] = useState<number | string>('')
+  const [draftLevel, setDraftLevel] = useState<number | string>('')
   const [setupId, setSetupId] = useState<string | null>(null)
   const selectedId = setups.some((setup) => setup.id === setupId) ? setupId : activeSetupId
   const existing = milestones.some((entry) => entry.level === draftLevel)
@@ -115,7 +121,7 @@ export default function LevelMilestonesTool({
             max={gearPlannerMaximumLevel}
             allowDecimal={false}
             value={draftLevel}
-            onChange={setLevel}
+            onChange={setDraftLevel}
             error={existing ? 'A milestone already uses this level.' : undefined}
           />
           <Button
@@ -128,7 +134,7 @@ export default function LevelMilestonesTool({
                   ? previous
                   : [...previous, { level: draftLevel, setupId: selectedId }].sort((a, b) => a.level - b.level)
               )
-              setLevel('')
+              setDraftLevel('')
             }}
           >
             Add milestone
@@ -196,9 +202,7 @@ export default function LevelMilestonesTool({
                               <Text size='xs' c='dimmed'>
                                 {label}
                               </Text>
-                              <Text size='sm'>
-                                {before === '—' ? after : after === '—' ? 'Unequip ' + before : before + ' → ' + after}
-                              </Text>
+                              <Text size='sm'>{equipmentChange(before, after)}</Text>
                             </div>
                           ))}
                         </Stack>

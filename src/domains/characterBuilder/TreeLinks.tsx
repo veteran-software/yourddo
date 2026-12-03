@@ -9,7 +9,25 @@ interface Link {
   angle: number
 }
 
-export function TreeLinks({ tree }: { tree: Tree }) {
+interface NodeBounds {
+  icon: DOMRect
+  button: DOMRect
+}
+
+function arrowPosition(from: NodeBounds, to: NodeBounds, origin: DOMRect) {
+  if (Math.abs(to.icon.top - from.icon.top) < 1) {
+    const right = to.icon.left > from.icon.left
+    const x = (right ? from.icon.right + to.icon.left : from.icon.left + to.icon.right) / 2
+    return { x: x - origin.left, y: from.icon.top + from.icon.height / 2 - origin.top, angle: right ? 0 : 180 }
+  }
+  // Include the upper node's rank counter when centering a vertical link.
+  const up = to.icon.top < from.icon.top
+  const x = (from.icon.left + from.icon.width / 2 + to.icon.left + to.icon.width / 2) / 2
+  const y = (up ? to.button.bottom + from.icon.top : from.button.bottom + to.icon.top) / 2
+  return { x: x - origin.left, y: y - origin.top, angle: up ? -90 : 90 }
+}
+
+export function TreeLinks({ tree }: Readonly<{ tree: Tree }>) {
   const svg = useRef<SVGSVGElement>(null)
   const [links, setLinks] = useState<Link[]>([])
   useEffect(() => {
@@ -37,22 +55,7 @@ export function TreeLinks({ tree }: { tree: Tree }) {
         for (const loc of node.prerequisiteLocations ?? []) {
           const from = icons.get(loc)
           if (!from) continue
-          const horizontal = Math.abs(to.icon.top - from.icon.top) < 1
-          const right = to.icon.left > from.icon.left
-          const up = to.icon.top < from.icon.top
-          // Include the upper node's rank counter when centering a vertical link.
-          const x = horizontal
-            ? (right ? from.icon.right + to.icon.left : from.icon.left + to.icon.right) / 2
-            : (from.icon.left + from.icon.width / 2 + to.icon.left + to.icon.width / 2) / 2
-          const y = horizontal
-            ? from.icon.top + from.icon.height / 2
-            : (up ? to.button.bottom + from.icon.top : from.button.bottom + to.icon.top) / 2
-          measured.push({
-            key: String(loc) + '-' + String(node.location),
-            x: x - bounds.left,
-            y: y - bounds.top,
-            angle: horizontal ? (right ? 0 : 180) : up ? -90 : 90
-          })
+          measured.push({ key: String(loc) + '-' + String(node.location), ...arrowPosition(from, to, bounds) })
         }
       }
       setLinks(measured)

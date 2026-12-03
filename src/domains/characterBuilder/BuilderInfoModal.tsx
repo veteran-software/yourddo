@@ -12,7 +12,7 @@ interface Props {
   children: ReactNode
 }
 
-export function BuilderInfoModal({ title, context, art, close, closeLabel, size = 'md', children }: Props) {
+export function BuilderInfoModal({ title, context, art, close, closeLabel, size = 'md', children }: Readonly<Props>) {
   return (
     <Modal.Root opened={Boolean(title)} onClose={close} centered size={size}>
       <Modal.Overlay />

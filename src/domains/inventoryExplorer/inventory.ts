@@ -31,9 +31,10 @@ export function inventoryEntries(inventory: TroveInventory) {
     .map(([id, locations]) => {
       const name = snapshot?.displayNames.get(id) ?? id
       const holdings = snapshot?.holdings.get(id)
+      const legacyLocations = locations.length ? locations : ['']
       const rows = holdings?.length
         ? holdings
-        : (locations.length ? locations : ['']).map((location) => ({
+        : legacyLocations.map((location) => ({
             location,
             character: /^(.*?) \(/.exec(location)?.[1] ?? '',
             binding: 'unknown' as const,

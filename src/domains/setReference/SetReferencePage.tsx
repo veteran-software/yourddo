@@ -1,3 +1,4 @@
+import { keyedEntries } from '../../shared/ui/keyedEntries'
 import {
   Accordion,
   Alert,
@@ -62,7 +63,7 @@ export default function SetReferencePage() {
       title='Set & Effect Reference'
       description='Look up DDO set bonuses, find the tier that grants an effect, and see which pieces qualify.'
     >
-      {failed ? (
+      {failed && (
         <Alert color='red' title='Could not load item sets'>
           <Button
             size='compact-sm'
@@ -76,7 +77,8 @@ export default function SetReferencePage() {
             Try again
           </Button>
         </Alert>
-      ) : sets ? (
+      )}
+      {!failed && sets && (
         <Stack gap='md'>
           <Paper p='md' withBorder>
             <Group align='end' grow wrap='wrap'>
@@ -133,8 +135,8 @@ export default function SetReferencePage() {
                             The highest qualifying tier applies.
                           </Text>
                         )}
-                        {set.thresholds.map((tier, index) => (
-                          <Paper key={index} p='sm' withBorder>
+                        {keyedEntries(set.thresholds).map(({ key, value: tier }) => (
+                          <Paper key={key} p='sm' withBorder>
                             <Stack gap={4}>
                               <Group gap='xs'>
                                 <Badge variant='light'>
@@ -146,9 +148,9 @@ export default function SetReferencePage() {
                                   </Text>
                                 )}
                               </Group>
-                              {tier.effects.map((effect, effectIndex) => (
+                              {keyedEntries(tier.effects).map(({ key: effectKey, value: effect }) => (
                                 <Text
-                                  key={effectIndex}
+                                  key={effectKey}
                                   size='sm'
                                   fw={
                                     query.trim() &&
@@ -172,9 +174,9 @@ export default function SetReferencePage() {
                         </Text>
                         {set.members.length ? (
                           <Stack gap='xs'>
-                            {set.members.map((member, index) => (
+                            {keyedEntries(set.members).map(({ key, value: member }) => (
                               <Group
-                                key={index}
+                                key={key}
                                 justify='space-between'
                                 gap={4}
                                 pb={6}
@@ -219,7 +221,8 @@ export default function SetReferencePage() {
           )}
           {pages > 1 && <Pagination total={pages} value={currentPage} onChange={setPage} siblings={1} m='auto' />}
         </Stack>
-      ) : (
+      )}
+      {!failed && !sets && (
         <Group component='p' role='status' gap='xs'>
           <Loader size='xs' />
           <Text size='sm'>Loading set bonuses…</Text>

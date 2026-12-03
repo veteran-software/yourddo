@@ -86,7 +86,8 @@ function equippedModifications(name: string, { Effects, AugmentSlots }: Readonly
       const slot = optionalRecord(value)
       const augment = optionalRecord(slot.Effect).Name
       if (!isText(augment)) return []
-      const socket = isText(slot.Name) ? slot.Name : isText(slot.Color) ? slot.Color + ' Augment Slot' : undefined
+      const colorSlot = isText(slot.Color) ? slot.Color + ' Augment Slot' : undefined
+      const socket = isText(slot.Name) ? slot.Name : colorSlot
       return [{ name: augment.trim(), ...(socket && { socket: socket.trim() }) }]
     }
   )

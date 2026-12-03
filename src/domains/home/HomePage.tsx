@@ -18,6 +18,10 @@ import { homeTools, pinsKey, recentsKey, readShelf, writeShelf } from './shelves
 
 import styles from './home.module.css'
 
+const toolIcons = new Map([
+  ['/character-builder', IconUser],
+  ['/gear-planner', IconShield]
+])
 const forum = 'https://forums.ddo.com/index.php?forums/announcements.5/'
 function News() {
   const [items, setItems] = useState<{ title: string; link: string; date: string }[]>([])
@@ -160,6 +164,7 @@ export default function HomePage() {
                 {group.items.map((tool) => {
                   const id = tool.path.slice(1),
                     pinned = pins.includes(id)
+                  const ToolIcon = toolIcons.get(tool.path) ?? IconBook2
                   return (
                     <div key={id} className={styles.tool}>
                       <Anchor
@@ -168,14 +173,7 @@ export default function HomePage() {
                         to={tool.path}
                         aria-label={'Open ' + tool.label}
                       >
-                        {group.label === 'Tools' &&
-                          (tool.path === '/character-builder' ? (
-                            <IconUser aria-hidden />
-                          ) : tool.path === '/gear-planner' ? (
-                            <IconShield aria-hidden />
-                          ) : (
-                            <IconBook2 aria-hidden />
-                          ))}
+                        {group.label === 'Tools' && <ToolIcon aria-hidden />}
                         {tool.label}
                       </Anchor>
                       <ActionIcon

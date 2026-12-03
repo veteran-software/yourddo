@@ -18,12 +18,12 @@ export function SheetDefenses({
   sheet,
   data,
   update
-}: {
+}: Readonly<{
   build: Build
   sheet: Sheet
   data: Catalog
   update: (b: Partial<Build>) => void
-}) {
+}>) {
   const [detail, setDetail] = useState<string | null>(null)
   const snapshot = useMemo(() => snapshotSheet(1, build, sheet.level, data, sheet), [build, data, sheet])
   const totals = useMemo(
@@ -161,15 +161,17 @@ export function SheetDefenses({
               <SimpleGrid cols={2}>
                 {(
                   [
-                    ['negativeLevels', 'Negative levels'],
-                    ['loadDexCap', 'Load Dexterity cap'],
-                    ...(snapshot.core?.bodyCap !== undefined ? [['bodyArmorBonus', 'Body armor contribution']] : [])
-                  ] as [keyof Pick<Build, 'negativeLevels' | 'loadDexCap' | 'bodyArmorBonus'>, string][]
-                ).map(([key, label]) => (
+                    ['negativeLevels', 'Negative levels', '0'],
+                    ['loadDexCap', 'Load Dexterity cap', 'Unrestricted'],
+                    ...(snapshot.core?.bodyCap !== undefined
+                      ? [['bodyArmorBonus', 'Body armor contribution', 'Unknown']]
+                      : [])
+                  ] as [keyof Pick<Build, 'negativeLevels' | 'loadDexCap' | 'bodyArmorBonus'>, string, string][]
+                ).map(([key, label, placeholder]) => (
                   <Amount
                     key={key}
                     label={label}
-                    placeholder={key === 'negativeLevels' ? '0' : key === 'loadDexCap' ? 'Unrestricted' : 'Unknown'}
+                    placeholder={placeholder}
                     value={build[key]}
                     change={(n) => {
                       update({ [key]: n })

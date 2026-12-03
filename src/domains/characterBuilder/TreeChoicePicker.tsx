@@ -15,17 +15,17 @@ export function TreeChoicePicker({
   node,
   choices,
   onPick
-}: {
+}: Readonly<{
   data: Catalog
   tree: Tree
   node: TreeNode
   choices: { choice: Feature; purchase: Rank; reason?: string }[]
   onPick: (purchase: Rank) => void
-}) {
-  const [touchPreview, preview] = useState<number | null>(null)
+}>) {
+  const [touchPreview, setTouchPreview] = useState<number | null>(null)
   const descriptionId = useId()
   return (
-    <div className={styles.infoChoices} role='group' aria-label={node.name}>
+    <fieldset className={styles.infoChoices} aria-label={node.name}>
       {choices.map(({ choice, purchase, reason }) => (
         <BuilderTooltip
           rich
@@ -56,10 +56,10 @@ export function TreeChoicePicker({
             aria-describedby={descriptionId + '-' + String(choice.id)}
             aria-disabled={!!reason}
             onPointerDown={(event) => {
-              preview(event.pointerType === 'touch' ? choice.id : null)
+              setTouchPreview(event.pointerType === 'touch' ? choice.id : null)
             }}
             onBlur={() => {
-              preview((id) => (id === choice.id ? null : id))
+              setTouchPreview((id) => (id === choice.id ? null : id))
             }}
             onClick={() => {
               if (!reason) onPick(purchase)
@@ -78,6 +78,6 @@ export function TreeChoicePicker({
           </button>
         </BuilderTooltip>
       ))}
-    </div>
+    </fieldset>
   )
 }

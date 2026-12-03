@@ -100,15 +100,13 @@ export function recommendDestinies(build: Build, sheet: Sheet, data: Catalog, tr
   const profiles = trees.map((tree) => {
     const matches = new Map<number, { label: string; core: boolean; signal: Signal }>()
     for (const node of tree.nodes) {
-      const choices = node.ranks.flatMap((rank) => rank.choices)
-      for (const choice of choices) {
-        for (const change of choice.statChanges ?? []) {
-          if (change.statId === undefined || !change.displayName || !supported(change)) continue
-          const signal = focus.get(change.statId)
-          if (!signal) continue
-          if (!matches.has(change.statId) || node.tier === 0) {
-            matches.set(change.statId, { label: change.displayName, core: node.tier === 0, signal })
-          }
+      const changes = node.ranks.flatMap((rank) => rank.choices.flatMap((choice) => choice.statChanges ?? []))
+      for (const change of changes) {
+        if (change.statId === undefined || !change.displayName || !supported(change)) continue
+        const signal = focus.get(change.statId)
+        if (!signal) continue
+        if (!matches.has(change.statId) || node.tier === 0) {
+          matches.set(change.statId, { label: change.displayName, core: node.tier === 0, signal })
         }
       }
     }

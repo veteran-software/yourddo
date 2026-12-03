@@ -22,6 +22,28 @@ export interface TreeControls {
   resetTree: (treeId: number, selection?: TreeSelection) => string | undefined
   add: (d: Decision) => void
 }
+function treePools(kind: Tree['kind']): Pool[] {
+  switch (kind) {
+    case 'reaper':
+      return ['Reaper Points']
+    case 'epic-destiny':
+      return ['Destiny Points']
+    case 'race':
+      return ['Ordinary AP', 'Racial AP']
+    case 'universal':
+      return ['Ordinary AP', 'Universal AP']
+    default:
+      return ['Ordinary AP']
+  }
+}
+
+function tierLabel(tier: number, kind: Tree['kind']) {
+  if (tier) return 'T' + String(tier)
+  if (kind === 'reaper') return 'Reaper cores'
+  if (kind === 'epic-destiny') return 'Core destinies'
+  return 'Core enhancements'
+}
+
 export function TreePanel({
   data,
   build,
@@ -32,7 +54,7 @@ export function TreePanel({
   add,
   resetTree,
   selector
-}: TreeControls & { tree: Tree; selector?: ReactNode }) {
+}: Readonly<TreeControls & { tree: Tree; selector?: ReactNode }>) {
   const [location, setLocation] = useState<number | null>(null)
   const [choosing, setChoosing] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -42,16 +64,7 @@ export function TreePanel({
   const [pool, setPool] = useState<Pool>('Ordinary AP')
   const node = tree.nodes.find((n) => n.location === location)
   const epic = tree.kind === 'epic-destiny'
-  const pools: Pool[] =
-    tree.kind === 'reaper'
-      ? ['Reaper Points']
-      : epic
-        ? ['Destiny Points']
-        : [
-            'Ordinary AP',
-            ...(tree.kind === 'race' ? ['Racial AP' as const] : []),
-            ...(tree.kind === 'universal' ? ['Universal AP' as const] : [])
-          ]
+  const pools = treePools(tree.kind)
   const currency = pools.includes(pool) ? pool : pools[0]
   const nodes = tree.nodes.map((n) => {
     const trained = s.ranks.get(String(tree.id) + '/' + String(n.location))
@@ -179,30 +192,24 @@ export function TreePanel({
           const row = nodes.filter((entry) => entry.node.tier === t)
           const columns = Math.max(5, ...row.map((entry) => entry.node.column))
           return (
-            <div
-              className={styles.tier}
-              key={t}
-              data-tier={t}
-              role='group'
-              aria-label={t ? 'Tier ' + String(t) : 'Core'}
-            >
-              <strong>
-                {t
-                  ? 'T' + String(t)
-                  : epic
-                    ? 'Core destinies'
-                    : tree.kind === 'reaper'
-                      ? 'Reaper cores'
-                      : 'Core enhancements'}
-              </strong>
-              <div
+            <div className={styles.tier} key={t} data-tier={t}>
+              <strong>{tierLabel(t, tree.kind)}</strong>
+              <fieldset
+                aria-label={t ? 'Tier ' + String(t) : 'Core'}
                 className={styles.tierRow}
-                style={{ gridTemplateColumns: 'repeat(' + String(columns) + ', minmax(0, var(--tree-icon-size)))' }}
+                style={{
+                  border: 0,
+                  margin: 0,
+                  padding: 0,
+                  minWidth: 0,
+                  gridTemplateColumns: 'repeat(' + String(columns) + ', minmax(0, var(--tree-icon-size)))'
+                }}
               >
                 {row.map(({ node: n, count, maxRank, trained, reason, choices: nextChoices }) => {
                   const locked = !!reason && (!trained || nextChoices.length > 0)
                   const owned = trained && s.sources.get(trained.choice)?.feature
-                  const inspected = nextChoices.length ? nextChoices.map((c) => c.choice) : owned ? [owned] : []
+                  const inspected = nextChoices.map((c) => c.choice)
+                  if (!inspected.length && owned) inspected.push(owned)
                   const rank = nextChoices.length ? count + 1 : count
                   return (
                     <BuilderTooltip
@@ -276,7 +283,7 @@ export function TreePanel({
                     </BuilderTooltip>
                   )
                 })}
-              </div>
+              </fieldset>
             </div>
           )
         })}

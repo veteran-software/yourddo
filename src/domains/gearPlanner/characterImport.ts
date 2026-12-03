@@ -1,4 +1,4 @@
-import { abilities, type Build } from '../characterBuilder/model'
+import { abilities, isAbility, type Build } from '../characterBuilder/model'
 import { coreProfile, abilityModifier } from '../characterBuilder/coreStats'
 import { calculate, type Sheet } from '../characterBuilder/sheet'
 import { decisionLabel, loadCharacterCatalog, type Catalog } from '../characterBuilder/catalog'
@@ -48,6 +48,29 @@ export function snapshotCharacter(
   return snapshotSheet(sourceId, build, level, catalog, sheet, aliases)
 }
 
+function publishedModifiers(sheet: Sheet, aliases?: ReadonlyMap<string, string>) {
+  const modifiers: BuildModifier[] = []
+  for (const [label, entries] of sheet.modifierSources) {
+    if (/^Stat \d+\b/.test(label)) continue
+    const raw = label.replace(/ \((?:percentage points|%)\)$/, '')
+    const percent = raw !== label
+    const name = characterStatName(raw, aliases)
+    for (const entry of entries) {
+      const source = [entry.name, entry.detail].filter(Boolean).join(' · ')
+      if (!entry.value) continue
+      modifiers.push({
+        stat: percent && poolStats.has(name) ? name + ' (%)' : name,
+        source,
+        value: entry.value,
+        bonus: entry.bonusType,
+        percent,
+        mediumArmor: entry.mediumArmor
+      })
+    }
+  }
+  return modifiers
+}
+
 export function snapshotSheet(
   sourceId: number,
   build: Build,
@@ -56,7 +79,7 @@ export function snapshotSheet(
   sheet: Sheet,
   aliases?: ReadonlyMap<string, string>
 ): ImportedCharacter & { core: ReturnType<typeof coreProfile> } {
-  const modifiers: BuildModifier[] = []
+  const modifiers = publishedModifiers(sheet, aliases)
   const abilityModifiers: ImportedCharacter['abilityModifiers'] = []
   function add(
     stat: string,
@@ -65,20 +88,6 @@ export function snapshotSheet(
     options?: Partial<Pick<BuildModifier, 'bonus' | 'percent' | 'mediumArmor'>>
   ) {
     if (value) modifiers.push({ stat, source, value, ...options })
-  }
-  for (const [label, entries] of sheet.modifierSources) {
-    if (/^Stat \d+\b/.test(label)) continue
-    const raw = label.replace(/ \((?:percentage points|%)\)$/, '')
-    const percent = raw !== label
-    const name = characterStatName(raw, aliases)
-    for (const entry of entries) {
-      const source = [entry.name, entry.detail].filter(Boolean).join(' · ')
-      add(percent && poolStats.has(name) ? name + ' (%)' : name, source, entry.value, {
-        bonus: entry.bonusType,
-        percent,
-        mediumArmor: entry.mediumArmor
-      })
-    }
   }
   for (const ability of abilities)
     add(ability, 'Base score, level increases and tomes', sheet.stats[ability] - (sheet.totals.get(ability) ?? 0))
@@ -92,8 +101,8 @@ export function snapshotSheet(
   for (const skill of catalog.skills.values()) {
     const stat = objectiveEffect({ name: skill.name }).name
     add(stat, 'Trained ranks', sheet.skills.get(skill.id) ?? 0)
-    if ((skill.canUseUntrained || sheet.skills.has(skill.id)) && abilities.some((a) => a === skill.keyAbility))
-      abilityModifiers.push({ stat, ability: skill.keyAbility as Ability, times: 1 })
+    if ((skill.canUseUntrained || sheet.skills.has(skill.id)) && isAbility(skill.keyAbility))
+      abilityModifiers.push({ stat, ability: skill.keyAbility, times: 1 })
   }
   for (const key of ['fortitude', 'reflex', 'will'] as const) {
     const label = key[0].toUpperCase() + key.slice(1) + ' Save'

@@ -1,3 +1,4 @@
+import { keyedEntries } from '../../shared/ui/keyedEntries'
 import {
   ActionIcon,
   Alert,
@@ -88,7 +89,7 @@ const decisionGroupLabels = {
   toggle: 'Stances and Toggles'
 } satisfies Record<Decision['kind'], string>
 
-function Details({ s, data, add }: { s: Sheet; data: Catalog; add: (d: Decision) => void }) {
+function Details({ s, data, add }: Readonly<{ s: Sheet; data: Catalog; add: (d: Decision) => void }>) {
   return (
     <div className={styles.panelGrid}>
       <ModifierPanel sheet={s} skills={data.skills} />
@@ -126,13 +127,36 @@ function Details({ s, data, add }: { s: Sheet; data: Catalog; add: (d: Decision)
     </div>
   )
 }
+function levelTreeTabs(
+  requestedTab: string | null,
+  group: EnhancementGroup,
+  heroic: boolean,
+  destiniesAvailable: boolean,
+  hasReaper: boolean
+) {
+  const treeTabs = (
+    [
+      ['enhancements', 'Enhancements', IconGitBranch],
+      ['destinies', 'Epic Destinies', IconStars],
+      ['reaper', 'Reaper Enhancements', IconSkull]
+    ] as const
+  ).filter(([value]) => ({ enhancements: heroic, destinies: destiniesAvailable, reaper: hasReaper })[value])
+  let tab = requestedTab
+  if (requestedTab === 'enhancements' && !heroic) tab = 'destinies'
+  if (requestedTab === 'destinies' && !destiniesAvailable) tab = 'enhancements'
+  let kind: EnhancementGroup | 'epic-destiny' | 'reaper' = group
+  if (tab === 'destinies') kind = 'epic-destiny'
+  if (tab === 'reaper') kind = 'reaper'
+  return { treeTabs, tab, kind }
+}
+
 export default function CharacterBuilderPage() {
   const load = useCatalog()
   const [artwork, setArtwork] = useState<CharacterArtwork>(),
     [artStatus, setArtStatus] = useState('')
   const [data, setData] = useState<Catalog>(),
     [error, setError] = useState(''),
-    [attempt, retry] = useState(0)
+    [attempt, setAttempt] = useState(0)
   const { build, save, create, open, removeCharacter, library, notice, setNotice } = useBuildLibrary()
   const [blocked, setBlocked] = useState<{ target: HTMLElement; message: string } | null>(null)
   useEffect(() => {
@@ -158,7 +182,7 @@ export default function CharacterBuilderPage() {
   const deleting = library.characters.find((c) => c.id === deleteId)
   const [resetId, setResetId] = useState<number | null>(null)
   const [selected, setSelected] = useState(1),
-    [requestedTab, setTab] = useState<string | null>('creation'),
+    [requestedTab, setRequestedTab] = useState<string | null>('creation'),
     [group, setGroup] = useState<EnhancementGroup>('race')
   useEffect(() => {
     let live = true
@@ -200,27 +224,12 @@ export default function CharacterBuilderPage() {
   const heroic = index < 20
   const destinyUnlockLevel = data?.destinyRules.fateBonusesMinimumCharacterLevel ?? 20
   const destiniesAvailable = index + 1 >= destinyUnlockLevel
-  const treeTabs = (
-    [
-      ['enhancements', 'Enhancements', IconGitBranch],
-      ['destinies', 'Epic Destinies', IconStars],
-      ['reaper', 'Reaper Enhancements', IconSkull]
-    ] as const
-  ).filter(([value]) =>
-    value === 'enhancements' ? heroic : value === 'destinies' ? destiniesAvailable : !!data?.reaperRules
-  )
-  const tab =
-    requestedTab === 'enhancements' && !heroic
-      ? 'destinies'
-      : requestedTab === 'destinies' && !destiniesAvailable
-        ? 'enhancements'
-        : requestedTab
+  const { treeTabs, tab, kind } = levelTreeTabs(requestedTab, group, heroic, destiniesAvailable, !!data?.reaperRules)
   const treeTab = tab === 'enhancements' || tab === 'destinies' || tab === 'reaper'
   const training = useMemo(
     () => (data ? calculate(build, data, index + 1, false, tab === 'training') : null),
     [build, data, index, tab]
   )
-  const kind = tab === 'destinies' ? 'epic-destiny' : tab === 'reaper' ? 'reaper' : group
   const full = useMemo(
     () => (data ? calculate(build, data, undefined, false, false, { levelProgress: true }) : null),
     [data, build]
@@ -347,13 +356,14 @@ export default function CharacterBuilderPage() {
   const race = data?.races.get(build.raceId ?? -1)
   const decisionsByGroup = Map.groupBy(
     level.decisions.map((decision, i) => ({ decision, i })),
-    ({ decision }) =>
-      decision.kind === 'rank' && decision.pool === 'Reaper Points'
-        ? 'Reaper Enhancements'
-        : decision.kind === 'rank' &&
-            (data?.treeIndex.get(decision.tree)?.kind === 'epic-destiny' || decision.pool === 'Destiny Points')
-          ? decisionGroupLabels.slotTree
-          : decisionGroupLabels[decision.kind]
+    ({ decision }) => {
+      if (decision.kind === 'rank') {
+        if (decision.pool === 'Reaper Points') return 'Reaper Enhancements'
+        if (decision.pool === 'Destiny Points' || data?.treeIndex.get(decision.tree)?.kind === 'epic-destiny')
+          return decisionGroupLabels.slotTree
+      }
+      return decisionGroupLabels[decision.kind]
+    }
   )
   return (
     <CharacterIcons.Provider value={artwork}>
@@ -509,9 +519,7 @@ export default function CharacterBuilderPage() {
         }
       >
         <Container fluid py='sm'>
-          {blocked && (
-            <BuilderTooltip target={blocked.target} opened label={<span role='status'>{blocked.message}</span>} />
-          )}
+          {blocked && <BuilderTooltip target={blocked.target} opened label={<output>{blocked.message}</output>} />}
           <Stack gap='md'>
             <header className={styles.hero}>
               <Group gap='xs' wrap='nowrap' className={styles.identity}>
@@ -631,7 +639,7 @@ export default function CharacterBuilderPage() {
                     onClick={() => {
                       save({ ...newBuild(), name: build.name })
                       setSelected(1)
-                      setTab('creation')
+                      setRequestedTab('creation')
                       setGroup('race')
                       setBlocked(null)
                       setResetId(null)
@@ -672,7 +680,7 @@ export default function CharacterBuilderPage() {
                         removeCharacter(deleting.id)
                         if (deleting.id === library.active) {
                           setSelected(1)
-                          setTab('creation')
+                          setRequestedTab('creation')
                           setGroup('race')
                           setBlocked(null)
                         }
@@ -701,7 +709,7 @@ export default function CharacterBuilderPage() {
                           open(c.id)
                           setSelected(1)
                           setGroup('race')
-                          setTab('creation')
+                          setRequestedTab('creation')
                           setLibraryOpen(false)
                         }}
                       >
@@ -736,7 +744,7 @@ export default function CharacterBuilderPage() {
                       create(newBuild())
                       setSelected(1)
                       setGroup('race')
-                      setTab('creation')
+                      setRequestedTab('creation')
                       setLibraryOpen(false)
                     }}
                   >
@@ -756,7 +764,7 @@ export default function CharacterBuilderPage() {
                   create(draft)
                   setQuickStart(false)
                   setSelected(enhancementLevel ?? 1)
-                  setTab(enhancementLevel ? 'enhancements' : 'creation')
+                  setRequestedTab(enhancementLevel ? 'enhancements' : 'creation')
                   setGroup('class')
                 }}
               />
@@ -768,7 +776,7 @@ export default function CharacterBuilderPage() {
                   size='xs'
                   onClick={() => {
                     setError('')
-                    retry((n) => n + 1)
+                    setAttempt((n) => n + 1)
                   }}
                 >
                   Retry
@@ -815,7 +823,8 @@ export default function CharacterBuilderPage() {
                                   setSelected(n)
                                   const crossesTreeBoundary =
                                     n <= 20 !== heroic || n >= destinyUnlockLevel !== destiniesAvailable
-                                  if (tab !== 'reaper' && (!treeTab || !crossesTreeBoundary)) setTab('training')
+                                  if (tab !== 'reaper' && (!treeTab || !crossesTreeBoundary))
+                                    setRequestedTab('training')
                                 }}
                               >
                                 {n}
@@ -860,7 +869,7 @@ export default function CharacterBuilderPage() {
                         </ActionIcon>
                       </Group>
                     </Group>
-                    <Tabs value={tab} onChange={setTab} keepMounted={false}>
+                    <Tabs value={tab} onChange={setRequestedTab} keepMounted={false}>
                       <Tabs.List className={styles.workspaceTabs}>
                         {(
                           [
@@ -879,7 +888,7 @@ export default function CharacterBuilderPage() {
                           pointBuy={sheet.pointBuy}
                           train={() => {
                             setSelected(1)
-                            setTab('training')
+                            setRequestedTab('training')
                           }}
                           b={build}
                           data={data}
@@ -938,7 +947,7 @@ export default function CharacterBuilderPage() {
                         size='compact-xs'
                         onClick={() => {
                           setSelected(1)
-                          setTab('creation')
+                          setRequestedTab('creation')
                         }}
                       >
                         Review starting allocation
@@ -950,14 +959,14 @@ export default function CharacterBuilderPage() {
                     <Title order={3} size='h5'>
                       Needs attention from level {full.issues[0].level}
                     </Title>
-                    {full.issues.map((v, i) => (
+                    {keyedEntries(full.issues).map(({ value: v, key }) => (
                       <button
                         type='button'
                         className={styles.issue}
-                        key={i}
+                        key={key}
                         onClick={() => {
                           setSelected(v.level)
-                          setTab('training')
+                          setRequestedTab('training')
                         }}
                       >
                         <strong>Level {v.level}</strong>{' '}
@@ -971,14 +980,14 @@ export default function CharacterBuilderPage() {
                   <Paper withBorder p='md'>
                     <details>
                       <summary>Unverified rules ({full.pending.length})</summary>
-                      {full.pending.map((v, i) => (
+                      {keyedEntries(full.pending).map(({ value: v, key }) => (
                         <button
-                          key={i}
+                          key={key}
                           type='button'
                           className={styles.issue}
                           onClick={() => {
                             setSelected(v.level)
-                            setTab('training')
+                            setRequestedTab('training')
                           }}
                         >
                           <strong>Level {v.level}</strong> · {v.reason}

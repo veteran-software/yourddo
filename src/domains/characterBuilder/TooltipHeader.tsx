@@ -8,13 +8,13 @@ export function TooltipHeader({
   icon,
   fallback,
   children
-}: {
+}: Readonly<{
   title: string
   subtitle: string
   icon?: number
   fallback: ReactNode
   children?: ReactNode
-}) {
+}>) {
   return (
     <div className={styles.tipHeader}>
       <span className={styles.tipArt}>

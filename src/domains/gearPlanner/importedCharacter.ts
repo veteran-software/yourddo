@@ -82,16 +82,13 @@ export function isImportedCharacter(value: unknown): value is ImportedCharacter 
   )
 }
 
-export function combinedLoadoutEffects(
+function blockingGearEffects(
   gear: readonly GearPlannerEffectSource[],
-  snapshot: ImportedCharacter | undefined,
   equipment: GearPlannerEquipment,
-  owner: GearOwner
-): readonly GearPlannerEffectSource[] {
-  if (!snapshot || owner !== 'Character') return gear
-  // Keep percentage changes to a pool separate from its flat points while resolving bonus types.
+  blocking: boolean | undefined
+) {
   const activeGear = [...gear]
-  if (snapshot.core?.blocking) {
+  if (blocking) {
     for (const slot of gearPlannerCharacterSlots) {
       const item = equipment[slot]
       if (!item) continue
@@ -111,6 +108,104 @@ export function combinedLoadoutEffects(
       }
     }
   }
+  return activeGear
+}
+function normalizeTypedPenalties(sources: GearPlannerEffectSource[]) {
+  // The character calculator stacks the strongest typed penalty separately from the strongest bonus.
+  for (const [index, source] of sources.entries()) {
+    const type = source.normalizedBonusType === 'insightful' ? 'insight' : source.normalizedBonusType
+    if (
+      source.comparisonValue < 0 &&
+      !['no type', 'character', 'reaper', 'mythic'].includes(source.normalizedBonusType)
+    ) {
+      sources[index] = { ...source, normalizedBonusType: type + ' penalty', typedPenalty: true }
+    } else if (type !== source.normalizedBonusType) sources[index] = { ...source, normalizedBonusType: type }
+  }
+}
+function applyCoreStats(
+  profile: CoreProfile,
+  sources: GearPlannerEffectSource[],
+  activeGear: GearPlannerEffectSource[],
+  equipment: GearPlannerEquipment,
+  add: (modifier: BuildModifier) => void
+) {
+  const allTotals = aggregateEffectSummary(sources)
+  const totals = new Map(allTotals.map((s) => [s.normalizedName, s.total]))
+  const characterTotals = new Map(
+    aggregateEffectSummary(sources.filter((s) => s.category === 'character')).map((s) => [s.normalizedName, s.total])
+  )
+  const total = (name: string) => totals.get(normalizeEffectName(name)) ?? 0
+  const gearBonus = (name: string) => total(name) - (characterTotals.get(normalizeEffectName(name)) ?? 0)
+  function defenseItem(slot: 'Armor' | 'Off Hand') {
+    const item = equipment[slot]
+    if (!item) return
+    const effects = activeGear.filter((e) => e.itemId === item.id && e.slot === slot)
+    return effects.length || item.crafts?.some((c) => c.replacesEnchantments)
+      ? { ...item.source, enchantments: effects.map((e) => e.effect) }
+      : item.source
+  }
+  const result = resolveCore(
+    profile,
+    Object.fromEntries(abilities.map((a) => [a, total(a)])),
+    gearBonus,
+    defenseItem('Armor'),
+    defenseItem('Off Hand')
+  )
+  function finish(stat: string, value: number | undefined, source: string) {
+    if (value === undefined) {
+      for (let i = sources.length - 1; i >= 0; i--)
+        if (sources[i].normalizedName === normalizeEffectName(stat)) sources.splice(i, 1)
+      sources.push({
+        id: 'unknown:' + stat,
+        category: 'character',
+        characterSource: source,
+        effect: { name: stat, modifier: 'Unknown', notes: source },
+        normalizedName: normalizeEffectName(stat),
+        normalizedBonusType: 'character',
+        comparisonValue: 0
+      })
+    } else add({ stat, source, value: value - total(stat) })
+  }
+  function component(stat: string, source: string, value: number) {
+    add({ stat, source, value })
+    totals.set(normalizeEffectName(stat), total(stat) + value)
+  }
+  const spellStat = 'Maximum Spell Points'
+  component(spellStat, 'Class spell point progression', profile.values.classSP)
+  component(spellStat, 'Spellcasting ability', result.abilitySP)
+  component(spellStat, 'Fate points', profile.values.fateSP)
+  component(spellStat, 'Reaper spell points', profile.values.reaperSP)
+  finish(spellStat, result.maximumSP, 'Spell point scaling and active modifiers')
+  if (result.maximumKi !== undefined) {
+    component('Maximum Ki', 'Class Ki progression', profile.values.classKi)
+    component('Maximum Ki', 'Ki ability', result.abilityKi)
+  }
+  finish(
+    'Maximum Ki',
+    result.maximumKi,
+    result.maximumKi === undefined ? 'Mantle-only Ki eligibility is unconfirmed' : 'Ki pool adjustments'
+  )
+  if (result.armorClass !== undefined) {
+    component('Armor Class', 'Base Armor Class', profile.values.baseAC)
+    component('Armor Class', 'Dexterity after caps', result.dexAC)
+    component('Armor Class', equipment.Armor?.source.name ?? 'Innate armor', result.armorAC)
+    component('Armor Class', equipment['Off Hand']?.source.name ?? 'Innate shield', result.shieldAC)
+    component('Armor Class', 'Centered defenses', result.centeredAC)
+    if (profile.blocking) component('Armor Class', 'Active blocking', result.blocking)
+  }
+  finish('Armor Class', result.armorClass, result.missing ?? 'Other defenses and final AC adjustment')
+  finish('Blocking Armor Bonus', result.blocking, 'Character blocking base and feats')
+}
+
+export function combinedLoadoutEffects(
+  gear: readonly GearPlannerEffectSource[],
+  snapshot: ImportedCharacter | undefined,
+  equipment: GearPlannerEquipment,
+  owner: GearOwner
+): readonly GearPlannerEffectSource[] {
+  if (!snapshot || owner !== 'Character') return gear
+  // Keep percentage changes to a pool separate from its flat points while resolving bonus types.
+  const activeGear = blockingGearEffects(gear, equipment, snapshot.core?.blocking)
   const sources = activeGear.map((s) => {
     const effect = objectiveEffect(s.effect)
     if (
@@ -138,16 +233,7 @@ export function combinedLoadoutEffects(
     })
   }
   for (const m of snapshot.modifiers) if (!m.mediumArmor || equipment.Armor?.source.type === 'Medium Armor') add(m)
-  // The character calculator stacks the strongest typed penalty separately from the strongest bonus.
-  for (const [index, source] of sources.entries()) {
-    const type = source.normalizedBonusType === 'insightful' ? 'insight' : source.normalizedBonusType
-    if (
-      source.comparisonValue < 0 &&
-      !['no type', 'character', 'reaper', 'mythic'].includes(source.normalizedBonusType)
-    ) {
-      sources[index] = { ...source, normalizedBonusType: type + ' penalty', typedPenalty: true }
-    } else if (type !== source.normalizedBonusType) sources[index] = { ...source, normalizedBonusType: type }
-  }
+  normalizeTypedPenalties(sources)
   const scores = new Map(
     aggregateEffectSummary(sources.filter((s) => abilityNames.has(s.normalizedName))).map((s) => [
       s.normalizedName,
@@ -165,75 +251,7 @@ export function combinedLoadoutEffects(
           snapshot.core?.values.offset
         ) * times
     })
-  if (snapshot.core) {
-    const profile = snapshot.core
-    const allTotals = aggregateEffectSummary(sources)
-    const totals = new Map(allTotals.map((s) => [s.normalizedName, s.total]))
-    const characterTotals = new Map(
-      aggregateEffectSummary(sources.filter((s) => s.category === 'character')).map((s) => [s.normalizedName, s.total])
-    )
-    const total = (name: string) => totals.get(normalizeEffectName(name)) ?? 0
-    const gearBonus = (name: string) => total(name) - (characterTotals.get(normalizeEffectName(name)) ?? 0)
-    function defenseItem(slot: 'Armor' | 'Off Hand') {
-      const item = equipment[slot]
-      if (!item) return
-      const effects = activeGear.filter((e) => e.itemId === item.id && e.slot === slot)
-      return effects.length || item.crafts?.some((c) => c.replacesEnchantments)
-        ? { ...item.source, enchantments: effects.map((e) => e.effect) }
-        : item.source
-    }
-    const result = resolveCore(
-      profile,
-      Object.fromEntries(abilities.map((a) => [a, total(a)])),
-      gearBonus,
-      defenseItem('Armor'),
-      defenseItem('Off Hand')
-    )
-    function finish(stat: string, value: number | undefined, source: string) {
-      if (value === undefined) {
-        for (let i = sources.length - 1; i >= 0; i--)
-          if (sources[i].normalizedName === normalizeEffectName(stat)) sources.splice(i, 1)
-        sources.push({
-          id: 'unknown:' + stat,
-          category: 'character',
-          characterSource: source,
-          effect: { name: stat, modifier: 'Unknown', notes: source },
-          normalizedName: normalizeEffectName(stat),
-          normalizedBonusType: 'character',
-          comparisonValue: 0
-        })
-      } else add({ stat, source, value: value - total(stat) })
-    }
-    function component(stat: string, source: string, value: number) {
-      add({ stat, source, value })
-      totals.set(normalizeEffectName(stat), total(stat) + value)
-    }
-    const spellStat = 'Maximum Spell Points'
-    component(spellStat, 'Class spell point progression', profile.values.classSP)
-    component(spellStat, 'Spellcasting ability', result.abilitySP)
-    component(spellStat, 'Fate points', profile.values.fateSP)
-    component(spellStat, 'Reaper spell points', profile.values.reaperSP)
-    finish(spellStat, result.maximumSP, 'Spell point scaling and active modifiers')
-    if (result.maximumKi !== undefined) {
-      component('Maximum Ki', 'Class Ki progression', profile.values.classKi)
-      component('Maximum Ki', 'Ki ability', result.abilityKi)
-    }
-    finish(
-      'Maximum Ki',
-      result.maximumKi,
-      result.maximumKi === undefined ? 'Mantle-only Ki eligibility is unconfirmed' : 'Ki pool adjustments'
-    )
-    if (result.armorClass !== undefined) {
-      component('Armor Class', 'Base Armor Class', profile.values.baseAC)
-      component('Armor Class', 'Dexterity after caps', result.dexAC)
-      component('Armor Class', equipment.Armor?.source.name ?? 'Innate armor', result.armorAC)
-      component('Armor Class', equipment['Off Hand']?.source.name ?? 'Innate shield', result.shieldAC)
-      component('Armor Class', 'Centered defenses', result.centeredAC)
-      if (profile.blocking) component('Armor Class', 'Active blocking', result.blocking)
-    }
-    finish('Armor Class', result.armorClass, result.missing ?? 'Other defenses and final AC adjustment')
-    finish('Blocking Armor Bonus', result.blocking, 'Character blocking base and feats')
-  }
+  if (snapshot.core) applyCoreStats(snapshot.core, sources, activeGear, equipment, add)
   for (const name of poolStats) {
     if (snapshot.core && name === 'Maximum Spell Points') continue
     const key = normalizeEffectName(name)

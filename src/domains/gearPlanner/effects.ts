@@ -329,11 +329,10 @@ const withEffectiveEntries = (
 ): GearPlannerEffectSummaryGroup => {
   const summing = isSummingBonusType(bonusType)
   const prowessStrength = stackedProwessStrength(entries)
-  const effectiveValue = summing
-    ? entries.reduce((total, entry) => total + entry.comparisonValue, 0)
-    : entries[0].typedPenalty
-      ? Math.min(...entries.map((entry) => entry.comparisonValue))
-      : Math.max(...entries.map((entry) => entry.comparisonValue), prowessStrength || -Infinity)
+  let effectiveValue: number
+  if (summing) effectiveValue = entries.reduce((total, entry) => total + entry.comparisonValue, 0)
+  else if (entries[0].typedPenalty) effectiveValue = Math.min(...entries.map((entry) => entry.comparisonValue))
+  else effectiveValue = Math.max(...entries.map((entry) => entry.comparisonValue), prowessStrength || -Infinity)
   const effectiveDisplay =
     entries
       .find((entry) => entry.comparisonValue === effectiveValue && sourceDisplay(entry))

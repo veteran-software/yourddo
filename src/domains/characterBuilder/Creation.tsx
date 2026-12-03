@@ -12,15 +12,20 @@ export function Creation({
   update,
   train,
   pointBuy
-}: {
+}: Readonly<{
   pointBuy: PointBuy
   b: Build
   data: Catalog
   train: () => void
   update: (patch: Partial<Build>) => void
-}) {
+}>) {
   const iconics = [...data.classes.values()].filter((c) => c.kind === 'iconic')
   const alignments = eligibleAlignments(b, data)
+  let alignmentError: string | undefined
+  if (!alignments.length)
+    alignmentError = 'The planned classes and feats have no common alignment. Review their levels in Training.'
+  else if (!alignments.includes(b.alignment))
+    alignmentError = 'Choose an alignment allowed by the planned classes and feats.'
   const iconic = data.classes.get(b.iconicId ?? -1)
   const race = data.races.get(iconic?.raceId ?? b.raceId ?? -1)
   return (
@@ -89,13 +94,7 @@ export function Creation({
             label='Alignment'
             value={alignments.includes(b.alignment) ? b.alignment : null}
             data={alignments}
-            error={
-              !alignments.length
-                ? 'The planned classes and feats have no common alignment. Review their levels in Training.'
-                : !alignments.includes(b.alignment)
-                  ? 'Choose an alignment allowed by the planned classes and feats.'
-                  : undefined
-            }
+            error={alignmentError}
             onChange={(alignment) => {
               if (alignment) update({ alignment })
             }}

@@ -1,4 +1,12 @@
-import { barbarianRageId, heroicDurabilityId, isSheetToggle, type Catalog, type Change, type Class } from './catalog'
+import {
+  barbarianRageId,
+  heroicDurabilityId,
+  isSheetToggle,
+  type Catalog,
+  type Change,
+  type Class,
+  type Feature
+} from './catalog'
 import type { Build } from './model'
 import type { Sheet } from './sheet'
 import type { GearPlannerSourceItem } from '../gearPlanner/gearPlanner.types'
@@ -147,6 +155,151 @@ export function isCoreProfile(x: unknown): x is CoreProfile {
   )
 }
 
+function classFamilies(s: Sheet, data: Catalog) {
+  const families = new Map<number, { cls: Class; levels: number }>()
+  for (const [id, levels] of s.classes) {
+    const cls = data.classes.get(id)
+    if (!cls) continue
+    const family = cls.baseClassId ?? cls.id,
+      previous = families.get(family)
+    families.set(family, {
+      cls: cls.baseClassId ? cls : (previous?.cls ?? cls),
+      levels: levels + (previous?.levels ?? 0)
+    })
+  }
+  return families
+}
+
+function addClassResources(profile: CoreProfile, cls: Class, levels: number, data: Catalog) {
+  const sp = data.sheetRules.spellPoints,
+    v = profile.values
+  const casting = cls.spellcasting
+  const gains = casting && data.books.get(casting.spellbookFile)?.spellPointGainsByClassLevel
+  if (casting && gains) {
+    v.classSP += gains.slice(0, levels).reduce((a, n) => a + n, 0)
+    if (gains.slice(0, sp.eligibilityThroughClassLevel).reduce((a, n) => a + n, 0) > 0)
+      profile.casters.push({
+        abilities: castingAbilities(casting, 'points'),
+        multiplier: levels + sp.abilityClassLevelOffset
+      })
+  }
+  const row = cls.maximumKiByClassLevel?.[levels - 1]
+  if (row !== undefined) {
+    profile.hasKiRow = true
+    v.classKi += row
+    if (cls.kiAbility) profile.kiAbilities.push(cls.kiAbility)
+  }
+  if (cls.centeredArmorClassAbility) profile.centeredAbilities.push(cls.centeredArmorClassAbility)
+}
+
+function addClassProgression(
+  profile: CoreProfile,
+  families: ReturnType<typeof classFamilies>,
+  s: Sheet,
+  data: Catalog
+) {
+  const sp = data.sheetRules.spellPoints,
+    v = profile.values
+  let totalLevels = 0,
+    doubleLevels = 0
+  for (const [family, { cls, levels }] of families) {
+    totalLevels += levels
+    if (sp.doubleEffectClassIds.includes(family)) doubleLevels += levels
+    addClassResources(profile, cls, levels, data)
+  }
+  v.effectScale += totalLevels ? doubleLevels / Math.min(sp.effectScaleLevelCap, totalLevels) : 0
+  const monkId = 1879075829
+  v.monkLevels = families.get(monkId)?.levels ?? 0
+  // Half-Elf Dilettante and its three ranks publish their effective Monk caps in their descriptions.
+  v.effectiveMonkLevels = Math.max(
+    s.totals.get('Effective Monk Levels') ?? 0,
+    ...[1879119481, 1879176355, 1879176375, 1879176378].map((id, i) =>
+      s.sources.has(id) ? Math.min(s.level, i + 1) : 0
+    )
+  )
+  if (!v.monkLevels && v.effectiveMonkLevels) profile.centeredAbilities.push('Wisdom')
+}
+
+function coreChanges(feature: Feature, s: Sheet) {
+  if (
+    feature.id === heroicDurabilityId ||
+    feature.requiredStanceStatId ||
+    feature.attackFormFeatIds ||
+    (isSheetToggle(feature) && !s.active.has(feature.id))
+  )
+    return []
+  const changes = feature.statChanges ?? []
+  const activeChanges = s.active.has(feature.id)
+    ? (feature.effects ?? [])
+        .filter((e) => e.activation === 'OnExecution')
+        .flatMap((e) => e.enchantments ?? [])
+        .filter((c) => !changes.some((previous) => previous.statId === c.statId && previous.value === c.value))
+    : []
+  return [...changes, ...activeChanges]
+}
+
+function collectCoreStats(
+  profile: CoreProfile,
+  families: ReturnType<typeof classFamilies>,
+  s: Sheet,
+  b: Build,
+  data: Catalog
+) {
+  const stats = new Map<number, number>(),
+    typed = new Map<string, { id: number; value: number }>()
+  let innerFocusSeen = false
+  let finalScalar = 1
+
+  function changeValue(c: Change) {
+    let n = typeof c.value === 'number' ? c.value : undefined
+    if (c.perEpicOrLegendaryLevel !== undefined && c.requiresAnyOf) {
+      n = epicKiBonus(s, c, data)
+      if (innerFocusSeen || n === undefined) return
+      innerFocusSeen = true
+      profile.mantleOnly = !families.has(c.requiresAnyOf.classLevelIn) && n > 0
+    }
+    if (n === undefined) return
+    n += (c.perCharacterLevel ?? 0) * s.level + (c.perBaseAttackBonus ?? 0) * s.bab
+    if (c.unit === 'percent') n /= 100
+    return n
+  }
+  function applyChange(c: Change, feature: Feature, count: number) {
+    const id = c.statId
+    if (
+      id === undefined ||
+      c.whileWearing ||
+      c.weaponGroup ||
+      c.valueFrom ||
+      c.doesNotStackWith ||
+      (c.requiresActiveBlocking && !profile.blocking) ||
+      (c.reaperModeOnly && !b.inReaper)
+    )
+      return
+    const n = changeValue(c)
+    if (n === undefined) return
+    const times = c.perEpicOrLegendaryLevel !== undefined || feature.id === 1879064182 ? 1 : count
+    if (id === data.sheetRules.spellPoints.finalScalarStatId) {
+      if (c.operation === 'Multiply') finalScalar *= n ** times
+      else if (c.operation === 'Add') finalScalar += n * times
+      return
+    }
+    if (c.operation === 'Multiply') stats.set(id, (stats.get(id) ?? 1) * n ** times)
+    if (c.operation === 'Add') addBonus(id, c.bonusType, n, times)
+  }
+  function addBonus(id: number, bonusType: string | undefined, n: number, times: number) {
+    if (bonusType && !['Untyped', 'Stacking'].includes(bonusType)) {
+      const key = [id, bonusType, Math.sign(n)].join('/')
+      const old = typed.get(key)
+      if (!old || Math.abs(n) > Math.abs(old.value)) typed.set(key, { id, value: n })
+    } else stats.set(id, (stats.get(id) ?? 0) + n * times)
+  }
+  for (const { feature, count } of s.sources.values()) {
+    for (const c of coreChanges(feature, s)) applyChange(c, feature, count)
+  }
+  for (const { id, value } of typed.values()) stats.set(id, (stats.get(id) ?? 0) + value)
+  return { stats, finalScalar }
+}
+
 export function coreProfile(s: Sheet, b: Build, data: Catalog): CoreProfile {
   const r = data.sheetRules,
     sp = r.spellPoints,
@@ -177,109 +330,9 @@ export function coreProfile(s: Sheet, b: Build, data: Catalog): CoreProfile {
     loadCap: b.loadDexCap,
     bodyArmor: b.bodyArmorBonus
   }
-  const families = new Map<number, { cls: Class; levels: number }>()
-  for (const [id, levels] of s.classes) {
-    const cls = data.classes.get(id)
-    if (!cls) continue
-    const family = cls.baseClassId ?? cls.id,
-      previous = families.get(family)
-    families.set(family, {
-      cls: cls.baseClassId ? cls : (previous?.cls ?? cls),
-      levels: levels + (previous?.levels ?? 0)
-    })
-  }
-  let totalLevels = 0,
-    doubleLevels = 0
-  for (const [family, { cls, levels }] of families) {
-    totalLevels += levels
-    if (sp.doubleEffectClassIds.includes(family)) doubleLevels += levels
-    const casting = cls.spellcasting
-    const gains = casting && data.books.get(casting.spellbookFile)?.spellPointGainsByClassLevel
-    if (casting && gains) {
-      v.classSP += gains.slice(0, levels).reduce((a, n) => a + n, 0)
-      if (gains.slice(0, sp.eligibilityThroughClassLevel).reduce((a, n) => a + n, 0) > 0)
-        profile.casters.push({
-          abilities: castingAbilities(casting, 'points'),
-          multiplier: levels + sp.abilityClassLevelOffset
-        })
-    }
-    const row = cls.maximumKiByClassLevel?.[levels - 1]
-    if (row !== undefined) {
-      profile.hasKiRow = true
-      v.classKi += row
-      if (cls.kiAbility) profile.kiAbilities.push(cls.kiAbility)
-    }
-    if (cls.centeredArmorClassAbility) profile.centeredAbilities.push(cls.centeredArmorClassAbility)
-  }
-  v.effectScale += totalLevels ? doubleLevels / Math.min(sp.effectScaleLevelCap, totalLevels) : 0
-  const monkId = 1879075829
-  v.monkLevels = families.get(monkId)?.levels ?? 0
-  // Half-Elf Dilettante and its three ranks publish their effective Monk caps in their descriptions.
-  v.effectiveMonkLevels = Math.max(
-    s.totals.get('Effective Monk Levels') ?? 0,
-    ...[1879119481, 1879176355, 1879176375, 1879176378].map((id, i) =>
-      s.sources.has(id) ? Math.min(s.level, i + 1) : 0
-    )
-  )
-  if (!v.monkLevels && v.effectiveMonkLevels) profile.centeredAbilities.push('Wisdom')
-  const stats = new Map<number, number>(),
-    typed = new Map<string, { id: number; value: number }>()
-  let innerFocusSeen = false
-  let finalScalar = 1
-  for (const { feature, count } of s.sources.values()) {
-    if (
-      feature.id === heroicDurabilityId ||
-      feature.requiredStanceStatId ||
-      feature.attackFormFeatIds ||
-      (isSheetToggle(feature) && !s.active.has(feature.id))
-    )
-      continue
-    const changes = feature.statChanges ?? []
-    const activeChanges = s.active.has(feature.id)
-      ? (feature.effects ?? [])
-          .filter((e) => e.activation === 'OnExecution')
-          .flatMap((e) => e.enchantments ?? [])
-          .filter((c) => !changes.some((previous) => previous.statId === c.statId && previous.value === c.value))
-      : []
-    for (const c of [...changes, ...activeChanges]) {
-      const id = c.statId
-      if (
-        id === undefined ||
-        c.whileWearing ||
-        c.weaponGroup ||
-        c.valueFrom ||
-        c.doesNotStackWith ||
-        (c.requiresActiveBlocking && !profile.blocking) ||
-        (c.reaperModeOnly && !b.inReaper)
-      )
-        continue
-      let n = typeof c.value === 'number' ? c.value : undefined
-      if (c.perEpicOrLegendaryLevel !== undefined && c.requiresAnyOf) {
-        n = epicKiBonus(s, c, data)
-        if (innerFocusSeen || n === undefined) continue
-        innerFocusSeen = true
-        profile.mantleOnly = !families.has(c.requiresAnyOf.classLevelIn) && n > 0
-      }
-      if (n === undefined) continue
-      n += (c.perCharacterLevel ?? 0) * s.level + (c.perBaseAttackBonus ?? 0) * s.bab
-      if (c.unit === 'percent') n /= 100
-      const times = c.perEpicOrLegendaryLevel !== undefined || feature.id === 1879064182 ? 1 : count
-      if (id === sp.finalScalarStatId) {
-        if (c.operation === 'Multiply') finalScalar *= n ** times
-        else if (c.operation === 'Add') finalScalar += n * times
-        continue
-      }
-      if (c.operation === 'Multiply') stats.set(id, (stats.get(id) ?? 1) * n ** times)
-      else if (c.operation === 'Add') {
-        if (c.bonusType && !['Untyped', 'Stacking'].includes(c.bonusType)) {
-          const key = [id, c.bonusType, Math.sign(n)].join('/'),
-            old = typed.get(key)
-          if (!old || Math.abs(n) > Math.abs(old.value)) typed.set(key, { id, value: n })
-        } else stats.set(id, (stats.get(id) ?? 0) + n * times)
-      }
-    }
-  }
-  for (const { id, value } of typed.values()) stats.set(id, (stats.get(id) ?? 0) + value)
+  const families = classFamilies(s, data)
+  addClassProgression(profile, families, s, data)
+  const { stats, finalScalar } = collectCoreStats(profile, families, s, b, data)
   const val = (id: number) => stats.get(id) ?? 0
   v.featSP = val(sp.featStatId)
   v.effectSP = val(sp.effectStatId)
@@ -328,10 +381,136 @@ export function hasKiPool(p: CoreProfile) {
 }
 
 export type DefenseItem = Pick<GearPlannerSourceItem, 'name' | 'type' | 'baseStats' | 'enchantments'>
+type Bonus = (name: string) => number
+
+function field(item: DefenseItem | undefined, key: string) {
+  const n = item?.baseStats?.[key]
+  return typeof n === 'number' && Number.isFinite(n) ? n : undefined
+}
+function itemBonus(item: DefenseItem | undefined, name: string) {
+  return Math.max(
+    0,
+    ...(item?.enchantments ?? [])
+      .filter((e) => e.name === name)
+      .map((e) => e.calculationValue ?? (Number(e.modifier) || 0))
+  )
+}
+
+function bodyDefense(p: CoreProfile, armor?: DefenseItem) {
+  let bodyType = 'CompositeBody'
+  let armorType = armor?.type
+  if (p.bodyCap === 1) {
+    bodyType = 'AdamantineBody'
+    armorType = 'Heavy Armor'
+  } else if (p.bodyCap === 5) {
+    bodyType = 'MithralBody'
+    armorType = 'Light Armor'
+  }
+  const isDocent = armor?.type === 'Docent'
+  const needsBodyBonus = isDocent || p.bodyCap !== undefined
+  const docentBonus = isDocent ? field(armor, 'Item_Docent_ACBonus_' + bodyType) : undefined
+  const bodyBonus = needsBodyBonus ? (docentBonus ?? p.bodyArmor) : undefined
+  return { armorType, isDocent, bodyBonus, needsBodyBonus }
+}
+
+function armorDexAdjustment(v: CoreProfile['values'], armorType: string | undefined, bonus: Bonus) {
+  if (!armorType) return 0
+  let adjustment = 0
+  if (armorType === 'Light Armor') adjustment = v.lightArmorDex
+  else if (armorType === 'Medium Armor') adjustment = v.mediumArmorDex
+  else if (armorType === 'Heavy Armor') adjustment = v.heavyArmorDex
+  return adjustment + bonus('Maximum Dexterity Bonus: ' + armorType)
+}
+
+function dexterityAC(
+  p: CoreProfile,
+  dex: number,
+  armorDex: number,
+  bonus: Bonus,
+  armor?: DefenseItem,
+  shield?: DefenseItem
+) {
+  if (dex <= 0) return dex
+  if (p.deniedDex) return 0
+  const cap = (item: DefenseItem | undefined, extra: number) =>
+    Math.max(
+      0,
+      (field(item, p.dexField) ?? p.values.defaultDexCap) + itemBonus(item, 'Maximum Dexterity Bonus') + extra
+    )
+  return Math.min(
+    dex,
+    cap(armor, armorDex),
+    cap(shield, p.values.shieldDexAdjustment + bonus('Shield Maximum Dexterity Bonus')),
+    p.loadCap ?? Infinity,
+    p.bodyCap === undefined ? Infinity : Math.max(0, p.bodyCap + armorDex)
+  )
+}
+
+function centeredArmor(p: CoreProfile, mod: (ability: string) => number) {
+  const v = p.values
+  return (
+    v.centeredBonus +
+    Math.max(
+      0,
+      ...p.centeredAbilities.map((a) => {
+        const modifier = mod(a)
+        if (a === 'Wisdom' && !v.monkLevels && v.effectiveMonkLevels)
+          return Math.min(modifier, v.effectiveMonkLevels + v.centeredCapOffset)
+        return modifier
+      })
+    )
+  )
+}
+
+function resolveArmor(
+  p: CoreProfile,
+  mod: (ability: string) => number,
+  bonus: Bonus,
+  armor?: DefenseItem,
+  offhand?: DefenseItem
+) {
+  const v = p.values
+  const shield = offhand && /shield|buckler|orb/i.test(offhand.type ?? '') ? offhand : undefined
+  const shieldBase = field(shield, p.shieldField),
+    armorBase = field(armor, p.armorField)
+  const cloth = armor?.type === 'Cloth Armor'
+  const { isDocent, armorType, bodyBonus, needsBodyBonus } = bodyDefense(p, armor)
+  let missing: string | undefined
+  if (shield && shieldBase === undefined) missing = shield.name + ' has no published base shield AC'
+  else if (armor && armorBase === undefined && !cloth && !isDocent)
+    missing = armor.name + ' has no published base armor AC'
+  else if (needsBodyBonus && bodyBonus === undefined) missing = 'Body armor contribution is unknown'
+  const dexAC = dexterityAC(p, mod('Dexterity'), armorDexAdjustment(v, armorType, bonus), bonus, armor, shield)
+  const worn = convert(
+    ((armorBase ?? 0) + (bodyBonus ?? 0) + itemBonus(armor, 'Enhancement Bonus')) *
+      (1 + v.armorAdjustment + bonus('Equipped Armor Class Adjustment') / 100)
+  )
+  const armorAC = Math.max(
+    worn,
+    convert(v.innateArmor * (1 + v.innateAdjustment + bonus('Innate Armor Class Adjustment') / 100))
+  )
+  const shieldAC = convert(
+    Math.max(v.innateShield, (shieldBase ?? 0) + (shieldBase ? itemBonus(shield, 'Enhancement Bonus') : 0)) *
+      (1 + v.shieldAdjustment + bonus('Shield Armor Class Adjustment') / 100)
+  )
+  const centered = !p.uncentered && !shield && !p.bodyCap && (!armor || cloth || isDocent)
+  const centeredAC = centered ? centeredArmor(p, mod) : 0
+  const blocking = v.blocking + bonus('Blocking Armor Bonus')
+  const subtotal = v.baseAC + armorAC + shieldAC + dexAC + centeredAC + v.flatAC + bonus('Armor Class')
+  const blockingAC = p.blocking ? blocking : 0
+  const armorClass = missing
+    ? undefined
+    : convert(
+        (subtotal + blockingAC) *
+          (1 + v.totalAdjustment + (bonus('Armor Class (%)') + bonus('Armor Class Adjustment')) / 100)
+      )
+  return { armorClass, blocking, missing, armorAC, shieldAC, dexAC, centeredAC }
+}
+
 export function resolveCore(
   p: CoreProfile,
   scores: Record<string, number>,
-  bonus: (name: string) => number,
+  bonus: Bonus,
   armor?: DefenseItem,
   offhand?: DefenseItem
 ) {
@@ -347,108 +526,9 @@ export function resolveCore(
       (1 + bonus('Maximum Spell Points (%)') / 100)
   )
   const abilityKi = highest(p.kiAbilities) * v.kiMultiplier
-  const maximumKi = hasKiPool(p)
-    ? convert((v.classKi + abilityKi + v.featKi + v.effectKi + bonus('Maximum Ki')) * negativeFactor)
-    : p.mantleOnly
-      ? undefined
-      : 0
-  const shield = offhand && /shield|buckler|orb/i.test(offhand.type ?? '') ? offhand : undefined
-  const field = (item: DefenseItem | undefined, key: string) => {
-    const n = item?.baseStats?.[key]
-    return typeof n === 'number' && Number.isFinite(n) ? n : undefined
-  }
-  const itemBonus = (item: DefenseItem | undefined, name: string) =>
-    Math.max(
-      0,
-      ...(item?.enchantments ?? [])
-        .filter((e) => e.name === name)
-        .map((e) => e.calculationValue ?? (Number(e.modifier) || 0))
-    )
-  const shieldBase = field(shield, p.shieldField),
-    armorBase = field(armor, p.armorField)
-  const isDocent = armor?.type === 'Docent',
-    cloth = armor?.type === 'Cloth Armor'
-  const bodyType = p.bodyCap === 1 ? 'AdamantineBody' : p.bodyCap === 5 ? 'MithralBody' : 'CompositeBody'
-  const bodyBonus =
-    isDocent || p.bodyCap !== undefined
-      ? ((isDocent ? field(armor, 'Item_Docent_ACBonus_' + bodyType) : undefined) ?? p.bodyArmor)
-      : undefined
-  const missing =
-    shield && shieldBase === undefined
-      ? shield.name + ' has no published base shield AC'
-      : armor && armorBase === undefined && !cloth && !isDocent
-        ? armor.name + ' has no published base armor AC'
-        : (isDocent || p.bodyCap !== undefined) && bodyBonus === undefined
-          ? 'Body armor contribution is unknown'
-          : undefined
-  const armorType = p.bodyCap === 1 ? 'Heavy Armor' : p.bodyCap === 5 ? 'Light Armor' : armor?.type
-  const armorDex =
-    (armorType === 'Light Armor'
-      ? v.lightArmorDex
-      : armorType === 'Medium Armor'
-        ? v.mediumArmorDex
-        : armorType === 'Heavy Armor'
-          ? v.heavyArmorDex
-          : 0) + (armorType ? bonus('Maximum Dexterity Bonus: ' + armorType) : 0)
-  const cap = (item: DefenseItem | undefined, extra: number) =>
-    Math.max(0, (field(item, p.dexField) ?? v.defaultDexCap) + itemBonus(item, 'Maximum Dexterity Bonus') + extra)
-  const dex = mod('Dexterity')
-  const dexAC =
-    dex <= 0
-      ? dex
-      : p.deniedDex
-        ? 0
-        : Math.min(
-            dex,
-            cap(armor, armorDex),
-            cap(shield, v.shieldDexAdjustment + bonus('Shield Maximum Dexterity Bonus')),
-            p.loadCap ?? Infinity,
-            p.bodyCap === undefined ? Infinity : Math.max(0, p.bodyCap + armorDex)
-          )
-  const worn = convert(
-    ((armorBase ?? 0) + (bodyBonus ?? 0) + itemBonus(armor, 'Enhancement Bonus')) *
-      (1 + v.armorAdjustment + bonus('Equipped Armor Class Adjustment') / 100)
-  )
-  const armorAC = Math.max(
-    worn,
-    convert(v.innateArmor * (1 + v.innateAdjustment + bonus('Innate Armor Class Adjustment') / 100))
-  )
-  const shieldAC = convert(
-    Math.max(v.innateShield, (shieldBase ?? 0) + (shieldBase ? itemBonus(shield, 'Enhancement Bonus') : 0)) *
-      (1 + v.shieldAdjustment + bonus('Shield Armor Class Adjustment') / 100)
-  )
-  const centered = !p.uncentered && !shield && !p.bodyCap && (!armor || cloth || isDocent)
-  const centeredAC = centered
-    ? v.centeredBonus +
-      Math.max(
-        0,
-        ...p.centeredAbilities.map((a) =>
-          a === 'Wisdom' && !v.monkLevels && v.effectiveMonkLevels
-            ? Math.min(mod(a), v.effectiveMonkLevels + v.centeredCapOffset)
-            : mod(a)
-        )
-      )
-    : 0
-  const blocking = v.blocking + bonus('Blocking Armor Bonus')
-  const subtotal = v.baseAC + armorAC + shieldAC + dexAC + centeredAC + v.flatAC + bonus('Armor Class')
-  const armorClass = missing
-    ? undefined
-    : convert(
-        (subtotal + (p.blocking ? blocking : 0)) *
-          (1 + v.totalAdjustment + (bonus('Armor Class (%)') + bonus('Armor Class Adjustment')) / 100)
-      )
-  return {
-    maximumSP,
-    maximumKi,
-    armorClass,
-    blocking,
-    missing,
-    abilitySP,
-    abilityKi,
-    effectSP,
-    armorAC,
-    shieldAC,
-    dexAC,
-    centeredAC
-  }
+  let maximumKi: number | undefined
+  if (hasKiPool(p))
+    maximumKi = convert((v.classKi + abilityKi + v.featKi + v.effectKi + bonus('Maximum Ki')) * negativeFactor)
+  else if (!p.mantleOnly) maximumKi = 0
+  return { maximumSP, maximumKi, abilitySP, abilityKi, effectSP, ...resolveArmor(p, mod, bonus, armor, offhand) }
 }

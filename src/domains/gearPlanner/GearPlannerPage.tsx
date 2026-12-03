@@ -18,7 +18,6 @@ import SlotUpgrades from './components/SlotUpgrades'
 import LoadoutComparison from './components/LoadoutComparison'
 import AugmentsTool from './tools/AugmentsTool'
 import FarmingTool from './tools/FarmingTool'
-import { IconFlag } from '@tabler/icons-react'
 import BuildDataChangesTool from './tools/BuildDataChangesTool'
 import { useBuildRevision } from './buildRevision'
 import LevelMilestonesTool from './tools/LevelMilestonesTool'
@@ -117,6 +116,7 @@ import {
   IconPencil,
   IconPlus,
   IconTrash,
+  IconFlag,
   IconX
 } from '@tabler/icons-react'
 import {

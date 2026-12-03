@@ -10,11 +10,11 @@ export default function BuildDataChangesTool({
   revision,
   report,
   hasGear
-}: {
+}: Readonly<{
   revision: DataRevision | undefined
   report: ReturnType<typeof useBuildRevision>
   hasGear: boolean
-}) {
+}>) {
   if (!revision || report?.error) {
     return (
       <Alert color='yellow' title='Build data history unavailable'>
@@ -89,7 +89,7 @@ export default function BuildDataChangesTool({
                           </Text>
                           <Badge
                             variant='light'
-                            color={row.direction === 'gain' ? 'teal' : row.direction === 'loss' ? 'red' : 'gray'}
+                            color={({ gain: 'teal', loss: 'red' } as Record<string, string>)[row.direction] ?? 'gray'}
                           >
                             {row.delta}
                           </Badge>

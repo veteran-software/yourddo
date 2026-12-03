@@ -1,3 +1,4 @@
+import { keyedEntries } from '../../../shared/ui/keyedEntries'
 import { useEffect, useRef, useState } from 'react'
 import {
   Alert,
@@ -28,7 +29,7 @@ function importLevel(build: Build) {
   return Math.max(build.iconicId === null ? 0 : 1, lastPlannedLevel(build.levels))
 }
 
-export default function CharacterImportPanel({ snapshot, aliases, onChange }: Props) {
+export default function CharacterImportPanel({ snapshot, aliases, onChange }: Readonly<Props>) {
   const [opened, setOpened] = useState(false)
   const [choices, setChoices] = useState<ReturnType<typeof savedCharacters>>([])
   const [id, setId] = useState(0)
@@ -121,8 +122,8 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Pr
               >
                 {snapshot.issues ? (
                   <List size='sm' spacing='xs'>
-                    {snapshot.issues.map((issue, index) => (
-                      <List.Item key={index}>
+                    {keyedEntries(snapshot.issues).map(({ value: issue, key }) => (
+                      <List.Item key={key}>
                         <Text component='span' fw={600}>
                           Level {issue.level}
                           {issue.selection && ' · ' + issue.selection}

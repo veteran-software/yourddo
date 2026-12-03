@@ -10,12 +10,12 @@ export function SharingTool({
   data,
   sheet,
   onImport
-}: {
+}: Readonly<{
   build: Build
   data: Catalog
   sheet: Sheet
   onImport: (build: Build) => void
-}) {
+}>) {
   const loadingTrees = build.levels.some((l) =>
     l.decisions.some((d) => d.kind === 'rank' && data.treeIndex.has(d.tree) && !data.trees.has(d.tree))
   )
@@ -30,6 +30,9 @@ export function SharingTool({
       .slice(0, 75)
       .trim() || 'yourddo-character'
   const excluded = sheet.issues.filter((issue) => issue.index >= 0).length
+  let shareHint: string | undefined
+  if (loadingTrees) shareHint = 'Waiting for purchased tree records.'
+  else if (excluded) shareHint = 'Choices with validation errors are excluded from the share text.'
   return (
     <SharingPanel
       discord={report?.discord ?? ''}
@@ -38,13 +41,7 @@ export function SharingTool({
       preview={report ? 'monospace' : false}
       disableText={!report}
       downloads={report ? { discord: filename + '.md', forum: filename + '-forum.txt' } : undefined}
-      shareHint={
-        loadingTrees
-          ? 'Waiting for purchased tree records.'
-          : excluded
-            ? 'Choices with validation errors are excluded from the share text.'
-            : undefined
-      }
+      shareHint={shareHint}
       jsonExport={{ text: () => JSON.stringify(build, null, 2), filename: filename + '.json' }}
       jsonImport={{
         label: 'Character JSON',

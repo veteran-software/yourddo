@@ -7,6 +7,8 @@ export const maxUniversalTrees = 3
 export const reaperUnlockLevel = 4
 export const lastLevel = 36
 export const abilities = ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma'] as const
+export const isAbility = (name: string): name is (typeof abilities)[number] =>
+  (abilities as readonly string[]).includes(name)
 export const featSlots = [
   'General',
   'Class',
@@ -117,13 +119,13 @@ export function parseBuild(raw: string): Build {
     const selected = slots.filter((id) => id !== null)
     return ids(selected) && new Set(selected).size === selected.length
   }
-  const ability = (a: string) => abilities.some((v) => a === v)
+
   function decision(d: Decision) {
     switch (d.kind) {
       case 'ability':
-        return ability(d.ability)
+        return isAbility(d.ability)
       case 'tome':
-        return ability(d.ability) && integer(d.bonus)
+        return isAbility(d.ability) && integer(d.bonus)
       case 'skill':
         return integer(d.id) && integer(d.points) && d.points > 0
       case 'feat':
@@ -166,7 +168,7 @@ export function parseBuild(raw: string): Build {
       (!b.tomes ||
         typeof b.tomes !== 'object' ||
         Array.isArray(b.tomes) ||
-        !Object.entries(b.tomes).every(([a, n]) => ability(a) && integer(n)))) ||
+        !Object.entries(b.tomes).every(([a, n]) => isAbility(a) && integer(n)))) ||
     (b.skillTomes !== undefined &&
       (!b.skillTomes ||
         typeof b.skillTomes !== 'object' ||

@@ -13,6 +13,126 @@ const groups = [
   ['universal', 'Universal']
 ] as const
 export type EnhancementGroup = (typeof groups)[number][0]
+type TreeKind = EnhancementGroup | 'epic-destiny' | 'reaper'
+
+type WorkspaceProps = Readonly<
+  TreeControls & {
+    kind: TreeKind
+    setGroup: (group: EnhancementGroup) => void
+    visible: Index[]
+    treeOptions: Index[]
+    update: (patch: Partial<Build>) => void
+    artStatus: string
+  }
+>
+
+const emptyMessages: Record<TreeKind, string> = {
+  'epic-destiny': 'Choose a destiny to see its tree.',
+  race: 'Choose a race in Creation to see its enhancement tree.',
+  class: 'Train a class at this level or earlier to see its enhancement trees.',
+  universal: 'Selected universal trees appear here.',
+  reaper: 'Selected universal trees appear here.'
+}
+
+function treeSlots(kind: TreeKind, { build, s, data }: TreeControls, visible: Index[]) {
+  let saved: (number | null)[]
+  let count: number
+  if (kind === 'epic-destiny') {
+    saved = build.destinySlots ?? visible.map((t) => t.id)
+    count = data.destinyRules.maxSlottedTrees
+  } else if (kind === 'universal') {
+    saved = build.universalTrees ?? [...s.universalTrees]
+    count = maxUniversalTrees
+  } else {
+    return { slots: s.classTrees, panels: visible, category: 'Class' }
+  }
+  const slots = Array.from({ length: count }, (_, i) => saved[i] ?? null)
+  return {
+    slots,
+    panels: slots.map((id) => data.treeIndex.get(id ?? -1)),
+    category: kind === 'epic-destiny' ? 'Epic destiny' : 'Universal'
+  }
+}
+
+function selectedTrees(kind: TreeKind, slots: (number | null)[], { build, data }: TreeControls) {
+  const ids = slots.filter((id) => id !== null)
+  if (kind === 'epic-destiny') {
+    return {
+      destinySlots: slots,
+      unlockedDestinyCount: Math.max(destinyUnlockCount(build, data), ids.length),
+      unlocks: [...build.unlocks.filter((id) => data.treeIndex.get(id)?.kind !== 'epic-destiny'), ...ids]
+    }
+  }
+  return kind === 'universal' ? { universalTrees: slots } : { classTrees: ids }
+}
+
+function TreeBudget({
+  kind,
+  s,
+  build,
+  plan,
+  setGroup,
+  update
+}: Pick<WorkspaceProps, 'kind' | 's' | 'build' | 'plan' | 'setGroup' | 'update'>) {
+  if (kind === 'reaper')
+    return (
+      <Group align='flex-end' gap='sm'>
+        <Amount
+          label='Total earned Reaper Points'
+          value={build.reaperPoints}
+          change={(value) => {
+            update({ reaperPoints: value ?? 0 })
+          }}
+        />
+        <Text size='xs' c='dimmed'>
+          {s.level < reaperUnlockLevel
+            ? 'Reaper Points unlock at level ' + String(reaperUnlockLevel) + '.'
+            : 'One pool shared by all three trees.'}
+        </Text>
+        <Badge ml='auto' variant='light'>
+          {Math.min(s.pools['Reaper Points'], plan.pools['Reaper Points'])} RP available
+        </Badge>
+      </Group>
+    )
+  if (kind === 'epic-destiny')
+    return (
+      <Group justify='space-between' gap={6}>
+        <Text size='xs' c='dimmed'>
+          Slot a selected destiny to train ranks.
+        </Text>
+        <Badge ml='auto' variant='light'>
+          {s.pools['Destiny Points']}/{s.destinyPointBudget} DP
+        </Badge>
+      </Group>
+    )
+  return (
+    <Group justify='space-between' gap={6}>
+      <Group gap={4} role='group' aria-label='Enhancement trees'>
+        {groups.map(([value, name]) => (
+          <Button
+            key={value}
+            size='xs'
+            variant={kind === value ? 'filled' : 'default'}
+            aria-pressed={kind === value}
+            onClick={() => {
+              setGroup(value)
+            }}
+          >
+            {name}
+          </Button>
+        ))}
+      </Group>
+      <Group gap={4} ml='auto' aria-label='Available enhancement points'>
+        {kind === 'race' && <Badge variant='light'>{s.pools['Racial AP']} racial AP</Badge>}
+        {kind === 'universal' && <Badge variant='light'>{s.pools['Universal AP']} universal AP</Badge>}
+        <Badge variant='light'>
+          {s.pools['Ordinary AP']}/{s.ordinarySpent + s.pools['Ordinary AP']} AP
+        </Badge>
+      </Group>
+    </Group>
+  )
+}
+
 export function TreeWorkspace({
   kind,
   setGroup,
@@ -21,40 +141,14 @@ export function TreeWorkspace({
   update,
   artStatus,
   ...controls
-}: TreeControls & {
-  kind: EnhancementGroup | 'epic-destiny' | 'reaper'
-  setGroup: (group: EnhancementGroup) => void
-  visible: Index[]
-  treeOptions: Index[]
-  update: (patch: Partial<Build>) => void
-  artStatus: string
-}) {
+}: WorkspaceProps) {
   const { s, build, data, plan } = controls
   const reaper = kind === 'reaper'
   const epic = kind === 'epic-destiny'
-  const unlockLevel = data.destinyRules.fateBonusesMinimumCharacterLevel
-  const limit = data.destinyRules.maxSlottedTrees
-  const roster = [...data.treeIndex.values()].filter((t) => t.kind === 'epic-destiny')
-  const unlocked = destinyUnlockCount(build, data)
-  const category = epic ? 'Epic destiny' : kind === 'universal' ? 'Universal' : 'Class'
   const universal = kind === 'universal'
-  const savedSlots = epic
-    ? (build.destinySlots ?? visible.map((t) => t.id))
-    : (build.universalTrees ?? [...s.universalTrees])
-  const slots =
-    universal || epic
-      ? Array.from({ length: epic ? limit : maxUniversalTrees }, (_, i) => savedSlots[i] ?? null)
-      : s.classTrees
-  const panels = universal || epic ? slots.map((id) => data.treeIndex.get(id ?? -1)) : visible
-  const options = epic ? roster : treeOptions
-  function destinySelection(next: (number | null)[], totalUnlocked: number) {
-    const ids = next.filter((id) => id !== null)
-    return {
-      destinySlots: next,
-      unlockedDestinyCount: Math.max(totalUnlocked, ids.length),
-      unlocks: [...build.unlocks.filter((id) => data.treeIndex.get(id)?.kind !== 'epic-destiny'), ...ids]
-    }
-  }
+  const { slots, panels, category } = treeSlots(kind, controls, visible)
+  const options = epic ? [...data.treeIndex.values()].filter((t) => t.kind === 'epic-destiny') : treeOptions
+  const unlockLevel = data.destinyRules.fateBonusesMinimumCharacterLevel
   const [swap, setSwap] = useState<{ from: Index; to?: Index; error?: string } | null>(null)
   function changeSlot(slot: number, to?: Index, confirmed = false) {
     const from = panels[slot]
@@ -68,11 +162,7 @@ export function TreeWorkspace({
       return
     }
     const next = slots.map((id, i) => (i === slot ? (to?.id ?? null) : id))
-    const selection = epic
-      ? destinySelection(next, unlocked)
-      : universal
-        ? { universalTrees: next }
-        : { classTrees: next.filter((id) => id !== null) }
+    const selection = selectedTrees(kind, next, controls)
     if (!from) update(selection)
     else {
       const error = controls.resetTree(from.id, selection)
@@ -104,11 +194,8 @@ export function TreeWorkspace({
           return (
             <option key={t.id} value={t.id} disabled={t.id !== current?.id && (taken || (!epic && !tree) || !!reason)}>
               {t.name}
-              {taken
-                ? ' · slot ' + String(slots.indexOf(t.id) + 1)
-                : reason && t.id !== current?.id
-                  ? ' · ' + reason
-                  : ''}
+              {taken && ' · slot ' + String(slots.indexOf(t.id) + 1)}
+              {!taken && reason && t.id !== current?.id && ' · ' + reason}
             </option>
           )
         })}
@@ -116,61 +203,10 @@ export function TreeWorkspace({
     )
   }
   const tierFiveTree = !reaper && s.tierFive[epic ? 'destiny' : 'heroic']
+  const swapSubject = epic ? 'destiny' : category.toLowerCase() + ' tree'
   return (
     <Stack gap='sm'>
-      {reaper ? (
-        <Group align='flex-end' gap='sm'>
-          <Amount
-            label='Total earned Reaper Points'
-            value={build.reaperPoints}
-            change={(value) => {
-              update({ reaperPoints: value ?? 0 })
-            }}
-          />
-          <Text size='xs' c='dimmed'>
-            {s.level < reaperUnlockLevel
-              ? 'Reaper Points unlock at level ' + String(reaperUnlockLevel) + '.'
-              : 'One pool shared by all three trees.'}
-          </Text>
-          <Badge ml='auto' variant='light'>
-            {Math.min(s.pools['Reaper Points'], plan.pools['Reaper Points'])} RP available
-          </Badge>
-        </Group>
-      ) : epic ? (
-        <Group justify='space-between' gap={6}>
-          <Text size='xs' c='dimmed'>
-            Slot a selected destiny to train ranks.
-          </Text>
-          <Badge ml='auto' variant='light'>
-            {s.pools['Destiny Points']}/{s.destinyPointBudget} DP
-          </Badge>
-        </Group>
-      ) : (
-        <Group justify='space-between' gap={6}>
-          <Group gap={4} role='group' aria-label='Enhancement trees'>
-            {groups.map(([value, name]) => (
-              <Button
-                key={value}
-                size='xs'
-                variant={kind === value ? 'filled' : 'default'}
-                aria-pressed={kind === value}
-                onClick={() => {
-                  setGroup(value)
-                }}
-              >
-                {name}
-              </Button>
-            ))}
-          </Group>
-          <Group gap={4} ml='auto' aria-label='Available enhancement points'>
-            {kind === 'race' && <Badge variant='light'>{s.pools['Racial AP']} racial AP</Badge>}
-            {universal && <Badge variant='light'>{s.pools['Universal AP']} universal AP</Badge>}
-            <Badge variant='light'>
-              {s.pools['Ordinary AP']}/{s.ordinarySpent + s.pools['Ordinary AP']} AP
-            </Badge>
-          </Group>
-        </Group>
-      )}
+      <TreeBudget kind={kind} s={s} build={build} plan={plan} setGroup={setGroup} update={update} />
       {panels.length > 0 ? (
         <>
           {(!epic || s.level >= unlockLevel) && (
@@ -218,13 +254,7 @@ export function TreeWorkspace({
         </>
       ) : (
         <Text size='sm' c='dimmed'>
-          {epic
-            ? 'Choose a destiny to see its tree.'
-            : kind === 'race'
-              ? 'Choose a race in Creation to see its enhancement tree.'
-              : kind === 'class'
-                ? 'Train a class at this level or earlier to see its enhancement trees.'
-                : 'Selected universal trees appear here.'}
+          {emptyMessages[kind]}
         </Text>
       )}
       {swap && (
@@ -232,9 +262,7 @@ export function TreeWorkspace({
           opened
           centered
           size='sm'
-          title={
-            (swap.to ? 'Replace ' : 'Clear ') + (epic ? 'destiny?' : universal ? 'universal tree?' : 'class tree?')
-          }
+          title={(swap.to ? 'Replace ' : 'Clear ') + swapSubject + '?'}
           onClose={() => {
             setSwap(null)
           }}

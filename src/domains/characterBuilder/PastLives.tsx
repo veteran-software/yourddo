@@ -10,11 +10,11 @@ export function PastLives({
   data,
   saved,
   update
-}: {
+}: Readonly<{
   data: Catalog
   saved: number[]
   update: (ids: number[]) => void
-}) {
+}>) {
   const [search, setSearch] = useState('')
   const progress = pastLifeProgress(data, saved)
   const query = search.trim().toLowerCase()

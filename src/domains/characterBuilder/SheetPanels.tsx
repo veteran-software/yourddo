@@ -1,3 +1,4 @@
+import { keyedEntries } from '../../shared/ui/keyedEntries'
 import { Accordion, ActionIcon, Badge, Button, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import {
   IconAdjustments,
@@ -22,7 +23,7 @@ import {
   type Feature,
   type Skill
 } from './catalog'
-import { abilities, type Decision } from './model'
+import { isAbility, type Decision } from './model'
 import { skillScore, type Sheet } from './sheet'
 import styles from './builder.module.css'
 
@@ -40,7 +41,7 @@ const modifierGroups = {
 function modifierGroup(name: string, skills: ReadonlyMap<string, Skill>): keyof typeof modifierGroups {
   const base = name.replace(/ \(Reaper only\)$/, '')
   if (skills.has(base)) return 'skills'
-  if (abilities.some((ability) => ability === base)) return 'scores'
+  if (isAbility(base)) return 'scores'
   if (/past life| trained$|destiny point|fate point/i.test(base)) return 'progression'
   if (/movement|run speed|swim speed|tumble speed/i.test(base)) return 'movement'
   if (/ uses$|turn undead|action boosts?|bardic music|ki generation/i.test(base)) return 'resources'
@@ -68,10 +69,10 @@ function modifierGroup(name: string, skills: ReadonlyMap<string, Skill>): keyof 
 export function ModifierPanel({
   sheet,
   skills
-}: {
+}: Readonly<{
   sheet: Pick<Sheet, 'totals' | 'activeChanges' | 'modifierSources' | 'stats' | 'skills'>
   skills: ReadonlyMap<number, Skill>
-}) {
+}>) {
   const input = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string[]>([])
@@ -259,10 +260,10 @@ const featurePanels = [
 export function FeaturePanels({
   sheet,
   add
-}: {
+}: Readonly<{
   sheet: Pick<Sheet, 'sources' | 'active' | 'automatic' | 'feats'>
   add: (d: Decision) => void
-}) {
+}>) {
   const [detail, setDetail] = useState<{
     feature: Feature
     label: string
@@ -397,12 +398,11 @@ export function FeaturePanels({
         {detail && (
           <>
             <div className={styles.infoDescription}>
-              {detail.feature.description
-                ?.trim()
-                .split(/\n\s*\n/)
-                .map((paragraph, i) => (
-                  <p key={i}>{paragraph}</p>
-                ))}
+              {keyedEntries(detail.feature.description?.trim().split(/\n\s*\n/) ?? []).map(
+                ({ value: paragraph, key }) => (
+                  <p key={key}>{paragraph}</p>
+                )
+              )}
             </div>
             {detail.panel.title === 'Stances' && (
               <dl className={styles.infoFacts}>
@@ -430,10 +430,10 @@ export function FeaturePanels({
 export function SpellPanel({
   sheet,
   data
-}: {
+}: Readonly<{
   sheet: Pick<Sheet, 'classes' | 'learned' | 'granted' | 'descriptionSLAs'>
   data: Catalog
-}) {
+}>) {
   const slots = [...sheet.classes].flatMap(([id, level]) => {
     const cls = data.classes.get(id)
     const counts = data.books.get(cls?.spellcasting?.spellbookFile ?? '')?.slotsByClassLevel?.[level - 1]
@@ -455,18 +455,18 @@ export function SpellPanel({
       const casting = resolveCasting(data, { spellId, castingId })
       const spell = casting ?? data.spells.get(spellId)
       const epic = origin?.tree.kind === 'epic-destiny'
-      const group = origin ? (epic ? 10 : origin.tree.name) : casting?.spellLevel === 10 ? 10 : 'Granted spells'
+      let group: string | number = origin?.tree.name ?? 'Granted spells'
+      if (epic || (!origin && casting?.spellLevel === 10)) group = 10
+      let source = 'Granted'
+      if (epic) source += ' · ' + origin.tree.name
+      else if (origin && origin.choice.name !== spell?.name) source += ' by ' + origin.choice.name
       return {
         key: `granted-${String(castingId)}-${String(spellId)}-${String(origin?.tree.id ?? '')}-${String(origin?.choice.id ?? '')}`,
         group,
         name: (epic ? origin?.choice.name : spell?.name) ?? origin?.choice.name ?? 'Unknown spell',
         icon: (epic ? origin?.choice.iconId : spell?.iconId) ?? origin?.choice.iconId ?? spell?.iconId,
         choices: castingChoiceNames(data, spell),
-        source: epic
-          ? 'Granted · ' + origin.tree.name
-          : origin && origin.choice.name !== spell?.name
-            ? 'Granted by ' + origin.choice.name
-            : 'Granted'
+        source
       }
     })
   )
@@ -504,14 +504,11 @@ export function SpellPanel({
       {groups.length ? (
         <Accordion multiple order={4} classNames={{ control: styles.modifierControl, content: styles.modifierContent }}>
           {groups.map(([group, rows]) => {
-            const heading =
-              typeof group === 'string'
-                ? group
-                : group === 0
-                  ? 'Cantrips'
-                  : group === 10
-                    ? 'Epic Spells'
-                    : 'Spell level ' + String(group)
+            let heading = String(group)
+            if (typeof group === 'number')
+              heading =
+                ({ 0: 'Cantrips', 10: 'Epic Spells' } as Record<number, string>)[group] ??
+                'Spell level ' + String(group)
             const groupId = encodeURIComponent(String(group))
             return (
               <Accordion.Item key={groupId} value={groupId}>

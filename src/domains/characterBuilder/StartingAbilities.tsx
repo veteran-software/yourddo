@@ -8,14 +8,17 @@ export function StartingAbilities({
   b,
   pointBuy,
   update
-}: {
+}: Readonly<{
   b: Build
   pointBuy: PointBuy
   update: (patch: Partial<Build>) => void
-}) {
+}>) {
   const { tier, budget, spent, remaining, rows, reason, invalid, complete } = pointBuy
   const over = remaining !== null && remaining < 0
-  const status = invalid.length ? 'Invalid score' : over ? 'Over budget' : complete ? 'Complete' : 'Draft'
+  let status = complete ? 'Complete' : 'Draft'
+  if (over) status = 'Over budget'
+  if (invalid.length) status = 'Invalid score'
+  const statusColor = over || invalid.length ? 'red' : 'gray'
   function adjust(ability: string, change: number) {
     update({ abilities: { ...b.abilities, [ability]: Math.max(8, Math.min(18, b.abilities[ability] + change)) } })
   }
@@ -29,7 +32,7 @@ export function StartingAbilities({
           <Text fw={650} size='sm'>
             {tier ?? 'Build tier unconfirmed'}
           </Text>
-          <Badge size='sm' variant='light' color={complete ? 'green' : over || invalid.length ? 'red' : 'gray'}>
+          <Badge size='sm' variant='light' color={complete ? 'green' : statusColor}>
             {status}
           </Badge>
         </Group>

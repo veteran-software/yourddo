@@ -15,9 +15,7 @@ export interface PastLifeRow {
   max: number
 }
 
-export function pastLifeProgress(data: Catalog, saved: number[]) {
-  const counts = new Map<number, number>()
-  for (const id of saved) counts.set(id, (counts.get(id) ?? 0) + 1)
+function pastLifeRows(data: Catalog) {
   const rows: Record<PastLifeTab, PastLifeRow[]> = { Heroic: [], Racial: [], Iconic: [], Epic: [] }
   for (const feat of data.feats.values()) {
     if (completionistIds.has(feat.id) || feat.trainable || (feat.maxAcquisitions ?? 0) < 2) continue
@@ -43,6 +41,13 @@ export function pastLifeProgress(data: Catalog, saved: number[]) {
     seenRaces.set(ranks[0].id, row)
     rows.Racial.push(row)
   }
+  return rows
+}
+
+export function pastLifeProgress(data: Catalog, saved: number[]) {
+  const counts = new Map<number, number>()
+  for (const id of saved) counts.set(id, (counts.get(id) ?? 0) + 1)
+  const rows = pastLifeRows(data)
   const count = (row: PastLifeRow) =>
     row.ids.length > 1
       ? row.ids.findLastIndex((id) => counts.has(id)) + 1

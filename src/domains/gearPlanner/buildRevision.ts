@@ -55,33 +55,39 @@ export function buildSnapshot(
     for (const summary of aggregateEffectSummary(combined)) {
       sections.Stats.push([ownerLabel + summary.name, statValue(summary)])
     }
-    for (const set of state.sets) {
-      const first = set.memberships[0]
-      const label = ownerLabel + set.name + (set.category === 'filigree' ? ' (Filigree)' : '')
-      // Numeric definition keys disambiguate set variants that share a name.
-      const setId = first.setId
-      const alternate = state.sets.some(
-        (other) => other !== set && other.name === set.name && other.category === set.category
-      )
-      const key = alternate && setId !== undefined ? label + ' #' + String(setId) : label
-      const tiers = set.thresholds
-        .toSorted((a, b) => a.threshold - b.threshold)
-        .map((tier) => {
-          const requirement =
-            tier.requirement ??
-            (tier.requiredItemId === undefined ? '' : ' · Requires item #' + String(tier.requiredItemId))
-          const title =
-            String(tier.threshold) +
-            '-piece · ' +
-            (tier.isActive ? 'Active' : 'Inactive') +
-            (requirement ? ' · ' + requirement : '')
-          return [title, ...tier.effects.map(formatGearPlannerSetEffect).sort(compareEffectLabels)].join('\n')
-        })
-      sections['Set tiers'].push([key, { text: tiers.join('\n\n') || 'No published tiers' }])
-    }
+    sections['Set tiers'].push(...setTierEntries(state, ownerLabel))
   }
   for (const section of revisionSections) sections[section].sort(([a], [b]) => a.localeCompare(b))
   return { revision, sections }
+}
+
+function setTierEntries(state: GearPlannerSetState, ownerLabel: string): BuildSnapshot['sections']['Set tiers'] {
+  const entries: BuildSnapshot['sections']['Set tiers'] = []
+  for (const set of state.sets) {
+    const first = set.memberships[0]
+    const label = ownerLabel + set.name + (set.category === 'filigree' ? ' (Filigree)' : '')
+    // Numeric definition keys disambiguate set variants that share a name.
+    const setId = first.setId
+    const alternate = state.sets.some(
+      (other) => other !== set && other.name === set.name && other.category === set.category
+    )
+    const key = alternate && setId !== undefined ? label + ' #' + String(setId) : label
+    const tiers = set.thresholds
+      .toSorted((a, b) => a.threshold - b.threshold)
+      .map((tier) => {
+        const requirement =
+          tier.requirement ??
+          (tier.requiredItemId === undefined ? '' : ' · Requires item #' + String(tier.requiredItemId))
+        const title =
+          String(tier.threshold) +
+          '-piece · ' +
+          (tier.isActive ? 'Active' : 'Inactive') +
+          (requirement ? ' · ' + requirement : '')
+        return [title, ...tier.effects.map(formatGearPlannerSetEffect).sort(compareEffectLabels)].join('\n')
+      })
+    entries.push([key, { text: tiers.join('\n\n') || 'No published tiers' }])
+  }
+  return entries
 }
 
 function effectLabels(effects: readonly GearPlannerEffectSource[]) {
@@ -146,7 +152,11 @@ export function useBuildRevision(
 ) {
   const key = 'yourddo:gear-planner:build-revision:v1:' + setup.id
   const { equipment, slottedAugments, importedCharacter } = setup
-  const [report, setReport] = useState<{ key: string; comparison?: BuildHistory['comparison']; error?: boolean }>()
+  const [report, setReport] = useState<{
+    key: string
+    comparison?: NonNullable<BuildHistory['comparison']>
+    error?: boolean
+  }>()
 
   useEffect(() => {
     if (!revision) return

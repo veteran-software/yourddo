@@ -101,7 +101,7 @@ export function Tomes({ build: b, data, update }: SetupToolProps & { data: Catal
   )
 }
 
-export function AccountBonuses({ build: b, update }: SetupToolProps) {
+export function AccountBonuses({ build: b, update }: Readonly<SetupToolProps>) {
   return (
     <Stack p='md'>
       <SimpleGrid cols={2}>
