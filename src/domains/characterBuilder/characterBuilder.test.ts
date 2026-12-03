@@ -785,6 +785,59 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
       }
     }
   })
+  it.each([
+    ['Intelligence', 'Charisma', 'Intelligence'],
+    ['Strength', 'Intelligence', 'Intelligence'],
+    ['Charisma', 'Intelligence', 'Charisma']
+  ])('prioritizes %s then %s in enhancement ability selections', (primary, secondary, expected) => {
+    const tree = data.trees.get(scholar)
+    const capstone = tree?.nodes.find((n) => n.name === 'Heretical Lore')
+    if (!tree || !capstone) throw Error('Missing Tainted Scholar capstone')
+    const settings = {
+      raceId: 1879048432,
+      classId: warlock,
+      primary,
+      secondary,
+      increases: null,
+      through: 20,
+      skills: [],
+      goals: [{ tree, node: capstone, choice: capstone.ranks[0].choices[0].id }]
+    }
+    const draft = previewQuickStart(newBuild(), data, settings)
+    const abilityNodes = tree.nodes.filter((n) => n.name === 'Ability Score')
+    expect(abilityNodes).toHaveLength(2)
+    for (const node of abilityNodes) {
+      const choiceId = draft.sheet.ranks.get(String(tree.id) + '/' + String(node.location))?.choice
+      expect(node.ranks[0].choices.find((c) => c.id === choiceId)?.name).toBe(expected)
+    }
+    expect(draft.sheet.spent.get(scholar)).toBe(41)
+    expect(draft.sheet.issues).toEqual([])
+  })
+  it('prefers Charisma for an optional prerequisite while honoring an explicit Wisdom goal', async () => {
+    const index = [...data.treeIndex.values()].find((t) => t.name === 'Radiant Servant (Clr)')
+    const tree = index && (await data.loadTree(index.id))
+    const node = tree?.nodes.find((n) => n.tier === 4 && n.name === 'Ability Score Selection')
+    const wisdom = node?.ranks[0].choices.find((c) => c.name === '+1 Wisdom')
+    const charisma = tree?.nodes
+      .find((n) => n.tier === 3 && n.name === 'Ability Score Selection')
+      ?.ranks[0].choices.find((c) => c.name === '+1 Charisma')
+    if (!tree || !index?.classIds?.[0] || !node || !wisdom || !charisma)
+      throw Error('Missing Radiant Servant ability choices')
+    const catalog = { ...data, trees: new Map(data.trees).set(tree.id, tree) }
+    const draft = previewQuickStart(newBuild(), catalog, {
+      raceId: 1879048432,
+      classId: index.classIds[0],
+      primary: 'Charisma',
+      secondary: null,
+      increases: null,
+      skills: [],
+      through: 20,
+      goals: [{ tree, node, choice: wisdom.id }]
+    })
+    expect(draft.sheet.ownedChoices.has(wisdom.id)).toBe(true)
+    expect(draft.sheet.ownedChoices.has(charisma.id)).toBe(true)
+    expect(draft.sheet.issues).toEqual([])
+  })
   it('previews a Warlock caster with two enhancement goals and preserves hand-picked levels', async () => {
     const base = newBuild()
     base.levels[3].decisions.push({ kind: 'ability', ability: 'Intelligence' })

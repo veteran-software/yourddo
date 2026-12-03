@@ -347,7 +347,7 @@ function QuickStartForm({
               <Title order={3} size='h5'>
                 <IconAdjustments size={18} /> Training priorities
               </Title>
-              <Text size='sm'>Spend available starting points on your first choice, then your second.</Text>
+              <Text size='sm'>Starting points and enhancement choices favor your first ability, then your second.</Text>
               <SimpleGrid cols={{ base: 1, xs: 2 }}>
                 <Select
                   label='First ability'

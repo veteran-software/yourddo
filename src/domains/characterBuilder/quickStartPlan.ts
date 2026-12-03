@@ -1,4 +1,4 @@
-import type { Catalog, Feature, Requirements, Tree, TreeNode } from './catalog'
+import { isSheetToggle, type Catalog, type Feature, type Requirements, type Tree, type TreeNode } from './catalog'
 import { maxClassTrees, type Build, type Decision, type Slot } from './model'
 import { linkedRequirements } from './linkedRequirements'
 import { startingPointBuy } from './pointBuy'
@@ -123,7 +123,39 @@ function prerequisiteFeats(build: Build, groups: number[][], data: Catalog, allo
   return (train(build, groups, [], false) ?? (allowPointBuy ? train(build, groups, [], true) : undefined))?.draft
 }
 
-function treePlan(tree: Tree, goals: EnhancementGoal[], baseline: Sheet, data: Catalog) {
+function abilityGain(feature: Feature, ability: string | null) {
+  if (!ability || feature.requiredStanceStatId || feature.attackFormFeatIds || isSheetToggle(feature)) return 0
+  let total = 0
+  for (const change of feature.statChanges ?? []) {
+    if (
+      change.displayName === ability &&
+      change.operation === 'Add' &&
+      change.unit === 'points' &&
+      !change.internal &&
+      !change.reaperModeOnly &&
+      !change.whileWearing &&
+      !change.requiresActiveBlocking &&
+      !change.weaponGroup &&
+      !change.valueFrom &&
+      !change.unitNeedsReview &&
+      typeof change.value === 'number'
+    ) {
+      total += change.value
+    }
+  }
+  return total
+}
+
+function treePlan(
+  tree: Tree,
+  goals: EnhancementGoal[],
+  baseline: Sheet,
+  data: Catalog,
+  { primary, secondary }: QuickStartOptions
+) {
+  const preferAbilities = (a: Feature, b: Feature) =>
+    abilityGain(b, primary) - abilityGain(a, primary) || abilityGain(b, secondary) - abilityGain(a, secondary)
+
   const required = new Map<number, number>()
   const requiredChoices = new Set<number>()
   const excludedChoices = new Set<number>()
@@ -176,6 +208,7 @@ function treePlan(tree: Tree, goals: EnhancementGoal[], baseline: Sheet, data: C
             .map((choice) => ({ n, r, choice }))
         )
       )
+      .sort((a, b) => preferAbilities(a.choice, b.choice))
       .find(({ n, r, choice }) => {
         const bought = baseline.ranks.get(String(tree.id) + '/' + String(n.location))
         return (
@@ -194,7 +227,7 @@ function treePlan(tree: Tree, goals: EnhancementGoal[], baseline: Sheet, data: C
         performRanks = Math.max(performRanks, Math.min(...choices.map((c) => c.prerequisites?.performRanks ?? 0)))
     }
   }
-  return { tree, goals, required, requiredChoices, compatible, firstCore, performRanks }
+  return { tree, goals, required, requiredChoices, compatible, firstCore, performRanks, preferAbilities }
 }
 
 type TreePlan = ReturnType<typeof treePlan>
@@ -229,7 +262,7 @@ interface PlannedEnhancement {
 }
 
 function planTree(build: Build, data: Catalog, plan: TreePlan, reserve: number, tierFiveTree: number | undefined) {
-  const { tree, goals, required, requiredChoices, compatible, firstCore } = plan
+  const { tree, goals, required, requiredChoices, compatible, firstCore, preferAbilities } = plan
   const purchases: PlannedEnhancement[] = []
   for (;;) {
     const s = calculate(build, data, lastHeroicLevel)
@@ -250,6 +283,7 @@ function planTree(build: Build, data: Catalog, plan: TreePlan, reserve: number, 
     let blockerGate = Infinity
     let blocker = 'The selected abilities require incompatible choices or an unavailable prerequisite.'
     interface Candidate {
+      choice: Feature
       decision: Extract<Decision, { kind: 'rank' }>
       cost: number
       mandatory: boolean
@@ -283,6 +317,7 @@ function planTree(build: Build, data: Catalog, plan: TreePlan, reserve: number, 
         const cost = c.apCost
         if (cost === undefined) return []
         const candidate = {
+          choice: c,
           decision,
           cost,
           mandatory,
@@ -309,7 +344,9 @@ function planTree(build: Build, data: Catalog, plan: TreePlan, reserve: number, 
     })
     if (!eligible.some((candidate) => candidate.mandatory)) {
       for (const { candidate, groups } of needsTraining.sort(
-        (a, b) => Number(b.candidate.mandatory) - Number(a.candidate.mandatory)
+        (a, b) =>
+          Number(b.candidate.mandatory) - Number(a.candidate.mandatory) ||
+          preferAbilities(a.candidate.choice, b.candidate.choice)
       )) {
         if (!candidate.mandatory && eligible.length) break
         const draft = prerequisiteFeats(build, groups, data, candidate.mandatory)
@@ -327,6 +364,7 @@ function planTree(build: Build, data: Catalog, plan: TreePlan, reserve: number, 
         Number(b.isCore) - Number(a.isCore) ||
         Number(a.optionalTierFive) - Number(b.optionalTierFive) ||
         Math.max(0, a.cost - gap) - Math.max(0, b.cost - gap) ||
+        preferAbilities(a.choice, b.choice) ||
         (a.mandatory ? a.cost - b.cost : b.cost - a.cost)
     )
     const next = eligible[0]
@@ -435,7 +473,7 @@ function planDraft(source: Build, data: Catalog, o: QuickStartOptions) {
     b.classTrees = [...new Set([...needed, ...(b.classTrees ?? [])])].slice(0, maxClassTrees)
   }
   const baseline = calculate(b, data, lastHeroicLevel)
-  const plans = [...trees.values()].map((goals) => treePlan(goals[0].tree, goals, baseline, data))
+  const plans = [...trees.values()].map((goals) => treePlan(goals[0].tree, goals, baseline, data, o))
   const perform = data.skills.get(1879048609)
   let missingPerform = Math.max(0, ...plans.map((p) => p.performRanks)) - (baseline.skills.get(1879048609) ?? 0)
   const training: {
