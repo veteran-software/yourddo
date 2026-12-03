@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { DataRevision } from '../../shared/data/loadDataset'
+import { combinedLoadoutEffects } from './importedCharacter'
 import { slotOwner } from './character'
 import { aggregateEffectSummary, type GearPlannerEffectSource } from './effects'
 import { statValue, comparisonRows } from './loadoutComparison'
@@ -20,7 +21,7 @@ interface BuildHistory {
 
 export function buildSnapshot(
   revision: DataRevision,
-  setup: Pick<GearPlannerSetup, 'equipment' | 'slottedAugments'>,
+  setup: Pick<GearPlannerSetup, 'equipment' | 'slottedAugments' | 'importedCharacter'>,
   effects: readonly GearPlannerEffectSource[],
   sets: Record<string, GearPlannerSetState>
 ): BuildSnapshot {
@@ -42,7 +43,10 @@ export function buildSnapshot(
   for (const [owner, state] of Object.entries(sets)) {
     const ownerLabel = owner === 'Character' ? '' : owner + ' · '
     const sources = effects.filter((effect) => effect.slot && slotOwner(effect.slot) === owner)
-    for (const summary of aggregateEffectSummary([...sources, ...collectActiveSetEffectSources(state)])) {
+    const all = [...sources, ...collectActiveSetEffectSources(state)]
+    const combined =
+      owner === 'Character' ? combinedLoadoutEffects(all, setup.importedCharacter, setup.equipment, owner) : all
+    for (const summary of aggregateEffectSummary(combined)) {
       sections.Stats.push([ownerLabel + summary.name, statValue(summary)])
     }
     for (const set of state.sets) {
@@ -135,7 +139,7 @@ export function useBuildRevision(
   sets: Record<string, GearPlannerSetState>
 ) {
   const key = 'yourddo:gear-planner:build-revision:v1:' + setup.id
-  const { equipment, slottedAugments } = setup
+  const { equipment, slottedAugments, importedCharacter } = setup
   const [report, setReport] = useState<{ key: string; comparison?: BuildHistory['comparison']; error?: boolean }>()
 
   useEffect(() => {
@@ -143,13 +147,13 @@ export function useBuildRevision(
     try {
       const raw = window.localStorage.getItem(key)
       const previous = readHistory(raw)
-      if (!previous && !Object.values(equipment).some(Boolean)) {
+      if (!previous && !importedCharacter && !Object.values(equipment).some(Boolean)) {
         setReport((current) => (current?.key === key && !current.error && !current.comparison ? current : { key }))
         return
       }
       const history = trackBuildSnapshot(
         previous,
-        buildSnapshot(revision, { equipment, slottedAugments }, effects, sets)
+        buildSnapshot(revision, { equipment, slottedAugments, importedCharacter }, effects, sets)
       )
       const next = JSON.stringify(history)
       if (next !== raw) window.localStorage.setItem(key, next)
@@ -166,7 +170,7 @@ export function useBuildRevision(
     } catch {
       setReport({ key, error: true })
     }
-  }, [revision, key, equipment, slottedAugments, effects, sets])
+  }, [revision, key, equipment, slottedAugments, importedCharacter, effects, sets])
 
   return report?.key === key ? report : undefined
 }

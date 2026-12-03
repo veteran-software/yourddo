@@ -52,6 +52,15 @@ export interface Build {
   alignment: string
   abilities: Record<string, number>
   tomes: Record<string, number>
+  sheetArmorId?: number
+  sheetShieldId?: number
+  activelyBlocking?: boolean
+  inReaper?: boolean
+  deniedDexterity?: boolean
+  uncentered?: boolean
+  negativeLevels?: number
+  loadDexCap?: number
+  bodyArmorBonus?: number
   equipmentHP?: number
   mediumArmorEquipped?: boolean
   skillTomes: Record<number, number>
@@ -137,6 +146,12 @@ export function parseBuild(raw: string): Build {
   }
   if (
     b?.version !== 1 ||
+    [b.sheetArmorId, b.sheetShieldId, b.negativeLevels, b.loadDexCap, b.bodyArmorBonus].some(
+      (v) => v !== undefined && !integer(v)
+    ) ||
+    [b.activelyBlocking, b.inReaper, b.deniedDexterity, b.uncentered].some(
+      (v) => v !== undefined && typeof v !== 'boolean'
+    ) ||
     (b.equipmentHP !== undefined && !integer(b.equipmentHP)) ||
     (b.mediumArmorEquipped !== undefined && typeof b.mediumArmorEquipped !== 'boolean') ||
     typeof b.name !== 'string' ||

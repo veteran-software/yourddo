@@ -12,7 +12,7 @@ interface SharingPanelProps {
   forum: string
   shareHint?: string
   disableText?: boolean
-  preview?: boolean
+  preview?: boolean | 'monospace'
   downloads?: { discord: string; forum: string }
   jsonExport?: { text: () => string; filename: string; hint?: string }
   jsonImport?: {
@@ -182,7 +182,13 @@ export default function SharingPanel({
                 <Textarea
                   label='Share preview'
                   readOnly
-                  rows={5}
+                  rows={preview === 'monospace' ? 12 : 5}
+                  wrap={preview === 'monospace' ? 'off' : undefined}
+                  styles={
+                    preview === 'monospace'
+                      ? { input: { fontFamily: 'var(--mantine-font-family-monospace)' } }
+                      : undefined
+                  }
                   value={outputs.find((o) => o.label === previewFormat)?.text ?? ''}
                   onFocus={(e) => {
                     e.currentTarget.select()

@@ -40,7 +40,7 @@ import { useEffect, useMemo, useState } from 'react'
 import WorkspaceLayout from '../../shared/layout/WorkspaceLayout'
 import { createCraftingCatalog } from '../../shared/layout/craftingSession'
 import { downloadTextFile } from '../../shared/serialization/browser'
-import { loadCharacterCatalog, type Catalog } from './catalog'
+import { decisionLabel, loadCharacterCatalog, type Catalog } from './catalog'
 import { BuilderTooltip } from './BuilderTooltip'
 import { CharacterIcons, type CharacterArtwork } from './iconContext'
 import { GameIcon } from './artwork'
@@ -48,6 +48,7 @@ import { AccountBonuses, BuildSettings, Tomes } from './BuildSetupTools'
 import { PastLives } from './PastLives'
 import { SharingTool } from './SharingTool'
 import { ModifierPanel, FeaturePanels, SpellPanel } from './SheetPanels'
+import { SheetDefenses } from './SheetDefenses'
 import { QuickStart } from './QuickStart'
 import { Creation } from './Creation'
 import { Training } from './Training'
@@ -87,41 +88,6 @@ const decisionGroupLabels = {
   toggle: 'Stances and Toggles'
 } satisfies Record<Decision['kind'], string>
 
-function label(d: Decision, data: Catalog) {
-  switch (d.kind) {
-    case 'ability':
-      return d.ability + ' +1'
-    case 'tome':
-      return d.ability + ' tome +' + String(d.bonus)
-    case 'skill':
-      return (data.skills.get(d.id)?.name ?? String(d.id)) + ' · ' + String(d.points) + ' skill points'
-    case 'feat':
-      return (data.feats.get(d.id)?.name ?? String(d.id)) + ' · ' + d.slot
-    case 'spell':
-      return 'Spell: ' + (data.spells.get(d.spellId)?.name ?? 'Unknown spell')
-    case 'slotTree':
-      return 'Slot ' + (data.treeIndex.get(d.tree)?.name ?? String(d.tree))
-    case 'rank': {
-      const node = data.trees.get(d.tree)?.nodes.find((n) => n.location === d.location)
-      return (
-        (node?.ranks.find((r) => r.rank === d.rank)?.choices.find((c) => c.id === d.choice)?.name ?? String(d.choice)) +
-        ' · Rank ' +
-        String(d.rank) +
-        ' · ' +
-        d.pool
-      )
-    }
-    case 'toggle':
-      return (
-        (d.active ? 'Activate ' : 'Deactivate ') +
-        (data.feats.get(d.id)?.name ??
-          [...data.trees.values()]
-            .flatMap((t) => t.nodes.flatMap((n) => n.ranks.flatMap((r) => r.choices)))
-            .find((c) => c.id === d.id)?.name ??
-          String(d.id))
-      )
-  }
-}
 function Details({ s, data, add }: { s: Sheet; data: Catalog; add: (d: Decision) => void }) {
   return (
     <div className={styles.panelGrid}>
@@ -348,7 +314,7 @@ export default function CharacterBuilderPage() {
           blocker.reason
         )
       }
-      return 'Remove ' + label(d, data) + ' at level ' + String(blocker.level) + ' first. ' + blocker.reason
+      return 'Remove ' + decisionLabel(d, data) + ' at level ' + String(blocker.level) + ' first. ' + blocker.reason
     }
   }
   function resetTree(treeId: number, selection?: TreeSelection) {
@@ -392,6 +358,7 @@ export default function CharacterBuilderPage() {
   return (
     <CharacterIcons.Provider value={artwork}>
       <WorkspaceLayout
+        toolPanelWidth='27.8rem'
         tooltipClassName={styles.compactTooltip}
         tools={
           data && full && sheet
@@ -421,10 +388,7 @@ export default function CharacterBuilderPage() {
                           'Base attack bonus': sheet.bab,
                           'Base Fortitude': sheet.baseSaves.fortitude,
                           'Base Reflex': sheet.baseSaves.reflex,
-                          'Base Will': sheet.baseSaves.will,
-                          'Fortitude save': sheet.saves.fortitude,
-                          'Reflex save': sheet.saves.reflex,
-                          'Will save': sheet.saves.will
+                          'Base Will': sheet.baseSaves.will
                         }).map(([k, v]) => (
                           <div key={k}>
                             <span>{k}</span>
@@ -432,6 +396,7 @@ export default function CharacterBuilderPage() {
                           </div>
                         ))}
                       </div>
+                      <SheetDefenses build={build} sheet={sheet} data={data} update={updateBuild} />
                       <Details s={sheet} data={data} add={add} />
                     </Stack>
                   )
@@ -458,7 +423,7 @@ export default function CharacterBuilderPage() {
                                 {category}
                               </Text>
                               {entries.map(({ decision, i }) => {
-                                const name = label(decision, data)
+                                const name = decisionLabel(decision, data)
                                 return (
                                   <Group key={i} justify='space-between' wrap='nowrap'>
                                     <div>
@@ -552,7 +517,12 @@ export default function CharacterBuilderPage() {
               <Group gap='xs' wrap='nowrap' className={styles.identity}>
                 <GameIcon id={race?.maleIconId ?? data?.classes.get(level.classId ?? -1)?.iconId} size={32} />
                 <div>
-                  <Title order={1}>Character Builder</Title>
+                  <Group gap='xs'>
+                    <Title order={1}>Character Builder</Title>
+                    <Badge component='span' color='yellow.3' c='dark.9' variant='filled' title='Work in progress'>
+                      Alpha
+                    </Badge>
+                  </Group>
                   <BuilderTooltip label={[build.name || 'My character', race?.name].filter(Boolean).join(' · ')}>
                     <Text size='sm' truncate>
                       {build.name || 'My character'}
@@ -992,7 +962,7 @@ export default function CharacterBuilderPage() {
                         }}
                       >
                         <strong>Level {v.level}</strong>{' '}
-                        {v.index >= 0 ? label(build.levels[v.level - 1].decisions[v.index], data) + ' · ' : ''}
+                        {v.index >= 0 ? decisionLabel(build.levels[v.level - 1].decisions[v.index], data) + ' · ' : ''}
                         {v.reason}
                       </button>
                     ))}

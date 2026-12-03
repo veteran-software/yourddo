@@ -1,3 +1,5 @@
+import { combinedLoadoutEffects } from './importedCharacter'
+import CharacterImportPanel from './tools/CharacterImportPanel'
 import { keyedEntries } from '../../shared/ui/keyedEntries'
 import KnownDiscrepancies from './components/KnownDiscrepancies'
 import {
@@ -205,7 +207,8 @@ import {
   setGearPlannerSetupReforgingState,
   setGearPlannerSetupUnlockedFiligreeSlots,
   updateGearPlannerSetupLevels,
-  updateSetupCharacter
+  updateSetupCharacter,
+  setImportedCharacter
 } from './setups.ts'
 import EnchantmentsTool, { EquippedEnchantmentList } from './tools/EnchantmentsTool.tsx'
 import SharingTool, { ImportDetails } from './tools/SharingTool'
@@ -1364,7 +1367,10 @@ const GearPlannerWorkspace = () => {
   const conflictSources = useMemo(() => conflictEligibleEffectSources(baseEffects), [baseEffects])
   const comparison = useMemo(() => createCandidateComparison(conflictSources), [conflictSources])
   const conflicts = useMemo(() => resolveEffectConflicts(conflictSources), [conflictSources])
-  const summary = useMemo(() => aggregateEffectSummary(effects), [effects])
+  const summary = useMemo(
+    () => aggregateEffectSummary(combinedLoadoutEffects(effects, activeSetup.importedCharacter, equipment, owner)),
+    [effects, activeSetup.importedCharacter, equipment, owner]
+  )
   const weaponTypes = useMemo(
     () => (dataState.status === 'ready' ? catalogWeaponTypes(dataState.data) : []),
     [dataState]
@@ -1426,6 +1432,18 @@ const GearPlannerWorkspace = () => {
             icon: <IconUserCog stroke={2} />,
             content: (
               <CharacterSetupTool
+                buildImport={
+                  <CharacterImportPanel
+                    key={activeSetup.id}
+                    snapshot={activeSetup.importedCharacter}
+                    aliases={dataState.data.enchantmentAliases}
+                    onChange={(snapshot) => {
+                      applySetupState(snapshot ? 'Imported character build' : 'Removed character build', (current) =>
+                        setImportedCharacter(current, activeSetup.id, snapshot)
+                      )
+                    }}
+                  />
+                }
                 focusEditor={
                   <FocusStatEditor
                     data={dataState.data}
@@ -1460,6 +1478,7 @@ const GearPlannerWorkspace = () => {
       renderContent: (revealWorkspace) => (
         <EnchantmentsTool
           summary={summary}
+          character={owner === 'Character' ? activeSetup.importedCharacter : undefined}
           candidates={catalogItems}
           minimumLevel={activeSetup.minimumLevel}
           maximumLevel={activeSetup.maximumLevel}
@@ -1983,7 +2002,7 @@ const GearPlannerWorkspace = () => {
     )
 
   return (
-    <WorkspaceLayout tools={tools} scrollMain={false}>
+    <WorkspaceLayout tools={tools} scrollMain={false} toolPanelWidth='27.8rem'>
       <Stack className={classes.planner} gap='sm' p={{ base: 'xs', sm: 'md' }}>
         <Group className={`${workspace.banner} ${classes.masthead}`} justify='space-between'>
           <Group gap='sm' wrap='nowrap'>

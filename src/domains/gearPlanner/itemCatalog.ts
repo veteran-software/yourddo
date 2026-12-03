@@ -169,7 +169,13 @@ function statModifier(stat: Row, value: number, name: string, source: EffectSour
   return { modifier: value }
 }
 
-function equipmentBonuses(enchantments: Row[], source: EffectSource, notes?: string, includeSkillEnhancement = false) {
+function equipmentBonuses(
+  enchantments: Row[],
+  source: EffectSource,
+  notes?: string,
+  includeSkillEnhancement = false,
+  blockingOnly = false
+) {
   const stats: GearPlannerEffect[] = []
   for (const stat of enchantments) {
     if (
@@ -182,9 +188,11 @@ function equipmentBonuses(enchantments: Row[], source: EffectSource, notes?: str
     // Conditional and derived values cannot be counted as always-on equipment bonuses.
     if (
       stat.conditionalBonus ||
-      (stat.sourceStat && !(includeSkillEnhancement && stat.sourceStat === 'Skill_SkillEnhancement')) ||
+      (stat.sourceStat &&
+        !(includeSkillEnhancement && stat.sourceStat === 'Skill_SkillEnhancement') &&
+        !(blockingOnly && stat.sourceStat === 'Equipment@Player::OrbBonus')) ||
       stat.targetEligibility ||
-      stat.requiresActiveBlocking ||
+      Boolean(stat.requiresActiveBlocking) !== blockingOnly ||
       stat.weaponType ||
       stat.attackForms
     )
@@ -429,17 +437,32 @@ function readBlockedSlots(stats: Row, name: string) {
   return blockedSlots
 }
 
+// U82.1.0 omitted these confirmed bases in its shield exports. A published field always wins, including zero.
+const confirmedShieldBases = new Map([
+  [1879059105, 3],
+  [1879214957, 3],
+  [1879214955, 6]
+])
+
 export function adaptItemCategory(
   items: unknown,
   effects: unknown,
   icons: ReadonlyMap<number, string>,
-  spells: ReadonlyMap<string, GearPlannerEffect>
+  spells: ReadonlyMap<string, GearPlannerEffect>,
+  gameVersion?: string
 ): GearPlannerSourceDataset[] {
   const index = effectIndex(effects)
+  const blockingIndex = indexedEffects(effects, (effect) =>
+    equipmentBonuses(rows(effect.enchantments ?? [], 'enchantments'), 'equipment', undefined, false, true)
+  )
   const datasets = new Map<string, GearPlannerSourceItem[]>()
   for (const item of rows(items, 'items')) {
     const name = text(item.name, 'name')
     const stats = row(item.baseStats, name)
+    const shieldBase =
+      gameVersion === 'U82.1.0' && stats.Combat_ShieldBonus === undefined
+        ? confirmedShieldBases.get(Number(item.id))
+        : undefined
     const nativeType = text(item.itemType, name)
     const type = catalogItemType(nativeType)
     const stem = type.replaceAll(' ', '').replace(/^./, (first) => first.toLowerCase())
@@ -447,6 +470,9 @@ export function adaptItemCategory(
     const records = datasets.get(fileName) ?? []
     const blockedSlots = readBlockedSlots(stats, name)
     const enchantments = resolveEffects(item, name, index, spells)
+    const blockingEffects = rows(item.effects ?? [], name)
+      .filter(isVisibleEffect)
+      .flatMap((ref) => referencedEffect(blockingIndex, ref, name) ?? [])
     if (item.minimumLevel !== undefined && !Number.isSafeInteger(item.minimumLevel))
       throw new Error('Invalid minimum level for ' + name)
     const layers = rows(item.iconLayers, name)
@@ -461,7 +487,8 @@ export function adaptItemCategory(
       type,
       minLevel: typeof item.minimumLevel === 'number' ? item.minimumLevel : 1,
       description: item.description,
-      baseStats: stats,
+      baseStats: shieldBase === undefined ? stats : { ...stats, Combat_ShieldBonus: shieldBase },
+      ...(blockingEffects.length && { blockingEffects }),
       damageOutcomes: item.damageOutcomes,
       tier: item.tier,
       isRaidItem: item.isRaidItem,
@@ -493,11 +520,13 @@ export function catalogIconIndex(value: unknown) {
   )
 }
 
-export async function loadItemCatalog() {
+export async function loadItemCatalog(scope?: 'sheet-defense') {
   const manifest = row(await loadDatasetFile<unknown>('items/manifest.json'), 'manifest')
   if (manifest.system !== 'items') throw new Error('Invalid equipment catalog manifest')
   const resources = row(manifest.resources, 'resources')
-  const categories = Object.entries(row(manifest.categoryEffects, 'categoryEffects'))
+  const categories = Object.entries(row(manifest.categoryEffects, 'categoryEffects')).filter(
+    ([key]) => !scope || /^(armor|shields)\//.test(key)
+  )
   if (!categories.length) throw new Error('The equipment catalog has no categories')
   const read = (key: string) => {
     const path = text(resources[key], key)
@@ -505,13 +534,17 @@ export async function loadItemCatalog() {
       throw new Error('Invalid item resource: ' + path)
     return loadDatasetFile<unknown>('items/' + path)
   }
-  const [iconData, spellData, names] = await Promise.all([read('icons'), read('spells'), read('enchantment-names')])
+  const [iconData, spellData, names] = await Promise.all([
+    scope ? [] : read('icons'),
+    read('spells'),
+    scope ? [] : read('enchantment-names')
+  ])
   const spells = spellIndex(spellData)
   const icons = catalogIconIndex(iconData)
   const groups = await Promise.all(
     categories.map(async ([key, effectsKey]) => {
       const [items, effects] = await Promise.all([read(key), read(text(effectsKey, key))])
-      return adaptItemCategory(items, effects, icons, spells)
+      return adaptItemCategory(items, effects, icons, spells, String(manifest.gameVersion))
     })
   )
   const datasets = groups.flat()

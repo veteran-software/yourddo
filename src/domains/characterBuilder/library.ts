@@ -32,6 +32,10 @@ function read(raw: string | null): Library {
     nextId: Number.isSafeInteger(value.nextId) ? Math.max(nextId, value.nextId ?? nextId) : nextId
   }
 }
+export function savedCharacters() {
+  const raw = localStorage.getItem(key)
+  return raw ? read(raw).characters : []
+}
 export function useBuildLibrary() {
   const [library, setLibrary] = useState<Library>(empty),
     [notice, setNotice] = useState('')

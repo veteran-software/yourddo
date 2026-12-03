@@ -35,7 +35,7 @@ export function SharingTool({
       discord={report?.discord ?? ''}
       discordMessages={report?.messages}
       forum={report?.forum ?? ''}
-      preview={!!report}
+      preview={report ? 'monospace' : false}
       disableText={!report}
       downloads={report ? { discord: filename + '.md', forum: filename + '-forum.txt' } : undefined}
       shareHint={

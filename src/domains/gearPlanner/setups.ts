@@ -1,3 +1,4 @@
+import type { ImportedCharacter } from './importedCharacter'
 import { canExchangeAugments, type LoadoutSocket } from './augmentSockets'
 import { enabledOwners, slotOwner } from './character'
 import { getGearPlannerBaseAugmentSlots } from './augments'
@@ -31,6 +32,7 @@ export const gearPlannerMinimumLevel = 1
 export const gearPlannerMaximumLevel = 36
 
 export interface GearPlannerSetup extends GearPlannerSelectionState {
+  importedCharacter?: ImportedCharacter
   character: CharacterSettings
   id: string
   name: string
@@ -295,3 +297,9 @@ export const setGearPlannerSetupCraft = (
 
 export const updateSetupCharacter = (state: GearPlannerSetupsState, id: string, character: CharacterSettings) =>
   replaceSetup(state, id, (setup) => ({ ...setup, character }))
+
+export const setImportedCharacter = (
+  state: GearPlannerSetupsState,
+  id: string,
+  importedCharacter?: ImportedCharacter
+) => replaceSetup(state, id, (setup) => ({ ...setup, importedCharacter }))

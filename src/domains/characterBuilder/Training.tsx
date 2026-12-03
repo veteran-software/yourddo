@@ -223,7 +223,8 @@ function Feats({
           )}
           {s.provisionalSlots.has(current) && (
             <Text size='xs' c='dimmed'>
-              The game lists these choices. The award count is unpublished, so the first pick is provisional.
+              The game data lists these feats but does not say how many you can take. You can plan one choice here. It
+              will be excluded from verified totals.
             </Text>
           )}
           {slots.includes('General') && slots.includes('Epic') && (

@@ -1,16 +1,4 @@
-import {
-  Accordion,
-  ActionIcon,
-  Badge,
-  Button,
-  Modal,
-  Paper,
-  Stack,
-  Switch,
-  Text,
-  TextInput,
-  Title
-} from '@mantine/core'
+import { Accordion, ActionIcon, Badge, Button, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import {
   IconAdjustments,
   IconInfoCircle,
@@ -21,6 +9,8 @@ import {
   IconX
 } from '@tabler/icons-react'
 import { useRef, useState } from 'react'
+import { BuilderInfoModal } from './BuilderInfoModal'
+import { StatBreakdown } from './StatBreakdown'
 import { GameIcon } from './artwork'
 import {
   isSheetToggle,
@@ -245,69 +235,25 @@ export function ModifierPanel({
           )}
         </>
       )}
-      <Modal
-        opened={Boolean(selected)}
-        onClose={() => {
+      <StatBreakdown
+        title={selected?.name}
+        close={() => {
           setDetailKey(null)
         }}
-        title={selected?.name}
-        size='sm'
-        centered
-        closeButtonProps={{
-          'aria-label': 'Close modifier details',
-          // Keep Escape on the detail dialog when the sheet is itself a mobile drawer.
-          ...{ 'data-autofocus': true, 'data-mantine-stop-propagation': 'true' },
-          onKeyDown: (event) => {
-            if (event.key === 'Escape') {
-              event.stopPropagation()
-              setDetailKey(null)
-            }
-          }
-        }}
-      >
-        {selected && (
-          <>
-            <div className={styles.modifierTotal}>
-              <Text size='sm' fw={600}>
-                {selected.isSkill ? 'Total skill score' : 'Total modifier'}
-              </Text>
-              <strong>
-                {selected.value}
-                {selected.unit}
-              </strong>
-            </div>
-            {contributions.length ? (
-              <dl className={styles.modifierList}>
-                {contributions.map(({ name, detail, value }, index) => (
-                  <div key={index}>
-                    <dt>
-                      {name}
-                      {detail && <small>{detail}</small>}
-                    </dt>
-                    <dd>
-                      {value > 0 ? '+' : ''}
-                      {value}
-                      {selected.unit}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : (
-              <Text size='sm' c='dimmed' mt='sm'>
-                No sources currently contribute to this modifier.
-              </Text>
-            )}
-          </>
-        )}
-      </Modal>
+        closeLabel='Close modifier details'
+        totalLabel={selected?.isSkill ? 'Total skill score' : 'Total modifier'}
+        total={String(selected?.value ?? 0) + (selected?.unit ?? '')}
+        rows={contributions.map((c) => ({ ...c, amount: String(c.value) + (selected?.unit ?? '') }))}
+        empty='No sources currently contribute to this modifier.'
+      />
     </Paper>
   )
 }
 
 const featurePanels = [
-  { title: 'Stances', icon: IconShield, empty: 'No stances or mantles available yet.' },
-  { title: 'Abilities', icon: IconSparkles, empty: 'No tree abilities acquired yet.' },
-  { title: 'Feats', icon: IconListDetails, empty: 'No feats acquired yet.' }
+  { title: 'Stances', singular: 'Stance', icon: IconShield, empty: 'No stances or mantles available yet.' },
+  { title: 'Abilities', singular: 'Ability', icon: IconSparkles, empty: 'No tree abilities acquired yet.' },
+  { title: 'Feats', singular: 'Feat', icon: IconListDetails, empty: 'No feats acquired yet.' }
 ] as const
 
 export function FeaturePanels({
@@ -317,9 +263,19 @@ export function FeaturePanels({
   sheet: Pick<Sheet, 'sources' | 'active' | 'automatic' | 'feats'>
   add: (d: Decision) => void
 }) {
-  const [detail, setDetail] = useState<Feature | null>(null)
+  const [detail, setDetail] = useState<{
+    feature: Feature
+    label: string
+    treeName?: string
+    panel: (typeof featurePanels)[number]
+  } | null>(null)
   const sources = Map.groupBy(
-    [...sheet.sources.values()].sort((a, b) => a.feature.name.localeCompare(b.feature.name)),
+    [...sheet.sources.values()].sort(
+      (a, b) =>
+        a.feature.name.localeCompare(b.feature.name) ||
+        (a.treeName ?? '').localeCompare(b.treeName ?? '') ||
+        (a.treeRank ?? 0) - (b.treeRank ?? 0)
+    ),
     ({ feature }) => {
       if (isSheetToggle(feature)) return 'Stances'
       return sheet.feats.has(feature.id) ? 'Feats' : 'Abilities'
@@ -327,7 +283,8 @@ export function FeaturePanels({
   )
   return (
     <>
-      {featurePanels.map(({ title, icon: Icon, empty }) => {
+      {featurePanels.map((panel) => {
+        const { title, icon: Icon, empty } = panel
         const rows = sources.get(title) ?? []
         return (
           <Paper key={title} component='section' aria-label={title} withBorder className={styles.panel}>
@@ -344,7 +301,14 @@ export function FeaturePanels({
               </Text>
             ) : (
               <ul className={styles.featureList}>
-                {rows.map(({ feature: f, count }) => {
+                {rows.map(({ feature: f, count, treeName, treeRank }) => {
+                  const rank =
+                    title === 'Abilities' && treeRank
+                      ? 'Rank ' +
+                        (['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][treeRank] ??
+                          String(treeRank))
+                      : ''
+                  const label = rank ? f.name + ' · ' + rank : f.name
                   const levels = sheet.automatic.get(f.id)
                   const family = stanceFamily(f)
                   const switchFrom =
@@ -361,8 +325,14 @@ export function FeaturePanels({
                       <div className={styles.featureName}>
                         <Text size='sm' fw={600}>
                           {f.name}
+                          {rank && <span className={styles.abilityRank}>{rank}</span>}
                           {count > 1 && ' ×' + String(count)}
                         </Text>
+                        {title === 'Abilities' && treeName && (
+                          <Text size='xs' c='dimmed'>
+                            {treeName}
+                          </Text>
+                        )}
                         {type && (
                           <Text size='xs' c='dimmed' tt='capitalize'>
                             {type}
@@ -384,9 +354,11 @@ export function FeaturePanels({
                           size='lg'
                           variant='subtle'
                           color='gray'
-                          aria-label={'Details for ' + f.name}
+                          aria-label={
+                            'Details for ' + label + (title === 'Abilities' && treeName ? ' from ' + treeName : '')
+                          }
                           onClick={() => {
-                            setDetail(f)
+                            setDetail({ feature: f, label, treeName, panel })
                           }}
                         >
                           <IconInfoCircle size={17} />
@@ -413,19 +385,44 @@ export function FeaturePanels({
           </Paper>
         )
       })}
-      <Modal
-        opened={detail !== null}
-        onClose={() => {
+      <BuilderInfoModal
+        title={detail?.label}
+        context={[detail?.panel.singular, detail?.treeName ?? detail?.feature.category].filter(Boolean).join(' · ')}
+        art={detail && <GameIcon id={detail.feature.iconId} size={40} fallback={<detail.panel.icon size={26} />} />}
+        close={() => {
           setDetail(null)
         }}
-        title={detail?.name}
-        closeButtonProps={{ 'aria-label': 'Close feature details' }}
-        centered
+        closeLabel='Close feature details'
       >
-        <Text size='sm' style={{ whiteSpace: 'pre-line' }}>
-          {detail?.description}
-        </Text>
-      </Modal>
+        {detail && (
+          <>
+            <div className={styles.infoDescription}>
+              {detail.feature.description
+                ?.trim()
+                .split(/\n\s*\n/)
+                .map((paragraph, i) => (
+                  <p key={i}>{paragraph}</p>
+                ))}
+            </div>
+            {detail.panel.title === 'Stances' && (
+              <dl className={styles.infoFacts}>
+                <div>
+                  <dt>Current state</dt>
+                  <dd>{sheet.active.has(detail.feature.id) ? 'Active' : 'Inactive'}</dd>
+                </div>
+              </dl>
+            )}
+            {sheet.automatic.get(detail.feature.id)?.length ? (
+              <dl className={styles.infoFacts}>
+                <div>
+                  <dt>Granted at level</dt>
+                  <dd>{sheet.automatic.get(detail.feature.id)?.join(', ')}</dd>
+                </div>
+              </dl>
+            ) : null}
+          </>
+        )}
+      </BuilderInfoModal>
     </>
   )
 }

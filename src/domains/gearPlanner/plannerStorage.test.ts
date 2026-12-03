@@ -1,3 +1,5 @@
+import type { ImportedCharacter } from './importedCharacter'
+import { setImportedCharacter } from './setups'
 import rawCurses from './fixtures/deckOfManyCurses.json'
 import { emptyGearCraftingData } from './crafting.ts'
 import { describe, expect, it, vi } from 'vitest'
@@ -130,6 +132,62 @@ const configuredState = (): { state: GearPlannerSetupsState; data: GearPlannerDa
 }
 
 describe('Gear Planner setup serialization', () => {
+  it('restores a standalone character snapshot and compares stacked gear, armor conditions and derived scores', () => {
+    const state = createDefaultGearPlannerState()
+    const snapshot: ImportedCharacter = {
+      sourceId: 2,
+      name: 'Test Barbarian',
+      classes: 'Barbarian 11',
+      level: 11,
+      skipped: 1,
+      issues: [{ level: 2, selection: 'Activate Precision', reason: 'Requires the purchased stance or mantle' }],
+      modifiers: [
+        { stat: 'Constitution', source: 'Base score', value: 14 },
+        { stat: 'Constitution', source: 'Trained feature', value: 4, bonus: 'Insightful' },
+        { stat: 'Maximum Hit Points', source: 'Class levels', value: 132 },
+        { stat: 'Maximum Hit Points', source: 'Heroic Durability', value: 30 },
+        { stat: 'Physical Resistance Rating', source: 'Greater Rage', value: 10, mediumArmor: true }
+      ],
+      abilityModifiers: [
+        { stat: 'Maximum Hit Points', ability: 'Constitution', times: 11 },
+        { stat: 'Save: Fortitude', ability: 'Constitution', times: 1 }
+      ]
+    }
+    const armor = {
+      ...item('coat', 'Armor'),
+      source: {
+        name: 'Coat',
+        type: 'Medium Armor',
+        enchantments: [{ name: 'Constitution', bonus: 'Insight', modifier: 6 }]
+      }
+    }
+    const catalog = data([armor])
+    const essence = validateEssenceCraftingDataset(createEssenceCraftingTestPayload())
+    const withBuild = setImportedCharacter(state, 'default', snapshot)
+    const original = withBuild.setups[0]
+    const read = (setup: typeof original) => loadoutSnapshot(setup, 'Character', catalog, essence).Stats
+    expect(read(original).get('Maximum Hit Points')?.amount).toBe(206)
+    const equipped = equipGearPlannerSetupItem(withBuild, 'Armor', armor)
+    const exported = JSON.parse(JSON.stringify(serializeGearPlannerState(equipped))) as ReturnType<
+      typeof serializeGearPlannerState
+    >
+    const restored = restorePersistedGearPlannerState(parsePersistedGearPlannerState(exported), catalog).state.setups[0]
+    expect(restored.importedCharacter).toEqual(snapshot)
+    expect(read(restored).get('Constitution')?.amount).toBe(20)
+    expect(read(restored).get('Maximum Hit Points')?.amount).toBe(217)
+    expect(read(restored).get('Save: Fortitude')?.amount).toBe(5)
+    expect(read(restored).get('Physical Resistance Rating')?.amount).toBe(10)
+    expect(read(original).has('Physical Resistance Rating')).toBe(false)
+    expect(loadoutSnapshot(restored, 'Wolf Companion', catalog, essence).Stats.size).toBe(0)
+    expect(read(setImportedCharacter(equipped, 'default').setups[0]).get('Constitution')?.amount).toBe(6)
+    expect(() =>
+      parsePersistedGearPlannerState({
+        ...exported,
+        setups: [{ ...exported.setups[0], importedCharacter: { ...snapshot, level: 0 } }]
+      })
+    ).toThrow(/invalid character snapshot/)
+  })
+
   it('restores renamed focus stats and combines duplicate selections', () => {
     const state = createDefaultGearPlannerState()
     state.setups[0].character.focusStats = ['Doublestrike Chance', 'Strength', 'Doublestrike']

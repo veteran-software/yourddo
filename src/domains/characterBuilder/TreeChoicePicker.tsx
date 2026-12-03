@@ -1,9 +1,8 @@
-import { Group } from '@mantine/core'
 import { IconGitBranch } from '@tabler/icons-react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { BuilderTooltip } from './BuilderTooltip'
 import { GameIcon } from './artwork'
-import type { Catalog, Feature, Tree, TreeNode } from './catalog'
+import { rankCost, treeCurrency, type Catalog, type Feature, type Tree, type TreeNode } from './catalog'
 import type { Decision } from './model'
 import { TreeTooltipContent } from './TreeTooltipContent'
 import styles from './builder.module.css'
@@ -24,8 +23,9 @@ export function TreeChoicePicker({
   onPick: (purchase: Rank) => void
 }) {
   const [touchPreview, preview] = useState<number | null>(null)
+  const descriptionId = useId()
   return (
-    <Group gap={6} justify='center' role='group' aria-label={node.name}>
+    <div className={styles.infoChoices} role='group' aria-label={node.name}>
       {choices.map(({ choice, purchase, reason }) => (
         <BuilderTooltip
           rich
@@ -53,6 +53,7 @@ export function TreeChoicePicker({
             type='button'
             className={styles.rankChoice}
             aria-label={choice.name}
+            aria-describedby={descriptionId + '-' + String(choice.id)}
             aria-disabled={!!reason}
             onPointerDown={(event) => {
               preview(event.pointerType === 'touch' ? choice.id : null)
@@ -65,9 +66,18 @@ export function TreeChoicePicker({
             }}
           >
             <GameIcon id={choice.iconId ?? node.iconId} size={40} fallback={<IconGitBranch aria-hidden size={28} />} />
+            <span>
+              <strong>{choice.name}</strong>
+              <small id={descriptionId + '-' + String(choice.id)}>
+                {reason ??
+                  (rankCost(tree, choice) !== undefined
+                    ? String(rankCost(tree, choice)) + ' ' + treeCurrency(tree)
+                    : 'Unpublished cost')}
+              </small>
+            </span>
           </button>
         </BuilderTooltip>
       ))}
-    </Group>
+    </div>
   )
 }

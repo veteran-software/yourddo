@@ -9,6 +9,7 @@ import { rankCost, treeCurrency, type Catalog, type Tree } from './catalog'
 import type { Build, Decision, Pool, TreeSelection } from './model'
 import { rankPurchase, type Sheet } from './sheet'
 import { CharacterIcons } from './iconContext'
+import { BuilderInfoModal } from './BuilderInfoModal'
 import { BuilderTooltip } from './BuilderTooltip'
 import { GameIcon } from './artwork'
 import styles from './builder.module.css'
@@ -90,10 +91,13 @@ export function TreePanel({
   const rankOptions = choices.map(({ choice: c, purchase, reason }) => {
     return (
       <div key={c.id}>
-        <Text fw={650}>
-          {c.name !== node?.name ? c.name : ''}
-          {c.abilityType ? ' · ' + c.abilityType : ''}
-        </Text>
+        {(c.name !== node?.name || c.abilityType) && (
+          <Text fw={650}>
+            {[c.name !== node?.name ? c.name : undefined, c.abilityType?.replace(/([a-z])([A-Z])/g, '$1 $2')]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        )}
         {node && (
           <Stack gap={4} fz='sm'>
             <TreeNodeInfo data={data} tree={tree} node={node} choice={c} rank={purchase.rank} />
@@ -135,7 +139,7 @@ export function TreePanel({
     <>
       {choices.length === 0 && trainedChoice && (
         <Stack gap={4} fz='sm'>
-          <strong>{trainedChoice.name}</strong>
+          {trainedChoice.name !== node.name && <strong>{trainedChoice.name}</strong>}
           <TreeNodeInfo data={data} tree={tree} node={node} choice={trainedChoice} rank={selectedNode.count} />
         </Stack>
       )}
@@ -351,13 +355,14 @@ export function TreePanel({
         </Modal>
       )}
       {node && choosing && (
-        <Modal
-          opened
-          onClose={() => {
+        <BuilderInfoModal
+          close={() => {
             setChoosing(false)
           }}
+          closeLabel='Close rank details'
           title={node.name + ' · Rank ' + String((selectedNode?.count ?? 0) + (choices.length ? 1 : 0))}
-          centered
+          context={tree.name + ' · ' + (node.tier ? 'Tier ' + String(node.tier) : 'Core')}
+          art={<GameIcon id={node.iconId ?? tree.iconId} size={40} fallback={<IconGitBranch size={26} />} />}
         >
           {choices.length > 1 ? (
             <>
@@ -376,7 +381,7 @@ export function TreePanel({
           ) : (
             <Stack>{details}</Stack>
           )}
-        </Modal>
+        </BuilderInfoModal>
       )}
     </Paper>
   )

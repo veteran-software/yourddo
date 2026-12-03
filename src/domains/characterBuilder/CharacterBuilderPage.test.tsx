@@ -172,6 +172,24 @@ it('shows each owned feature in one panel and exposes the stance switch without 
     [1, { feature: { id: 1, name: 'Toughness', description: 'Gain hit points.' }, count: 2 }],
     [2, { feature: { id: 2, name: 'Tainted Spellcasting' }, count: 1 }],
     [
+      6,
+      {
+        feature: { id: 6, name: 'Planar Power', description: '+60 Spell Points' },
+        count: 1,
+        treeName: 'Tainted Scholar (Wlk)',
+        treeRank: 2
+      }
+    ],
+    [
+      7,
+      {
+        feature: { id: 7, name: 'Planar Power', description: '+30 Spell Points' },
+        count: 1,
+        treeName: 'Tainted Scholar (Wlk)',
+        treeRank: 1
+      }
+    ],
+    [
       3,
       {
         feature: {
@@ -219,6 +237,17 @@ it('shows each owned feature in one panel and exposes the stance switch without 
   expect(panel('Feats').getByText('Granted at level 1, 3')).toBeDefined()
   expect(panel('Feats').queryByText('Power Attack')).toBeNull()
   expect(panel('Abilities').getByText('Tainted Spellcasting')).toBeDefined()
+  const powers = panel('Abilities').getAllByRole('button', { name: /Details for Planar Power/ })
+  expect(powers.map((b) => b.getAttribute('aria-label'))).toEqual([
+    'Details for Planar Power · Rank I from Tainted Scholar (Wlk)',
+    'Details for Planar Power · Rank II from Tainted Scholar (Wlk)'
+  ])
+  expect(panel('Abilities').getAllByText('Tainted Scholar (Wlk)')).toHaveLength(2)
+  await user.click(powers[1])
+  const ability = within(screen.getByRole('dialog', { name: 'Planar Power · Rank II' }))
+  expect(ability.getByText('Ability · Tainted Scholar (Wlk)')).toBeDefined()
+  expect(ability.getByText('+60 Spell Points')).toBeDefined()
+  await user.click(screen.getByRole('button', { name: 'Close feature details' }))
   expect(panel('Stances').getAllByRole('switch')).toHaveLength(3)
   expect(
     panel('Stances').getByRole('switch', { name: 'Precision', description: 'Replaces Power Attack' })
@@ -226,5 +255,8 @@ it('shows each owned feature in one panel and exposes the stance switch without 
   await user.click(panel('Stances').getByRole('switch', { name: 'Power Attack' }))
   expect(add).toHaveBeenCalledWith({ kind: 'toggle', id: 3, active: false })
   await user.click(panel('Feats').getByRole('button', { name: 'Details for Toughness' }))
-  expect(within(screen.getByRole('dialog', { name: 'Toughness' })).getByText('Gain hit points.')).toBeDefined()
+  const feat = within(screen.getByRole('dialog', { name: 'Toughness' }))
+  expect(feat.getByText('Gain hit points.')).toBeDefined()
+  expect(feat.getByText('Granted at level')).toBeDefined()
+  expect(feat.getByText('1, 3')).toBeDefined()
 })

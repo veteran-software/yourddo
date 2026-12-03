@@ -1,3 +1,4 @@
+import { combinedLoadoutEffects } from './importedCharacter'
 import { formatAmount } from './effectAmounts'
 import { objectiveEffect } from './statObjectives'
 import type { EssenceCraftingData } from '../essenceCrafting/essenceCrafting.types'
@@ -109,7 +110,12 @@ export function loadoutSnapshot(
   const labels = publishedLabels(data.enchantmentNames)
   const objectiveFor = (effect: GearPlannerEffect) => (labels?.has(effect.name) ? effect : objectiveEffect(effect))
   const summaries = aggregateEffectSummary(
-    [...effects, ...collectActiveSetEffectSources(sets)].map((source) => {
+    combinedLoadoutEffects(
+      [...effects, ...collectActiveSetEffectSources(sets)],
+      setup.importedCharacter,
+      equipment,
+      owner
+    ).map((source) => {
       const effect = objectiveFor(source.effect)
       return effect === source.effect
         ? source

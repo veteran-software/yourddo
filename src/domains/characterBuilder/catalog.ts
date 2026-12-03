@@ -1,3 +1,5 @@
+import type { SheetRules } from './coreStats'
+import type { Decision } from './model'
 import { loadDatasetFile } from '../../shared/data/loadDataset'
 
 export interface Named {
@@ -37,7 +39,16 @@ export interface Class extends Named {
   classLevels?: ClassLevel[]
   classSkills?: Named[]
   baseSkillPointsPerLevel?: number
-  spellcasting?: { spellbookFile: string }
+  kiAbility?: string
+  maximumKiByClassLevel?: number[]
+  centeredArmorClassAbility?: string
+  spellcasting?: {
+    spellbookFile: string
+    castingAbility: string
+    dcAbility: string
+    highestAbilityForSpellPoints?: string[]
+    highestAbilityForSpellDC?: string[]
+  }
   trainingRestrictions?: { requiresAll?: string[]; excludesCombination?: string[] }[]
 }
 export interface Race extends Named {
@@ -82,6 +93,7 @@ interface Variant {
 export interface Book {
   classId: number
   spellsByLevel: Record<string, Casting[]>
+  spellPointGainsByClassLevel?: number[]
   slotsByClassLevel?: number[][]
   knownSpellsByClassLevel?: number[][]
 }
@@ -113,6 +125,9 @@ export interface Change {
   percentBasis?: string
   unit?: string
   bonusType?: string
+  requiresActiveBlocking?: boolean
+  perEpicOrLegendaryLevel?: number
+  requiresAnyOf?: { classLevelIn: number; activeMantleId: number }
   perCharacterLevel?: number
   unitNeedsReview?: boolean
   weaponGroup?: string
@@ -310,20 +325,35 @@ export async function loadCharacterCatalog(read: ReadFile = loadDatasetFile) {
       })
     )
   }
-  const [classes, races, skills, feats, spells, heroes, destinies, skillRules, destinyRules, reaper, reaperRules] =
-    await Promise.all([
-      records<Class>('class-index'),
-      records<Race>('race-index'),
-      records<Skill>('skill-index'),
-      records<Feature>('feat-index', true),
-      records<Spell>('spell-index', true),
-      index('enhancement-index'),
-      index('epic-destiny-index'),
-      file<SkillRules>(manifest.resources['skill-training']),
-      file<DestinyRules>(manifest.resources['epic-destiny-training']),
-      manifest.resources['reaper-index'] ? index('reaper-index') : [],
-      manifest.resources['reaper-training'] ? file<ReaperRules>(manifest.resources['reaper-training']) : undefined
-    ])
+  const [
+    classes,
+    races,
+    skills,
+    feats,
+    spells,
+    heroes,
+    destinies,
+    skillRules,
+    destinyRules,
+    reaper,
+    reaperRules,
+    sheetRules
+  ] = await Promise.all([
+    records<Class>('class-index'),
+    records<Race>('race-index'),
+    records<Skill>('skill-index'),
+    records<Feature>('feat-index', true),
+    records<Spell>('spell-index', true),
+    index('enhancement-index'),
+    index('epic-destiny-index'),
+    file<SkillRules>(manifest.resources['skill-training']),
+    file<DestinyRules>(manifest.resources['epic-destiny-training']),
+    manifest.resources['reaper-index'] ? index('reaper-index') : [],
+    manifest.resources['reaper-training'] ? file<ReaperRules>(manifest.resources['reaper-training']) : undefined,
+    file<SheetRules>(manifest.resources['character-sheet-rules'])
+  ])
+  if (sheetRules.abilityModifierRounding !== 'floor' || sheetRules.fractionalRounding !== 'truncateTowardZero')
+    throw Error('Unsupported character sheet rounding rule')
   const durability = feats.get(heroicDurabilityId)
   if (durability)
     durability.description =
@@ -343,6 +373,7 @@ export async function loadCharacterCatalog(read: ReadFile = loadDatasetFile) {
     skillRules,
     destinyRules,
     reaperRules,
+    sheetRules,
     treeIndex,
     trees: new Map<number, Tree>(),
     loadArtwork: async () => {
@@ -390,4 +421,42 @@ export function requirementName(id: number, data: Catalog, tree?: Tree) {
     }
   }
   return 'Unidentified ability'
+}
+
+export function decisionLabel(d: Decision, data: Catalog) {
+  switch (d.kind) {
+    case 'ability':
+      return d.ability + ' +1'
+    case 'tome':
+      return d.ability + ' tome +' + String(d.bonus)
+    case 'skill':
+      return (data.skills.get(d.id)?.name ?? 'Unknown skill') + ' · ' + String(d.points) + ' skill points'
+    case 'feat':
+      return (data.feats.get(d.id)?.name ?? 'Unknown feat') + ' · ' + d.slot
+    case 'spell':
+      return 'Spell: ' + (data.spells.get(d.spellId)?.name ?? 'Unknown spell')
+    case 'slotTree':
+      return 'Slot ' + (data.treeIndex.get(d.tree)?.name ?? 'Unknown destiny')
+    case 'rank': {
+      const node = data.trees.get(d.tree)?.nodes.find((n) => n.location === d.location)
+      return (
+        (node?.ranks.find((r) => r.rank === d.rank)?.choices.find((c) => c.id === d.choice)?.name ??
+          node?.name ??
+          'Unknown tree selection') +
+        ' · Rank ' +
+        String(d.rank) +
+        ' · ' +
+        d.pool
+      )
+    }
+    case 'toggle':
+      return (
+        (d.active ? 'Activate ' : 'Deactivate ') +
+        (data.feats.get(d.id)?.name ??
+          [...data.trees.values()]
+            .flatMap((t) => t.nodes.flatMap((n) => n.ranks.flatMap((r) => r.choices)))
+            .find((c) => c.id === d.id)?.name ??
+          'Unknown stance')
+      )
+  }
 }

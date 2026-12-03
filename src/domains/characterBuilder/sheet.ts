@@ -5,6 +5,7 @@ import {
   pastLifeProgress,
   racialCompletionist
 } from './pastLives'
+import { epicKiBonus } from './coreStats'
 import { linkedRequirements } from './linkedRequirements'
 import {
   heroicDurabilityId,
@@ -60,11 +61,14 @@ interface ModifierContribution {
   name: string
   detail?: string
   value: number
+  bonusType?: string
+  mediumArmor?: boolean
 }
 
 interface TreeSpellSource {
   tree: Index
   choice: Named
+  rank?: number
 }
 interface GrantedSpell {
   spellId: number
@@ -100,7 +104,7 @@ function initial(b: Build, pointBuy: PointBuy, universalTrees: Set<number>) {
     abilityAvailable: false,
     incompleteLevels: new Map<number, string[]>(),
     automatic: new Map<number, number[]>(),
-    sources: new Map<number, { feature: Feature; count: number; treeName?: string }>(),
+    sources: new Map<number, { feature: Feature; count: number; treeName?: string; treeRank?: number }>(),
     skills: new Map<number, number>(),
     skillPointsSpent: new Map<number, number>(),
     learned: [] as { classId: number; spellId: number; castingId: number; spellLevel: number }[],
@@ -288,10 +292,12 @@ function prerequisite(
 }
 function source(s: Sheet, f: Feature, data: Catalog, origin?: TreeSpellSource) {
   const previous = s.sources.get(f.id)
+  if (previous && (f.id === 1879268364 || f.id === 1879064182)) return
   s.sources.set(f.id, {
     feature: f,
     count: (previous?.count ?? 0) + 1,
-    treeName: origin?.choice.id === f.id ? origin.tree.name : previous?.treeName
+    treeName: origin?.choice.id === f.id ? origin.tree.name : previous?.treeName,
+    treeRank: origin?.choice.id === f.id ? origin.rank : previous?.treeRank
   })
   for (const ref of f.grantedSpells ?? []) {
     const { castingId, spellId } = 'actionId' in ref ? { castingId: ref.id, spellId: ref.actionId } : ref
@@ -526,7 +532,16 @@ export function rankPurchase(d: Extract<Decision, { kind: 'rank' }>, s: Sheet, b
     )
   if (choice.maxAcquisitions !== undefined && (s.sources.get(choice.id)?.count ?? 0) >= choice.maxAcquisitions)
     return 'Maximum acquisitions reached'
-  return { tree, key, choice, cost, capstone, unverifiedLink, tierFivePool: node.tier === 5 ? tierFivePool : undefined }
+  return {
+    tree,
+    node,
+    key,
+    choice,
+    cost,
+    capstone,
+    unverifiedLink,
+    tierFivePool: node.tier === 5 ? tierFivePool : undefined
+  }
 }
 export function destinyUnlockCount(b: Build, data: Catalog) {
   const roster = [...data.treeIndex.values()].filter((t) => t.kind === 'epic-destiny')
@@ -716,11 +731,13 @@ export function calculate(
       'Creation bonus': i === 0 ? (race?.bonusFeatsAtCreation ?? 0) : 0,
       'Ability increases': Number(s.level % 4 === 0)
     }
-    if (trained && (row?.awardsBonusFeat || row?.awardsCombatFeat)) remaining.Class = 1
+    const standardWarlock = cls?.id === 1879098842
+    if (trained && (row?.awardsBonusFeat || row?.awardsCombatFeat || (standardWarlock && classLevel === 1)))
+      remaining.Class = 1
     const roster = trained ? (row?.featOptions?.map((f) => f.id) ?? []) : []
     // The chosen pact or domain determines later awards in these rows.
     const automaticRoster =
-      (cls?.id === 1879098842 && classLevel > 1) ||
+      (standardWarlock && classLevel > 1) ||
       ((cls?.id === 1879048301 || cls?.baseClassId === 1879048301) && [5, 9, 14].includes(classLevel))
     if (automaticRoster) {
       for (const id of roster) {
@@ -731,9 +748,11 @@ export function calculate(
     }
     const classOptions = automaticRoster ? [] : roster
     const racialOptions = i === 0 ? (race?.racialFeatOptions?.map((f) => f.id) ?? []) : []
+    // Update 74 gives Dark Bargainers one Dark Gift at character creation, in addition to their Warlock pact.
+    if (i === 0 && iconic?.id === 1879297150 && race?.iconicClassId === iconic.id) remaining['Racial choice'] = 1
     s.provisionalSlots.clear()
     if (remaining.Class === undefined && classOptions.length) s.provisionalSlots.add('Class')
-    if (racialOptions.length) s.provisionalSlots.add('Racial choice')
+    if (remaining['Racial choice'] === undefined && racialOptions.length) s.provisionalSlots.add('Racial choice')
     const poolFor = (slot: Slot) => (slot === 'Epic' ? 'General' : slot)
     function featProblem(f: Feature & { file: string }, slot: Slot) {
       if (i >= 20 && !completedHeroic) return 'Complete 20 heroic class levels first'
@@ -758,7 +777,7 @@ export function calculate(
       if (req) return req
       if (remaining[poolFor(slot)] === 0) {
         return s.provisionalSlots.has(slot)
-          ? 'Additional picks require a published ' + slot.toLowerCase() + ' award count'
+          ? 'The game data does not confirm a second choice for this feat slot.'
           : 'No remaining ' + slot.toLowerCase() + ' slots'
       }
     }
@@ -772,7 +791,7 @@ export function calculate(
       const pool = key === 'Ability increases' ? key : poolFor(key)
       const count = remaining[pool]
       if (count === undefined) {
-        const reason = pending('Missing published ' + key.toLowerCase() + ' award count for this level')
+        const reason = pending('The game data lists this choice but does not say how many you can take at this level.')
         if (!reason) remaining[pool] = 0
         return reason
       }
@@ -875,7 +894,7 @@ export function calculate(
           if (purchase.tierFivePool) s.tierFive[purchase.tierFivePool] = tree
           s.ranks.set(key, d)
           s.ownedChoices.add(choice.id)
-          const origin = { tree, choice }
+          const origin = { tree, choice, rank: purchase.node.ranks.length > 1 ? d.rank : undefined }
           source(s, choice, data, origin)
           // Some published purchases explicitly grant SLAs in their text without a casting reference.
           const description = choice.description?.match(
@@ -985,15 +1004,17 @@ export function calculate(
     }
     if (i === 0) applyAbilityTomes()
   }
-  summarize(s, false)
+  summarize(s, false, !!b.activelyBlocking, data)
   const passive = new Map(s.totals)
   s.totals.clear()
-  summarize(s, true)
+  summarize(s, true, !!b.activelyBlocking, data)
   if (s.feats.has(greaterRageId) && s.active.has(barbarianRageId)) {
     const name = s.sources.get(greaterRageId)?.feature.name ?? 'Greater Rage'
     addStat(s, 'Melee Power', 10, name, true, 'Barbarian Rage active')
     if (b.mediumArmorEquipped)
-      addStat(s, 'Physical Resistance Rating', 10, name, true, 'Barbarian Rage active · Medium armor equipped')
+      addStat(s, 'Physical Resistance Rating', 10, name, true, 'Barbarian Rage active · Medium armor equipped', {
+        mediumArmor: true
+      })
   }
   for (const [name, value] of s.totals) {
     const delta = value - (passive.get(name) ?? 0)
@@ -1084,13 +1105,21 @@ export function removalBlocker(next: Build, current: Build, before: Sheet, data:
     if (decision && !existing.has(decision)) return { decision, level: issue.level, reason: issue.reason }
   }
 }
-function addStat(s: Sheet, label: string, value: number, sourceName: string, track: boolean, detail?: string) {
+function addStat(
+  s: Sheet,
+  label: string,
+  value: number,
+  sourceName: string,
+  track: boolean,
+  detail?: string,
+  conditions?: Pick<ModifierContribution, 'bonusType' | 'mediumArmor'>
+) {
   s.totals.set(label, (s.totals.get(label) ?? 0) + value)
   if (!track || value === 0) return
   const bonuses = s.modifierSources.get(label) ?? []
   const existing = bonuses.find((bonus) => bonus.name === sourceName && bonus.detail === detail)
   if (existing) existing.value += value
-  else bonuses.push({ name: sourceName, value, detail })
+  else bonuses.push({ name: sourceName, value, detail, ...conditions })
   s.modifierSources.set(label, bonuses)
 }
 
@@ -1135,10 +1164,16 @@ function applyHeroicDurability(s: Sheet, data: Catalog) {
     (s.startingParameters.get(268484587) ?? 0) + (s.totals.get('Strikethrough Chance (percentage points)') ?? 0)
 }
 
-function summarize(s: Sheet, includeActive: boolean) {
+function summarize(s: Sheet, includeActive: boolean, blocking: boolean, data: Catalog) {
   const typed = new Map<string, Map<string, ModifierContribution>>()
   function change(f: Feature, c: Change, count: number, detail: string | undefined, active = false) {
-    if (c.internal || (c.statId === combatStyleHPStat && s.feats.has(f.id))) return
+    if (c.internal || (c.requiresActiveBlocking && !blocking) || (c.statId === combatStyleHPStat && s.feats.has(f.id)))
+      return
+    if (c.perEpicOrLegendaryLevel !== undefined) {
+      const bonus = epicKiBonus(s, c, data)
+      if (bonus && c.displayName) addStat(s, c.displayName, bonus, f.name, includeActive, detail)
+      return
+    }
     if (c.operation === 'ReplaceAbilityModifier' && c.toAbility && c.fromAbility) {
       for (const [key, ability] of Object.entries(s.saveAbilities)) {
         if (c.displayName === key.charAt(0).toUpperCase() + key.slice(1) + ' Save' && ability === c.fromAbility)
@@ -1200,7 +1235,7 @@ function summarize(s: Sheet, includeActive: boolean) {
       const key = c.bonusType + (value < 0 ? ' penalty' : '')
       const previous = bonuses.get(key)
       if (!previous || (value < 0 ? value < previous.value : value > previous.value)) {
-        bonuses.set(key, { name: f.name + ' (' + c.bonusType + ')', value, detail })
+        bonuses.set(key, { name: f.name + ' (' + c.bonusType + ')', value, detail, bonusType: c.bonusType })
         typed.set(label, bonuses)
       }
     } else addStat(s, label, value * count, f.name, includeActive, detail)
@@ -1231,5 +1266,6 @@ function summarize(s: Sheet, includeActive: boolean) {
     }
   }
   for (const [label, group] of typed)
-    for (const bonus of group.values()) addStat(s, label, bonus.value, bonus.name, includeActive, bonus.detail)
+    for (const bonus of group.values())
+      addStat(s, label, bonus.value, bonus.name, includeActive, bonus.detail, { bonusType: bonus.bonusType })
 }

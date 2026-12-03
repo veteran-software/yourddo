@@ -86,6 +86,8 @@ export interface GearPlannerBinding {
 }
 
 export interface GearPlannerSourceItem {
+  baseStats?: Record<string, unknown>
+  blockingEffects?: readonly GearPlannerEffect[]
   discrepancyNotes?: readonly string[]
   blockedSlots?: readonly string[]
   catalogId?: number

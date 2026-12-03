@@ -1,3 +1,4 @@
+import type { ImportedCharacter } from '../importedCharacter'
 import { statValue } from '../loadoutComparison'
 import layout from '../../../shared/layout/PlannerWorkspace.module.css'
 import EquippedEffect from '../components/EquippedEffect'
@@ -40,6 +41,7 @@ const reforgingStageLabel = (source: GearPlannerEffectSource) =>
   source.reforgingStage ? gearPlannerReforgingStageLabel[source.reforgingStage] : 'Reforging upgrade'
 
 const sourceProvenance = (source: GearPlannerEffectSource): string => {
+  if (source.category === 'character') return 'Character · ' + (source.characterSource ?? 'Build')
   if (source.category === 'crafting') {
     return `${source.craftLabel ?? 'Item upgrade'} · ${source.slot ?? 'Equipment'}: ${source.itemName ?? 'Equipped item'}`
   }
@@ -138,11 +140,13 @@ export const EquippedEnchantmentList = ({
 
 const EnchantmentsTool = ({
   summary,
+  character,
   candidates,
   minimumLevel,
   maximumLevel,
   onFind
 }: {
+  character?: Pick<ImportedCharacter, 'name' | 'level'>
   summary: readonly GearPlannerEffectSummary[]
   candidates: readonly GearPlannerCandidate[]
   minimumLevel: number
@@ -181,7 +185,9 @@ const EnchantmentsTool = ({
           Enchantments
         </Title>
         <Text c='dimmed' size='xs'>
-          Totals summarize the effects in this loadout.
+          {character
+            ? `Combined totals for ${character.name} at level ${String(character.level)} and this loadout.`
+            : 'Totals summarize the effects in this loadout.'}
         </Text>
       </Stack>
       {summary.map((effect) => {
@@ -255,6 +261,7 @@ const EnchantmentsTool = ({
                         style={{ overflowWrap: 'anywhere' }}
                       >
                         {sourceProvenance(entry)}
+                        {character && entry.effect.modifier != null && ' · ' + String(entry.effect.modifier)}
                       </Text>
                     ))}
                   </Stack>
