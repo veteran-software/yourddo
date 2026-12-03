@@ -66,6 +66,9 @@ export function TreeNodeInfo({
       <div style={{ whiteSpace: 'pre-line' }}>
         {choice.description?.trim() ? choice.description : 'Description unavailable.'}
       </div>
+      {choice.reaperModeHitPoints !== undefined && (
+        <span>+{choice.reaperModeHitPoints} Reaper-mode hit points toward the shared level cap</span>
+      )}
       <div className={styles.requirements}>
         <strong>Prerequisites</strong>
         <span>{[...new Set(requirements)].join(' · ') || 'None'}</span>

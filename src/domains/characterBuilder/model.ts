@@ -4,6 +4,7 @@ export const maxAbilityTome = 8
 export const maxSkillTome = 5
 export const maxClassTrees = 3
 export const maxUniversalTrees = 3
+export const reaperUnlockLevel = 4
 export const lastLevel = 36
 export const abilities = ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma'] as const
 export const featSlots = [
@@ -16,7 +17,7 @@ export const featSlots = [
   'Legendary'
 ] as const
 export type Slot = (typeof featSlots)[number]
-export const pools = ['Ordinary AP', 'Racial AP', 'Universal AP', 'Destiny Points'] as const
+export const pools = ['Ordinary AP', 'Racial AP', 'Universal AP', 'Destiny Points', 'Reaper Points'] as const
 export type Pool = (typeof pools)[number]
 export type Decision =
   | { kind: 'ability'; ability: string }
@@ -51,6 +52,8 @@ export interface Build {
   alignment: string
   abilities: Record<string, number>
   tomes: Record<string, number>
+  equipmentHP?: number
+  mediumArmorEquipped?: boolean
   skillTomes: Record<number, number>
   supremeTome: number
   classTrees?: number[]
@@ -63,6 +66,7 @@ export interface Build {
   racialAP: number
   universalAP: number
   inherentFate: number
+  reaperPoints: number
   destinyTomes: number
   levels: Level[]
 }
@@ -70,6 +74,8 @@ export type TreeSelection = Partial<
   Pick<Build, 'classTrees' | 'universalTrees' | 'destinySlots' | 'unlocks' | 'unlockedDestinyCount'>
 >
 export const newLevel = (classId: number | null = null): Level => ({ classId, decisions: [] })
+export const lastPlannedLevel = (levels: Level[]) =>
+  levels.findLastIndex((level) => level.classId !== null || level.decisions.length > 0) + 1
 export const newBuild = (): Build => ({
   version: 1,
   name: 'My character',
@@ -88,6 +94,7 @@ export const newBuild = (): Build => ({
   racialAP: 0,
   universalAP: 0,
   inherentFate: 0,
+  reaperPoints: 0,
   destinyTomes: 0,
   levels: Array.from({ length: lastLevel }, () => newLevel())
 })
@@ -130,6 +137,8 @@ export function parseBuild(raw: string): Build {
   }
   if (
     b?.version !== 1 ||
+    (b.equipmentHP !== undefined && !integer(b.equipmentHP)) ||
+    (b.mediumArmorEquipped !== undefined && typeof b.mediumArmorEquipped !== 'boolean') ||
     typeof b.name !== 'string' ||
     typeof b.alignment !== 'string' ||
     ![b.iconicId, b.raceId].every((id) => id === null || integer(id)) ||
@@ -161,6 +170,7 @@ export function parseBuild(raw: string): Build {
     !ids(b.unlocks) ||
     b.destinySlots?.some((id) => id !== null && !b.unlocks.includes(id)) ||
     (b.unlockedDestinyCount !== undefined && !integer(b.unlockedDestinyCount)) ||
+    (b.reaperPoints !== undefined && !integer(b.reaperPoints)) ||
     ![b.racialAP, b.universalAP, b.inherentFate, b.destinyTomes].every(integer) ||
     !Array.isArray(b.levels) ||
     !b.levels.length ||
@@ -175,6 +185,7 @@ export function parseBuild(raw: string): Build {
   const { pointBuy: _legacyBudget, ...build } = b
   return {
     ...build,
+    reaperPoints: b.reaperPoints ?? 0,
     creation: b.creation ?? null,
     tomes: Object.fromEntries(Object.entries(b.tomes ?? {}).map(([a, n]) => [a, Math.min(n, maxAbilityTome)])),
     supremeTome: Math.min(b.supremeTome ?? 0, maxAbilityTome),

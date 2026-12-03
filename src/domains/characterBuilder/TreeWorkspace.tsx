@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Alert, Modal, Badge, Button, Group, Paper, Stack, Text } from '@mantine/core'
 import { destinyUnlockCount, treeProblem } from './sheet'
 import type { Index } from './catalog'
-import { maxUniversalTrees, type Build } from './model'
+import { Amount } from './controls'
+import { reaperUnlockLevel, maxUniversalTrees, type Build } from './model'
 import { TreePanel, type TreeControls } from './TreePanel'
 import styles from './builder.module.css'
 
@@ -17,20 +18,19 @@ export function TreeWorkspace({
   setGroup,
   visible,
   treeOptions,
-  totalSpent,
   update,
   artStatus,
   ...controls
 }: TreeControls & {
-  kind: EnhancementGroup | 'epic-destiny'
+  kind: EnhancementGroup | 'epic-destiny' | 'reaper'
   setGroup: (group: EnhancementGroup) => void
   visible: Index[]
   treeOptions: Index[]
-  totalSpent?: ReadonlyMap<number, number>
   update: (patch: Partial<Build>) => void
   artStatus: string
 }) {
-  const { s, build, data } = controls
+  const { s, build, data, plan } = controls
+  const reaper = kind === 'reaper'
   const epic = kind === 'epic-destiny'
   const unlockLevel = data.destinyRules.fateBonusesMinimumCharacterLevel
   const limit = data.destinyRules.maxSlottedTrees
@@ -115,10 +115,28 @@ export function TreeWorkspace({
       </select>
     )
   }
-  const tierFiveTree = s.tierFive[epic ? 'destiny' : 'heroic']
+  const tierFiveTree = !reaper && s.tierFive[epic ? 'destiny' : 'heroic']
   return (
     <Stack gap='sm'>
-      {epic ? (
+      {reaper ? (
+        <Group align='flex-end' gap='sm'>
+          <Amount
+            label='Total earned Reaper Points'
+            value={build.reaperPoints}
+            change={(value) => {
+              update({ reaperPoints: value ?? 0 })
+            }}
+          />
+          <Text size='xs' c='dimmed'>
+            {s.level < reaperUnlockLevel
+              ? 'Reaper Points unlock at level ' + String(reaperUnlockLevel) + '.'
+              : 'One pool shared by all three trees.'}
+          </Text>
+          <Badge ml='auto' variant='light'>
+            {Math.min(s.pools['Reaper Points'], plan.pools['Reaper Points'])} RP available
+          </Badge>
+        </Group>
+      ) : epic ? (
         <Group justify='space-between' gap={6}>
           <Text size='xs' c='dimmed'>
             Slot a selected destiny to train ranks.
@@ -188,7 +206,7 @@ export function TreeWorkspace({
                   key={entry.id}
                   tree={tree}
                   {...controls}
-                  selector={kind !== 'race' ? treeSelector(slot) : undefined}
+                  selector={kind === 'class' || universal || epic ? treeSelector(slot) : undefined}
                 />
               ) : (
                 <Paper key={entry.id} withBorder p='sm' role='status'>
@@ -225,7 +243,7 @@ export function TreeWorkspace({
             <Text size='sm'>
               This resets <strong>{swap.from.name}</strong> across all levels and refunds{' '}
               <strong>
-                {totalSpent?.get(swap.from.id) ?? 0} {epic ? 'DP' : 'AP'}
+                {plan.spent.get(swap.from.id) ?? 0} {epic ? 'DP' : 'AP'}
               </strong>
               .{' '}
               {swap.to ? (

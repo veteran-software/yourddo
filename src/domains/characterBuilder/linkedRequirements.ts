@@ -9,7 +9,7 @@ export function linkedRequirements(tree: Tree, node: TreeNode, rank: number) {
       name: parent?.name ?? 'Tree location ' + String(location),
       // Only Defense → Bastion has a confirmed upstream rank for each purchase.
       rank: matched ? rank : 1,
-      unverifiedRank: !matched && (parent?.ranks.length ?? 0) > 1 && rank > 1
+      unverifiedRank: tree.kind !== 'reaper' && !matched && (parent?.ranks.length ?? 0) > 1 && rank > 1
     }
   })
 }

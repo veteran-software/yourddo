@@ -155,6 +155,26 @@ export function BuildSettings({ build, data, update }: SetupToolProps & { data: 
       )}
       <Stack gap='xs'>
         <Title order={3} size='h5'>
+          Equipment
+        </Title>
+        <Amount
+          label='Flat HP from equipment'
+          max={Number.MAX_SAFE_INTEGER}
+          value={build.equipmentHP ?? 0}
+          change={(hp) => {
+            update({ equipmentHP: hp ?? 0 })
+          }}
+        />
+        <Checkbox
+          label='Medium armor equipped'
+          checked={build.mediumArmorEquipped ?? false}
+          onChange={(event) => {
+            update({ mediumArmorEquipped: event.currentTarget.checked })
+          }}
+        />
+      </Stack>
+      <Stack gap='xs'>
+        <Title order={3} size='h5'>
           Completed reincarnations
         </Title>
         <Text size='xs' c='dimmed'>

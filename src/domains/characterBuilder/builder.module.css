@@ -854,3 +854,234 @@
   gap: 0.22rem;
   font-size: 0.78rem;
 }
+
+.quickHeader {
+  background: linear-gradient(110deg, var(--app-active), var(--app-panel) 80%);
+  border-bottom: 1px solid var(--app-border);
+}
+.quickMark {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border: 1px solid var(--app-border);
+  border-radius: 50%;
+  color: var(--app-accent);
+  background: var(--app-panel);
+}
+.quickBody {
+  padding-top: var(--mantine-spacing-md);
+}
+.quickSection {
+  display: grid;
+  gap: 0.85rem;
+  border: 1px solid var(--app-border);
+  border-inline-start: 3px solid var(--app-accent);
+  background: var(--app-panel);
+  padding: clamp(0.8rem, 2vw, 1.25rem);
+  border-radius: var(--mantine-radius-md);
+}
+.quickSection h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.quickSection h3 svg,
+.quickGoal svg {
+  color: var(--app-accent);
+}
+.quickGoal {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  padding: 0.85rem;
+  background: var(--app-active);
+  border-radius: var(--mantine-radius-sm);
+}
+.quickPath {
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--app-panel);
+}
+.quickBody p + .quickPath {
+  margin-top: 0.6rem;
+}
+.quickPath > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.875rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: inherit;
+  list-style: none;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.quickPath > summary::-webkit-details-marker {
+  display: none;
+}
+.quickPath > summary > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.quickPath > summary::after {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  margin-inline: 0.35rem;
+  border: solid var(--app-accent);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.quickPath > summary:hover,
+.quickPath[open] > summary {
+  background: var(--app-active);
+}
+.quickPath[open] > summary {
+  border-radius: var(--mantine-radius-md) var(--mantine-radius-md) 0 0;
+  border-bottom: 1px solid var(--app-border);
+}
+.quickPath[open] > summary::after {
+  transform: translateY(-2px) rotate(45deg);
+}
+.quickPath > summary:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+.quickTreeLabel {
+  display: grid;
+  gap: 0.15rem;
+}
+.quickTreeLabel > span {
+  font-size: 0.8rem;
+  color: var(--mantine-color-dimmed);
+}
+.quickTrainingRows,
+.quickPurchases {
+  margin: 0;
+  padding: 0.3rem 0.85rem;
+}
+.quickPurchases {
+  padding-inline-start: 2.55rem;
+  font-size: 0.875rem;
+}
+.quickPurchases li::marker {
+  color: var(--app-accent);
+  font-variant-numeric: tabular-nums;
+}
+.quickTrainingRows > p,
+.quickPurchases > li {
+  padding-block: 0.4rem;
+}
+.quickTrainingRows > p + p,
+.quickPurchases > li + li {
+  border-top: 1px solid var(--app-border);
+}
+.quickFooter {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-block: 0.65rem;
+  background: var(--mantine-color-body);
+  border-top: 1px solid var(--app-border);
+}
+
+.modifierControl {
+  min-height: 2.75rem;
+  padding-inline: 0.8rem;
+  border-top: 1px solid var(--app-border);
+}
+.modifierControl[data-active] {
+  background: var(--app-active);
+}
+.modifierLabel {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.modifierContent {
+  padding: 0 0.8rem;
+}
+.modifierList,
+.featureList {
+  margin: 0;
+  padding: 0;
+}
+.modifierList > div,
+.featureList > li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+}
+.modifierList > div + div,
+.featureList > li + li {
+  border-top: 1px solid var(--app-border);
+}
+.modifierList > div {
+  justify-content: space-between;
+  font-size: 0.85rem;
+}
+.modifierList dt,
+.featureName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.modifierList dd {
+  margin: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.modifierList small {
+  display: block;
+  color: var(--mantine-color-dimmed);
+}
+.featureList {
+  list-style: none;
+}
+.featureList > li {
+  min-height: 2.75rem;
+  padding-inline: 0.8rem;
+}
+.featureList > li > svg {
+  color: var(--app-accent);
+  flex-shrink: 0;
+}
+.featureName {
+  flex: 1;
+}
+
+.spellList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.spellList > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.spellList > li + li {
+  border-top: 1px solid var(--app-border);
+}
+
+.modifierAmount,
+.modifierTotal {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.modifierTotal {
+  justify-content: space-between;
+  margin-bottom: 0.35rem;
+  padding: 0.55rem 0.7rem;
+  background: var(--app-active);
+  border-radius: var(--mantine-radius-sm);
+  font-variant-numeric: tabular-nums;
+}

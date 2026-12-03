@@ -379,11 +379,7 @@ function Skills({
                 <BuilderTooltip
                   label={
                     <dl className={styles.skillBreakdown}>
-                      {[
-                        { name: 'Trained ranks', value: ranks },
-                        { name: skill.keyAbility + ' modifier', value: score.abilityModifier },
-                        ...score.breakdown
-                      ].map(({ name, value }, index) => (
+                      {score.breakdown.map(({ name, value }, index) => (
                         <div key={index}>
                           <dt>{name}</dt>
                           <dd>{value > 0 ? '+' + String(value) : value}</dd>

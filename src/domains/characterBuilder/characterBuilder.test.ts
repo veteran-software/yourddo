@@ -1,8 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { castingChoiceNames, loadCharacterCatalog, resolveCasting, type Catalog } from './catalog'
+import {
+  castingChoiceNames,
+  loadCharacterCatalog,
+  resolveCasting,
+  stanceFamily,
+  stancesConflict,
+  type Catalog,
+  type Feature
+} from './catalog'
+import { characterExport } from './buildExport'
+import { previewQuickStart } from './quickStartPlan'
 import { pastLifeProgress, setPastLifeCount } from './pastLives'
 import { recommendDestinies } from './destinyRecommendations'
-import { newBuild, newLevel, parseBuild, type Build, type Decision } from './model'
+import { lastPlannedLevel, newBuild, newLevel, parseBuild, type Build, type Decision } from './model'
 import {
   calculate,
   plannedDestinies,
@@ -15,6 +25,16 @@ import {
   removalBlocker,
   treeProblem
 } from './sheet'
+
+it('counts class training and later decisions toward the last planned level', () => {
+  const { levels } = newBuild()
+  expect(lastPlannedLevel(levels)).toBe(0)
+  levels[0].classId = 1879048302
+  levels[20].decisions.push({ kind: 'feat', slot: 'Epic', id: 1 })
+  expect(lastPlannedLevel(levels)).toBe(21)
+  levels[20].decisions = []
+  expect(lastPlannedLevel(levels)).toBe(1)
+})
 
 it('round-trips build decisions and rejects invalid imported purchases', () => {
   const b = newBuild()
@@ -29,12 +49,18 @@ it('opens a full 36-level plan and upgrades shorter saves without keeping player
   expect(b.levels).toHaveLength(36)
   const decisions: Decision[] = [{ kind: 'ability', ability: 'Intelligence' }]
   const saved = parseBuild(
-    JSON.stringify({ ...b, tomes: undefined, levels: [{ classId: 123, decisions, allowances: { General: 4 } }] })
+    JSON.stringify({
+      ...b,
+      tomes: undefined,
+      reaperPoints: undefined,
+      levels: [{ classId: 123, decisions, allowances: { General: 4 } }]
+    })
   )
   expect(saved.levels).toHaveLength(36)
   expect(saved.levels[0]).toEqual({ classId: 123, decisions })
   expect(saved.levels[35]).toEqual(newLevel())
   expect(saved.tomes).toEqual({})
+  expect(saved.reaperPoints).toBe(0)
 })
 
 // Uses the same release and resource loader as the page. Enable alongside the Gear Planner CDN checks.
@@ -60,6 +86,7 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     return { ...newBuild(), raceId: 1879048432, levels: classes.map((id) => newLevel(id)) }
   }
   function rank(tree: number, location: number, n = 1, branch = 0): Extract<Decision, { kind: 'rank' }> {
+    const treeKind = data.treeIndex.get(tree)?.kind
     const node = data.trees.get(tree)?.nodes.find((v) => v.location === location)
     const choice = node?.ranks.find((v) => v.rank === n)?.choices[branch]
     if (!choice) throw Error('Purchase absent from published roster')
@@ -69,9 +96,374 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
       location,
       rank: n,
       choice: choice.id,
-      pool: data.treeIndex.get(tree)?.kind === 'epic-destiny' ? 'Destiny Points' : 'Ordinary AP'
+      pool: treeKind === 'reaper' ? 'Reaper Points' : treeKind === 'epic-destiny' ? 'Destiny Points' : 'Ordinary AP'
     }
   }
+  it('applies Heroic Durability once and caps only the class-level HP pool', () => {
+    const b = build(Array<number>(10).fill(fighter))
+    b.abilities.Dexterity = 17
+    b.abilities.Strength = 17
+    const replay = () => calculate(b, data, 10, true)
+    const base = replay()
+    expect(base.classHP).toMatchObject({ heroic: 100, subtotal: 130, stylePercent: 0 })
+    expect(base.combatChance).toEqual({ offhand: 20, strikethrough: 20 })
+    expect(base.startingParameters.get(268458400)).toBe(2.6)
+    expect(base.startingParameters.get(268484567)).toBe(0.7)
+    expect(
+      [...base.totals.keys()].filter((k) =>
+        /Rune Arm|Crossbow Reload|Offhand Strike Chance|Base Hit Point Bonus Cap|Shot on the Run Activation/.test(k)
+      )
+    ).toEqual([])
+    const multi = calculate(build([fighter, wizard]), data)
+    expect(multi.feats.get(1879057137)).toBe(1)
+    expect(multi.modifierSources.get('Hit Points')?.filter((v) => v.name === 'Heroic Durability')).toMatchObject([
+      { value: 30 }
+    ])
+    b.levels[0].decisions.push({ kind: 'feat', slot: 'General', id: 1879049050 })
+    expect(replay().classHP.subtotal).toBe(155)
+    expect(replay().combatChance.offhand).toBe(40)
+    expect(replay().totals.get('Offhand Strike Chance (percentage points)')).toBe(20)
+    b.levels[0].decisions.push({ kind: 'feat', slot: 'Class', id: 1879052609 })
+    b.levels[2].decisions.push({ kind: 'feat', slot: 'General', id: 1879052676 })
+    b.levels[5].decisions.push({ kind: 'feat', slot: 'General', id: 1879049051 })
+    expect(replay().classHP.subtotal).toBe(230)
+    b.levels[8].decisions.push({ kind: 'feat', slot: 'General', id: 1879052610 })
+    const capped = replay()
+    expect(capped.issues).toEqual([])
+    expect(capped.classHP).toMatchObject({ stylePercent: 100, styleBonus: 100, subtotal: 230 })
+    b.equipmentHP = 53
+    expect(replay().classHP).toEqual(capped.classHP)
+    expect(replay().totals.get('Hit Points')).toBe((capped.totals.get('Hit Points') ?? 0) + 53)
+    b.levels.push(
+      ...Array.from({ length: 10 }, () => newLevel(fighter)),
+      ...Array.from({ length: 12 }, () => newLevel())
+    )
+    expect(calculate(b, data, 30).classHP).toMatchObject({
+      heroic: 200,
+      postHeroic: 100,
+      styleBonus: 250,
+      subtotal: 580
+    })
+    expect(calculate(b, data, 32).classHP).toMatchObject({
+      heroic: 200,
+      postHeroic: 120,
+      styleBonus: 260,
+      subtotal: 610
+    })
+  })
+
+  it('filters internal stat changes on independently trained feats without hiding real bonuses that share their IDs', () => {
+    const jumpFocus = data.feats.get(1879052461)
+    if (!jumpFocus) throw Error('Missing Skill Focus: Jump')
+    const feats = new Map(data.feats)
+    feats.set(jumpFocus.id, {
+      ...jumpFocus,
+      statChanges: [
+        { statId: 268438125, displayName: 'Internal activation', internal: true, operation: 'Add', value: 3 },
+        { statId: 268438125, displayName: 'Independent activation bonus', operation: 'Add', value: 2 },
+        {
+          statId: 268458397,
+          displayName: 'Rune Arm: Charge Rate',
+          operation: 'Add',
+          unit: 'percent',
+          percentBasis: 'relative',
+          value: 5
+        }
+      ]
+    })
+    const b = build([fighter])
+    b.levels[0].decisions.push({ kind: 'feat', id: jumpFocus.id, slot: 'General' })
+    const s = calculate(b, { ...data, feats }, 1, true)
+    expect(s.totals.has('Internal activation')).toBe(false)
+    expect(s.totals.get('Independent activation bonus')).toBe(2)
+    expect(s.totals.get('Rune Arm: Charge Rate (%)')).toBe(5)
+    expect(s.modifierSources.get('Rune Arm: Charge Rate (%)')?.map((bonus) => bonus.name)).toEqual([jumpFocus.name])
+  })
+
+  it('counts automatic style grants and repeated Natural Fighting acquisitions from the catalog', () => {
+    const rangerId = 1879048304
+    const ranger = build([rangerId, rangerId])
+    expect(calculate(ranger, data).classHP.stylePercent).toBe(25)
+    const druid = build(Array<number>(9).fill(1879141083))
+    for (const level of [3, 6, 9])
+      druid.levels[level - 1].decisions.push({ kind: 'feat', slot: 'General', id: 1879161084 })
+    const s = calculate(druid, data, 9, true)
+    expect(s.feats.get(1879161084)).toBe(3)
+    expect(s.classHP.stylePercent).toBe(75)
+    druid.levels.push(...Array.from({ length: 11 }, () => newLevel(1879141083)), newLevel(), newLevel())
+    druid.levels[21].decisions.push({ kind: 'feat', slot: 'Destiny', id: 1879268086 })
+    const perfect = calculate(druid, data, 22)
+    expect(perfect.feats.has(1879268086)).toBe(true)
+    expect(perfect.classHP.stylePercent).toBe(100)
+  })
+
+  it('attributes Greater Rage only while raging and gates PRR on medium armor', () => {
+    const b = build(Array<number>(11).fill(1879048299))
+    const power = (s: ReturnType<typeof calculate>, stat: string) =>
+      s.modifierSources
+        .get(stat)
+        ?.filter((v) => v.name === 'Greater Rage')
+        .map((v) => v.value) ?? []
+    const check = (melee: number[], prr: number[]) => {
+      const s = calculate(b, data, 11, true)
+      expect(s.issues).toEqual([])
+      expect(power(s, 'Melee Power')).toEqual(melee)
+      expect(power(s, 'Physical Resistance Rating')).toEqual(prr)
+    }
+    check([], [])
+    b.levels[10].decisions.push({ kind: 'toggle', id: 1879049404, active: true })
+    check([10], [])
+    b.mediumArmorEquipped = true
+    check([10], [10])
+    b.levels[10].decisions.push({ kind: 'toggle', id: 1879049404, active: false })
+    check([], [])
+    b.levels[0].decisions.push({ kind: 'toggle', id: 1879049404, active: true })
+    expect(power(calculate(b, data, 1, true), 'Melee Power')).toEqual([])
+  })
+  it('trains all three Reaper trees from level 4 using a shared RP budget and Reaper-only bonuses', async () => {
+    const trees = [...data.treeIndex.values()].filter((tree) => tree.kind === 'reaper')
+    expect(trees.map((tree) => tree.name).sort()).toEqual(['Dire Thaumaturge', 'Dread Adversary', 'Grim Barricade'])
+    for (const tree of trees) data.trees.set(tree.id, await data.loadTree(tree.id))
+    const [dire, dread, grim] = [...trees].sort((a, b) => a.name.localeCompare(b.name)).map((t) => t.id)
+    const b = build(Array<number>(6).fill(fighter))
+    b.reaperPoints = 10
+    const core = rank(dire, 31)
+    b.levels[2].decisions = [core]
+    const early = calculate(b, data, 3)
+    expect(early.issues.at(-1)?.reason).toContain('level 4')
+    expect(early.spent.size).toBe(0)
+    expect(early.pools['Reaper Points']).toBe(0)
+    b.levels[2].decisions = []
+    b.levels[3].decisions = [
+      core,
+      rank(dread, 31),
+      rank(grim, 31),
+      rank(grim, 4),
+      rank(grim, 3),
+      rank(grim, 1),
+      rank(grim, 1, 2, 0),
+      rank(dire, 1),
+      rank(dire, 1, 2)
+    ]
+    const s = calculate(b, data, 4)
+    expect(s.issues).toEqual([])
+    expect(s.pools['Reaper Points']).toBe(0)
+    expect(s.pools['Ordinary AP']).toBe(16)
+    expect(s.saves).toEqual(calculate(build(Array<number>(4).fill(fighter)), data).saves)
+    expect(s.stats.Constitution).toBe(8)
+    expect(s.totals.get('Constitution (Reaper only)')).toBe(1)
+    expect(s.totals.get('Hit Points (Reaper only)')).toBe(50)
+    expect(calculate(b, data, 6).totals.get('Hit Points (Reaper only)')).toBeGreaterThan(50)
+    const reaperBonuses = s.modifierSources.get('Hit Points (Reaper only)') ?? []
+    expect(reaperBonuses.some((bonus) => bonus.detail === data.trees.get(dread)?.name)).toBe(true)
+    expect(reaperBonuses.find((bonus) => bonus.name === 'Reaper HP cap at level 4')?.value).toBeLessThan(0)
+    for (const [label, total] of s.totals) {
+      const sources = s.modifierSources.get(label) ?? []
+      expect(
+        sources.reduce((sum, source) => sum + source.value, 0),
+        label
+      ).toBeCloseTo(total)
+    }
+    expect(s.totals.get('Maximum Reaper Charges')).toBe(1)
+    expect(rankPurchase(rank(dire, 1, 3), s, b, data)).toContain('Costs 1 Reaper Points')
+    expect(rankPurchase({ ...rank(dire, 1, 3), pool: 'Ordinary AP' }, s, b, data)).toContain('incompatible')
+    expect(parseBuild(JSON.stringify(b)).reaperPoints).toBe(10)
+    for (const report of [characterExport(b, data, s).forum, characterExport(b, data, s).discord]) {
+      for (const tree of trees) expect(report).toContain(tree.name)
+      expect(report).toContain('Reaper trees')
+      expect(report).toContain('6 RP')
+    }
+    expect(calculate(refundTree(b, grim, data), data, 4).pools['Reaper Points']).toBe(6)
+  })
+  it('trains tier five and the final core in all three Reaper trees independently', async () => {
+    const b = build(Array<number>(20).fill(fighter))
+    b.levels.push(...Array.from({ length: 10 }, () => newLevel()))
+    const trees = await Promise.all(
+      [...data.treeIndex.values()].filter((t) => t.kind === 'reaper').map((t) => data.loadTree(t.id))
+    )
+    expect(trees).toHaveLength(3)
+    const catalog = { ...data, trees: new Map(data.trees) }
+    for (const tree of trees) {
+      catalog.trees.set(tree.id, tree)
+      const nodes = [...tree.nodes].sort(
+        (left, right) =>
+          (left.pointsSpentInTree ?? 0) - (right.pointsSpentInTree ?? 0) ||
+          left.tier - right.tier ||
+          left.location - right.location
+      )
+      for (const node of nodes) {
+        for (const r of node.ranks) {
+          const choice = r.choices[0]
+          b.reaperPoints += choice.reaperPointCost ?? 0
+          b.levels[29].decisions.push({
+            kind: 'rank',
+            tree: tree.id,
+            location: node.location,
+            rank: r.rank,
+            choice: choice.id,
+            pool: 'Reaper Points'
+          })
+        }
+      }
+    }
+    const s = calculate(b, catalog)
+    expect(s.issues).toEqual([])
+    expect(s.pools['Reaper Points']).toBe(0)
+    expect(s.tierFive).toEqual({ heroic: null, destiny: null })
+    expect(s.capstone).toBeNull()
+    for (const t of trees) {
+      expect(s.ranks.has(String(t.id) + '/21')).toBe(true)
+      expect(s.ranks.has(String(t.id) + '/36')).toBe(true)
+    }
+  })
+  it.each([
+    ['Acolyte of the Skin', 'Glare of the Pit', 'Heretical Lore'],
+    ['Arcane Trickster', 'Mage Hand: Presto!', 'Hip Flask'],
+    ['Blight Caster', 'Poisoned Thorns', 'Beast Form Mastery'],
+    ['Dark Apostate', 'Transcend Darkness', 'Master of Shadows'],
+    ['Dark Hunter', 'Ferocity', 'Horizon Shot'],
+    ['Dragon Disciple', 'Touch of Death', 'To Seek Perfection'],
+    ['Dragon Lord', 'Reinforced Armor', 'Sunder Soul'],
+    ['Sacred Fist', 'Hardy Defense', 'Ultimate Flame'],
+    ['Stormsinger', 'Eye of the Storm', 'Skaldic Scream'],
+    ['Wild Mage', 'Wildstrike', 'Elemental Apotheosis: Fire']
+  ])('trains split-tree enhancement goals as %s', async (name, tierName, coreName) => {
+    const cls = [...data.classes.values()].find((c) => c.kind === 'archetype' && c.name === name)
+    if (!cls) throw Error('Missing archetype ' + name)
+    const entries = [...data.treeIndex.values()].filter((t) => t.kind === 'class' && t.classIds?.includes(cls.id))
+    const trees = await Promise.all(entries.map((t) => data.loadTree(t.id)))
+    const catalog = { ...data, trees: new Map(trees.map((t) => [t.id, t])) }
+    const goals = trees.flatMap((tree) =>
+      tree.nodes
+        .filter((n) => n.tier === 5 || n.tier === 0)
+        .flatMap((node) =>
+          node.ranks[0].choices
+            .filter((c) => c.name === (node.tier === 5 ? tierName : coreName))
+            .map((c) => ({ tree, node, choice: c.id }))
+        )
+    )
+    expect(goals).toHaveLength(2)
+    const { sheet } = previewQuickStart(newBuild(), catalog, {
+      raceId: 1879048432,
+      classId: cls.id,
+      primary: null,
+      secondary: null,
+      increases: null,
+      skills: name === 'Stormsinger' ? [1879048609] : [],
+      through: 20,
+      goals
+    })
+    expect(sheet.issues).toEqual([])
+    expect(sheet.tierFive.heroic?.id).toBe(goals.find((g) => g.node.tier === 5)?.tree.id)
+    expect(sheet.capstone?.id).toBe(goals.find((g) => g.node.tier === 0)?.tree.id)
+    expect(goals.every((g) => sheet.ownedChoices.has(g.choice))).toBe(true)
+  })
+  it('counts Arcane Trickster levels for Tier 5 and capstone purchases in its class trees', async () => {
+    const trickster = 1879301942
+    const entries = [...data.treeIndex.values()].filter((t) => t.kind === 'class' && t.classIds?.includes(trickster))
+    const trees = await Promise.all(entries.map((t) => data.loadTree(t.id)))
+    const catalog = { ...data, trees: new Map(trees.map((t) => [t.id, t])) }
+    expect(trees.map((t) => t.name).sort()).toEqual(['Arcane Trickster (Rog)', 'Mechanic (Rog)', 'Thief-Acrobat (Rog)'])
+    for (const tierTree of trees) {
+      const tier = tierTree.nodes.find((n) => n.tier === 5)
+      if (!tier) throw Error('Missing Tier 5 in ' + tierTree.name)
+      for (const coreTree of trees) {
+        const core = coreTree.nodes.find((n) => n.tier === 0 && n.pointsSpentInTree === 40)
+        if (!core) throw Error('Missing capstone in ' + coreTree.name)
+        const goals = [
+          { tree: tierTree, node: tier, choice: tier.ranks[0].choices[0].id },
+          { tree: coreTree, node: core, choice: core.ranks[0].choices[0].id }
+        ]
+        const { build: draft, sheet } = previewQuickStart(newBuild(), catalog, {
+          raceId: 1879048432,
+          classId: trickster,
+          primary: null,
+          secondary: null,
+          increases: null,
+          skills: [],
+          through: 20,
+          goals
+        })
+        expect(sheet.tierFive.heroic?.id).toBe(tierTree.id)
+        expect(sheet.capstone?.id).toBe(coreTree.id)
+        expect(goals.every((g) => sheet.ownedChoices.has(g.choice))).toBe(true)
+        expect(sheet.issues).toEqual([])
+        if (coreTree.id !== tierTree.id) {
+          expect(sheet.spent.get(coreTree.id)).toBe(41)
+          expect(sheet.spent.get(tierTree.id)).toBe(30 + (tier.ranks[0].choices[0].apCost ?? 0))
+        }
+        draft.levels[19].classId = fighter
+        expect(calculate(draft, catalog, 20).capstone).toBeNull()
+      }
+    }
+  })
+  it('previews a Warlock caster with two enhancement goals and preserves hand-picked levels', async () => {
+    const base = newBuild()
+    base.levels[3].decisions.push({ kind: 'ability', ability: 'Intelligence' })
+    const original = structuredClone(base)
+    const soul = [...data.treeIndex.values()].find((tree) => tree.name.startsWith('Soul Eater'))
+    if (!soul) throw Error('Missing Soul Eater tree')
+    const soulTree = await data.loadTree(soul.id)
+    const catalog = { ...data, trees: new Map(data.trees).set(soul.id, soulTree) }
+    const goals = [
+      [soul.id, 'Eldritch Wave'],
+      [scholar, 'Heretical Lore']
+    ].map(([id, name]) => {
+      const tree = catalog.trees.get(Number(id))
+      const node = tree?.nodes.find((n) => n.name === name)
+      if (!tree || !node) throw Error('Missing Warlock enhancement ' + String(name))
+      return { tree, node, choice: node.ranks[0].choices[0].id }
+    })
+    const priorities = ['Spellcraft', 'Use Magic Device'].map((name) => {
+      const skill = [...data.skills.values()].find((s) => s.name === name)
+      if (!skill) throw Error('Missing skill ' + name)
+      return skill.id
+    })
+    const settings = {
+      raceId: 1879048432,
+      classId: warlock,
+      primary: 'Charisma',
+      secondary: 'Constitution',
+      increases: 'Charisma',
+      skills: priorities,
+      through: 36,
+      goals
+    }
+    const { build: draft, sheet, paths } = previewQuickStart(base, catalog, settings)
+    expect(base).toEqual(original)
+    expect(sheet.issues).toEqual([])
+    expect(sheet.pending).toEqual([])
+    expect(sheet.tierFive.heroic?.id).toBe(soul.id)
+    expect(sheet.capstone?.id).toBe(scholar)
+    expect(sheet.spent.get(soul.id)).toBe(32)
+    expect(sheet.spent.get(scholar)).toBe(41)
+    expect(sheet.pools['Ordinary AP']).toBe(7)
+    const allTierFive = soulTree.nodes
+      .filter((n) => n.tier === 5)
+      .map((node) => ({ tree: soulTree, node, choice: node.ranks[0].choices[0].id }))
+    const combined = [goals[1], ...allTierFive]
+    for (const order of [combined, [...combined].reverse()]) {
+      const result = previewQuickStart(newBuild(), catalog, {
+        ...settings,
+        primary: null,
+        secondary: null,
+        increases: null,
+        skills: [],
+        goals: order
+      })
+      expect(result.sheet.spent.get(soul.id)).toBe(38)
+      expect(result.sheet.spent.get(scholar)).toBe(41)
+      expect(result.sheet.pools['Ordinary AP']).toBe(1)
+      expect(result.sheet.issues).toEqual([])
+      expect(result.build.abilities).toEqual(newBuild().abilities)
+      expect(result.build.levels.flatMap((l) => l.decisions).every((d) => d.kind === 'rank')).toBe(true)
+    }
+    expect(paths.every((p) => p.purchases.length > 1)).toBe(true)
+    expect(draft.levels[3].decisions.filter((d) => d.kind === 'ability')).toEqual(original.levels[3].decisions)
+    expect(draft.levels[35].decisions).toContainEqual({ kind: 'ability', ability: 'Charisma' })
+    expect(priorities.every((id) => (sheet.skills.get(id) ?? 0) > 0)).toBe(true)
+    expect(previewQuickStart(draft, catalog, settings).build).toEqual(draft)
+  })
   it('derives Heroic and Racial Completionist from past lives and awards each at its level', () => {
     const b = build([fighter, fighter, fighter])
     const { rows } = pastLifeProgress(data, [])
@@ -594,6 +986,8 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(skillScore(calculate(b, data), jump)).toEqual({
       abilityModifier: 3,
       breakdown: [
+        { name: 'Trained ranks', value: 0.5 },
+        { name: 'Strength modifier', value: 3 },
         { name: 'Skill Focus: Jump', value: 3 },
         { name: 'Skill tome', value: 2 }
       ],
@@ -946,6 +1340,86 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(removalBlocker(next, b, calculate(b, data), data)).toBeUndefined()
     expect(calculate(next, data).spent.get(scholar)).toBe(4)
   })
+  it('switches trained blast shapes and essences independently across levels and saved builds', () => {
+    const b = build([warlock, warlock, warlock, warlock])
+    const focus = 1879212036,
+      chain = rank(scholar, 7),
+      utterdark = rank(scholar, 6),
+      faltering = rank(scholar, 11)
+    const on = (id: number): Decision => ({ kind: 'toggle', id, active: true })
+    b.levels[0].decisions = [rank(scholar, 31), rank(scholar, 1), rank(scholar, 1, 2), rank(scholar, 1, 3), on(focus)]
+    b.levels[1].decisions = [rank(scholar, 5), chain, on(chain.choice)]
+    b.levels[2].decisions = [utterdark, rank(scholar, 5, 2), faltering, on(utterdark.choice)]
+    const before = calculate(b, data, 3)
+    expect(before.issues).toEqual([])
+    expect(before.active).toEqual(new Set([chain.choice, utterdark.choice]))
+    expect(before.activeChanges.get('Eldritch Blast: Pact Dice')).toBe(-1)
+    b.levels[3].decisions = [on(focus), on(faltering.choice), { kind: 'toggle', id: chain.choice, active: false }]
+    const restored = calculate(parseBuild(JSON.stringify(b)), data, 4)
+    expect(restored.issues).toEqual([])
+    expect(restored.active).toEqual(new Set([focus, faltering.choice]))
+    expect(restored.activeChanges.get('Eldritch Blast: Pact Dice')).toBeUndefined()
+    b.levels[3].decisions.push({ kind: 'toggle', id: focus, active: false })
+    expect(calculate(b, data, 4).active).toEqual(new Set([faltering.choice]))
+  })
+
+  it('preserves compatible past-life spheres and handles cross-class stance conflicts in both directions', async () => {
+    const b = build([warlock])
+    b.pastLives = [1879198527, 1879198556, 1879198559]
+    for (const id of b.pastLives) b.levels[0].decisions.push({ kind: 'toggle', id, active: true })
+    expect(calculate(b, data).active).toEqual(new Set([1879198556, 1879198559]))
+    const choices = new Map<number, Feature>(data.feats)
+    const trees = [
+      scholar,
+      1879212776,
+      1879212775,
+      1879284688,
+      1879297069,
+      1879149573,
+      1879198951,
+      1879198950,
+      1879255842,
+      1879255843,
+      1879152193,
+      1879167198
+    ]
+    for (const record of await Promise.all(trees.map((id) => data.loadTree(id)))) {
+      for (const node of record.nodes) {
+        for (const f of node.ranks.flatMap((option) => option.choices)) choices.set(f.id, f)
+      }
+    }
+    const feature = (id: number) => {
+      const f = choices.get(id)
+      if (!f) throw Error('Missing published stance ' + String(id))
+      return f
+    }
+    for (const id of [1879212036, 1879284855, 1879212847, 1879213190, 1879213145, 1879213091])
+      expect(stanceFamily(feature(id))).toBe('Eldritch Blast Shape')
+    for (const id of [1879297280, 1879213072, 1879213101, 1879213137])
+      expect(stanceFamily(feature(id))).toBe('Eldritch Essence Stance')
+    for (const [a, other, conflict] of [
+      [1879213358, 1879147745, true],
+      [1879147745, 1879149537, false],
+      [1879149537, 1879149538, true],
+      [1879250135, 1879212847, true],
+      [1879250233, 1879060196, true],
+      [1879212036, 1879060196, false],
+      [1879212768, 1879242470, true],
+      [1879212768, 1879212036, false],
+      [1879146614, 1879146589, true],
+      [1879146614, 1879284489, false],
+      [1879256212, 1879256168, true],
+      [1879150011, 1879180352, true],
+      [1879291179, 1879291177, true],
+      [1879049037, 1879061784, true]
+    ] as const) {
+      const first = feature(a),
+        second = feature(other)
+      expect(stancesConflict(first, second), first.name + ' with ' + second.name).toBe(conflict)
+      expect(stancesConflict(second, first), second.name + ' with ' + first.name).toBe(conflict)
+    }
+  })
+
   it('checks Chain before spending and only applies its Pact Die adjustment while active', () => {
     const b = build([warlock, warlock])
     b.levels[0].decisions = [rank(scholar, 31), rank(scholar, 1), rank(scholar, 1, 2), rank(scholar, 1, 3)]
@@ -982,6 +1456,102 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
       .flatMap((f) => [f.id, f.id, f.id])
     return b
   }
+  it('attributes enhancement castings and description-only SLAs to the purchased tree', async () => {
+    const archmage = 1879155459
+    data.trees.set(archmage, await data.loadTree(archmage))
+    const b = build([wizard, wizard, wizard])
+    b.levels[0].decisions.push(rank(archmage, 31, 1, 6), rank(archmage, 1), rank(archmage, 2))
+    b.levels[1].decisions.push(rank(archmage, 4))
+    b.levels[2].decisions.push(rank(archmage, 32, 1, 6))
+    const s = calculate(b, data, 3, true)
+    expect(s.issues).toEqual([])
+    expect(s.granted.get(1879048959)).toMatchObject([
+      { origin: { tree: { id: archmage }, choice: { name: 'Abjuration I: Shield' } } }
+    ])
+    expect(s.descriptionSLAs.get(1879155068)).toMatchObject({
+      tree: { id: archmage },
+      choice: { name: 'Abjuration II: Resist Energy' }
+    })
+    b.levels[2].decisions.pop()
+    expect(calculate(b, data).descriptionSLAs.size).toBe(0)
+  })
+  it('keeps a purchased Shadowdancer spell separate from a trained Dimension Door when replaying a build', async () => {
+    const shadow = 1879263441
+    data.trees.set(shadow, await data.loadTree(shadow))
+    const b = epic()
+    b.levels[9].decisions.push({ kind: 'spell', spellId: 1879072302, castingId: 1879212504 })
+    b.levels.push(newLevel(), newLevel(), newLevel())
+    b.levels[22].decisions.push(
+      { kind: 'slotTree', tree: shadow },
+      ...[31, 1, 2, 3, 4, 32].map((loc) => rank(shadow, loc))
+    )
+    const replay = () => calculate(parseBuild(JSON.stringify(b)), data, 23, true)
+    const sheet = replay()
+    expect(sheet.issues).toEqual([])
+    expect(sheet.learned).toContainEqual({
+      classId: warlock,
+      spellId: 1879072302,
+      castingId: 1879212504,
+      spellLevel: 3
+    })
+    expect(sheet.granted.get(1879162540)).toMatchObject([
+      {
+        spellId: 1879162540,
+        origin: {
+          tree: { name: 'Shadowdancer' },
+          choice: { name: 'Step through Shadow' }
+        }
+      }
+    ])
+    b.levels[22].decisions.pop()
+    const refunded = replay()
+    expect(refunded.granted.has(1879162540)).toBe(false)
+    expect(refunded.learned).toEqual(sheet.learned)
+  })
+  it('exports the complete level plan, purchased ranks, spends and consumed tomes in both share formats', () => {
+    const b = epic()
+    b.name = 'Mira [b] ** @everyone'
+    b.abilities.Charisma = 18
+    const skill = [...data.skills.values()].find((s) => s.name === 'Spellcraft')
+    if (!skill) throw Error('Missing Spellcraft')
+    b.skillTomes[skill.id] = 2
+    b.levels[0].decisions.push(rank(scholar, 31), rank(scholar, 1), rank(scholar, 1, 2), {
+      kind: 'skill',
+      id: skill.id,
+      points: 2
+    })
+    b.levels[3].decisions.push({ kind: 'ability', ability: 'Charisma' })
+    b.levels[19].decisions.push({ kind: 'slotTree', tree: magus }, rank(magus, 31), rank(magus, 5))
+    b.levels.push({ ...newLevel(), decisions: [rank(magus, 5, 2), rank(magus, 5, 3)] })
+    const sheet = calculate(b, data)
+    expect(sheet.issues).toEqual([])
+    const { discord, forum, messages } = characterExport(b, data, sheet)
+    for (const report of [discord, forum]) {
+      for (const text of [
+        'Level 1 · Warlock',
+        'Level 21',
+        'Enhancements',
+        'Epic destinies',
+        '3 AP',
+        '2/3',
+        '3/3',
+        'Skill points · Spellcraft 2',
+        'Spellcraft · 2 points · 2 ranks',
+        'Charisma · start 18 · 16 points · +1 at L4',
+        'Spellcraft +2',
+        'Destiny Tome · 3 points'
+      ])
+        expect(report).toContain(text)
+      expect(report).not.toContain('Level 22')
+    }
+    expect(forum).toContain('&#91;b&#93;')
+    expect(forum).toContain('[list]')
+    expect(discord).not.toContain('@everyone')
+    expect(discord).toContain('## Level plan')
+    expect(messages.every((message) => message.length <= 2000)).toBe(true)
+    const empty = newBuild()
+    expect(characterExport(empty, data, calculate(empty, data)).discord).not.toContain('## Tomes')
+  })
   it('keeps slotted trees first in older four-unlock builds and retains their Fate Points when editing', () => {
     const b = epic()
     const fourth = b.unlocks[3]

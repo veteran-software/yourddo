@@ -28,6 +28,7 @@ export interface ClassLevel {
   featOptions?: Named[]
 }
 export interface Class extends Named {
+  hitDie?: number
   description: string
   kind: string
   baseClassId?: number
@@ -101,12 +102,14 @@ export interface Requirements {
   minimumAbilityScore?: { ability: string; score: number }
 }
 export interface Change {
+  internal?: boolean
   toAbility?: string
   fromAbility?: string
   statId?: number
   displayName?: string
   operation?: string
   value?: number | boolean
+  reaperModeOnly?: boolean
   percentBasis?: string
   unit?: string
   bonusType?: string
@@ -150,9 +153,71 @@ export interface Feature extends Named {
   }[]
   descriptionOnlyMechanics?: boolean
   apCost?: number
+  reaperPointCost?: number
+  reaperModeHitPoints?: number
   destinyPointCost?: number
   abilityType?: string
 }
+export const heroicDurabilityId = 1879057137
+export const barbarianRageId = 1879049404
+export const greaterRageId = 1879049564
+
+export function isSheetToggle(feature: Feature) {
+  return Boolean(feature.toggleStatId) || feature.abilityType === 'destinyMantle' || feature.id === barbarianRageId
+}
+
+// These are activation families. A shared stat, prerequisite, or the word "stance" alone does not imply a conflict.
+const stanceHeadings = new Map([
+  ['Eldritch Blast Shape', 'Eldritch Blast Shape'],
+  ['Eldritch Essence Stance', 'Eldritch Essence Stance'],
+  ['Imbue Toggle', 'Imbue'],
+  ['Arcane Archer Secondary Imbue Toggle', 'Arcane Archer Secondary Imbue'],
+  ["Alchemist's Stone Toggle", "Alchemist's Stone"],
+  ['Offensive Combat Stance', 'Offensive Combat Stance'],
+  ['Defensive Combat Stance', 'Defensive Combat Stance'],
+  ['Major Form Toggle', 'Major Form'],
+  ['Shroud Toggle', 'Major Form'],
+  ['Seasonal Toggle', 'Seasonal Affinity'],
+  ...['Arcane', 'Divine', 'Martial', 'Primal', 'Iconic'].map((sphere): [string, string] => {
+    const heading = sphere + ' Past Life Stance'
+    return [heading, heading]
+  })
+])
+
+const stanceFamilyById = new Map([
+  [1879280460, 'Major Form'], // Shadow Shrouding
+  [1879297307, 'Major Form'], // Embrace Death
+  [1879150011, 'Defender Stance'], // Stalwart Defense
+  [1879180352, 'Defender Stance'], // Sacred Defense
+  [1879244966, 'Defender Stance'], // Nature's Defense
+  [1879284719, 'Warlock Pact or Aasimar Bond'], // True Patron: Fiend
+  [1879242470, 'Warlock Pact or Aasimar Bond'], // Bond of the Fallen
+  [1879242474, 'Warlock Pact or Aasimar Bond'], // Bond of the Protector
+  [1879242473, 'Warlock Pact or Aasimar Bond'], // Bond of the Scourge
+  [1879250233, "Knight's Transformation"], // Sorcerer
+  [1879250135, "Knight's Transformation"], // Wizard
+  [1879213358, 'Imbue'], // Half-Elf Dilettante: Warlock
+  [1879256212, "Alchemist's Stone"] // Stone of the Scholar
+])
+
+export function stanceFamily(f: Feature) {
+  if (!f.toggleStatId) return
+  if (f.name.startsWith('Wild Shape:') || f.name.startsWith('Elemental Apotheosis:')) return 'Major Form'
+  if (f.name.startsWith('Pact:')) return 'Warlock Pact or Aasimar Bond'
+  return stanceFamilyById.get(f.id) ?? stanceHeadings.get(f.description?.split(':', 1)[0].trim() ?? '')
+}
+
+export function stancesConflict(a: Feature, b: Feature) {
+  const first = stanceFamily(a)
+  const second = stanceFamily(b)
+  if (first && first === second) return true
+  // Knight's Transformation excludes either option. Enlarge and a blast shape can coexist.
+  return (
+    (first === "Knight's Transformation" && (second === 'Eldritch Blast Shape' || b.id === 1879060196)) ||
+    (second === "Knight's Transformation" && (first === 'Eldritch Blast Shape' || a.id === 1879060196))
+  )
+}
+
 export interface TreeNode {
   iconId?: number
   name: string
@@ -170,6 +235,20 @@ export interface Tree extends Index {
   iconId?: number
   nodes: TreeNode[]
   unlockStatId?: string
+}
+export function rankCost(tree: Index, choice: Feature) {
+  if (tree.kind === 'reaper') return choice.reaperPointCost
+  return tree.kind === 'epic-destiny' ? choice.destinyPointCost : choice.apCost
+}
+export function treeCurrency(tree: Index) {
+  if (tree.kind === 'reaper') return 'RP'
+  return tree.kind === 'epic-destiny' ? 'DP' : 'AP'
+}
+
+interface ReaperRules {
+  hitPointsFromPurchases: {
+    combinedCapsByCharacterLevel: { minimumLevel: number; maximumLevel?: number; maxHitPoints?: number }[]
+  }
 }
 export interface DestinyRules {
   destinyPointsPerEpicLevel: number
@@ -231,22 +310,29 @@ export async function loadCharacterCatalog(read: ReadFile = loadDatasetFile) {
       })
     )
   }
-  const [classes, races, skills, feats, spells, heroes, destinies, skillRules, destinyRules] = await Promise.all([
-    records<Class>('class-index'),
-    records<Race>('race-index'),
-    records<Skill>('skill-index'),
-    records<Feature>('feat-index', true),
-    records<Spell>('spell-index', true),
-    index('enhancement-index'),
-    index('epic-destiny-index'),
-    file<SkillRules>(manifest.resources['skill-training']),
-    file<DestinyRules>(manifest.resources['epic-destiny-training'])
-  ])
+  const [classes, races, skills, feats, spells, heroes, destinies, skillRules, destinyRules, reaper, reaperRules] =
+    await Promise.all([
+      records<Class>('class-index'),
+      records<Race>('race-index'),
+      records<Skill>('skill-index'),
+      records<Feature>('feat-index', true),
+      records<Spell>('spell-index', true),
+      index('enhancement-index'),
+      index('epic-destiny-index'),
+      file<SkillRules>(manifest.resources['skill-training']),
+      file<DestinyRules>(manifest.resources['epic-destiny-training']),
+      manifest.resources['reaper-index'] ? index('reaper-index') : [],
+      manifest.resources['reaper-training'] ? file<ReaperRules>(manifest.resources['reaper-training']) : undefined
+    ])
+  const durability = feats.get(heroicDurabilityId)
+  if (durability)
+    durability.description =
+      '+30 Maximum Hit Points.\n\nEach qualifying melee combat-style feat adds 25% of HP gained from class levels, up to 100%. Epic and Legendary levels count at half value for this bonus.'
   const books = await readFiles(
     [...classes.values()].flatMap((c) => (c.spellcasting ? [c.spellcasting.spellbookFile] : [])),
     (path) => file<Book>(path)
   )
-  const treeIndex = new Map([...heroes, ...destinies].map((t) => [t.id, t]))
+  const treeIndex = new Map([...heroes, ...destinies, ...reaper].map((t) => [t.id, t]))
   return {
     classes,
     races,
@@ -256,6 +342,7 @@ export async function loadCharacterCatalog(read: ReadFile = loadDatasetFile) {
     books,
     skillRules,
     destinyRules,
+    reaperRules,
     treeIndex,
     trees: new Map<number, Tree>(),
     loadArtwork: async () => {

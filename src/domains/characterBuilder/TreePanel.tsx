@@ -5,7 +5,7 @@ import { TreeChoicePicker } from './TreeChoicePicker'
 import { TreeLinks } from './TreeLinks'
 import { TreeNodeInfo } from './TreeNodeInfo'
 import { type ReactNode, useContext, useRef, useState } from 'react'
-import type { Catalog, Tree } from './catalog'
+import { rankCost, treeCurrency, type Catalog, type Tree } from './catalog'
 import type { Build, Decision, Pool, TreeSelection } from './model'
 import { rankPurchase, type Sheet } from './sheet'
 import { CharacterIcons } from './iconContext'
@@ -16,6 +16,7 @@ export interface TreeControls {
   build: Build
   data: Catalog
   s: Sheet
+  plan: Sheet
   remove: (d: Decision, target: HTMLElement) => void
   resetTree: (treeId: number, selection?: TreeSelection) => string | undefined
   add: (d: Decision) => void
@@ -24,6 +25,7 @@ export function TreePanel({
   data,
   build,
   s,
+  plan,
   tree,
   remove,
   add,
@@ -39,13 +41,16 @@ export function TreePanel({
   const [pool, setPool] = useState<Pool>('Ordinary AP')
   const node = tree.nodes.find((n) => n.location === location)
   const epic = tree.kind === 'epic-destiny'
-  const pools: Pool[] = epic
-    ? ['Destiny Points']
-    : [
-        'Ordinary AP',
-        ...(tree.kind === 'race' ? ['Racial AP' as const] : []),
-        ...(tree.kind === 'universal' ? ['Universal AP' as const] : [])
-      ]
+  const pools: Pool[] =
+    tree.kind === 'reaper'
+      ? ['Reaper Points']
+      : epic
+        ? ['Destiny Points']
+        : [
+            'Ordinary AP',
+            ...(tree.kind === 'race' ? ['Racial AP' as const] : []),
+            ...(tree.kind === 'universal' ? ['Universal AP' as const] : [])
+          ]
   const currency = pools.includes(pool) ? pool : pools[0]
   const nodes = tree.nodes.map((n) => {
     const trained = s.ranks.get(String(tree.id) + '/' + String(n.location))
@@ -65,7 +70,13 @@ export function TreePanel({
         pool: currency
       }
       const result = rankPurchase(purchase, s, build, data)
-      return { choice, purchase, reason: typeof result === 'string' ? result : undefined }
+      let reason = typeof result === 'string' ? result : undefined
+      if (!reason && tree.kind === 'reaper' && typeof result !== 'string') {
+        const finalRank = plan.ranks.get(result.key)?.rank ?? 0
+        if (finalRank > count) reason = 'This rank is already planned at a later level.'
+        else if (result.cost > plan.pools['Reaper Points']) reason = 'Reaper Points are reserved for later levels.'
+      }
+      return { choice, purchase, reason }
     })
     const locked = choices.length ? choices.every((c) => c.reason) : true
     const reason = locked ? (choices[0]?.reason ?? 'All recorded ranks purchased') : undefined
@@ -103,7 +114,7 @@ export function TreePanel({
             add(purchase)
           }}
         >
-          Train rank {purchase.rank} · {epic ? c.destinyPointCost : c.apCost} {currency}
+          Train rank {purchase.rank} · {rankCost(tree, c)} {currency}
         </Button>
       </div>
     )
@@ -141,7 +152,7 @@ export function TreePanel({
         </Title>
       )}
       <Badge size='sm' variant='light'>
-        {s.spent.get(tree.id) ?? 0} {epic ? 'DP' : 'AP'}
+        {s.spent.get(tree.id) ?? 0} {treeCurrency(tree)}
       </Badge>
       <Button
         size='compact-xs'
@@ -171,7 +182,15 @@ export function TreePanel({
               role='group'
               aria-label={t ? 'Tier ' + String(t) : 'Core'}
             >
-              <strong>{t ? 'T' + String(t) : epic ? 'Core destinies' : 'Core enhancements'}</strong>
+              <strong>
+                {t
+                  ? 'T' + String(t)
+                  : epic
+                    ? 'Core destinies'
+                    : tree.kind === 'reaper'
+                      ? 'Reaper cores'
+                      : 'Core enhancements'}
+              </strong>
               <div
                 className={styles.tierRow}
                 style={{ gridTemplateColumns: 'repeat(' + String(columns) + ', minmax(0, var(--tree-icon-size)))' }}

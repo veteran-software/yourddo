@@ -28,7 +28,9 @@ import {
   IconListCheck,
   IconRotateClockwise2,
   IconStars,
+  IconSkull,
   IconShield,
+  IconShare,
   IconSettings,
   IconTrash,
   IconUpload,
@@ -38,17 +40,38 @@ import { useEffect, useMemo, useState } from 'react'
 import WorkspaceLayout from '../../shared/layout/WorkspaceLayout'
 import { createCraftingCatalog } from '../../shared/layout/craftingSession'
 import { downloadTextFile } from '../../shared/serialization/browser'
-import { castingChoiceNames, loadCharacterCatalog, resolveCasting, type Catalog } from './catalog'
+import { loadCharacterCatalog, type Catalog } from './catalog'
 import { BuilderTooltip } from './BuilderTooltip'
 import { CharacterIcons, type CharacterArtwork } from './iconContext'
 import { GameIcon } from './artwork'
 import { AccountBonuses, BuildSettings, Tomes } from './BuildSetupTools'
 import { PastLives } from './PastLives'
+import { SharingTool } from './SharingTool'
+import { ModifierPanel, FeaturePanels, SpellPanel } from './SheetPanels'
+import { QuickStart } from './QuickStart'
 import { Creation } from './Creation'
 import { Training } from './Training'
 import { TreeWorkspace, type EnhancementGroup } from './TreeWorkspace'
-import { abilities, newBuild, parseBuild, type Build, type TreeSelection, type Decision, type Level } from './model'
-import { calculate, plannedDestinies, rankPurchase, refundTree, removalBlocker, treeProblem, type Sheet } from './sheet'
+import {
+  abilities,
+  lastPlannedLevel,
+  newBuild,
+  parseBuild,
+  type Build,
+  type TreeSelection,
+  type Decision,
+  type Level
+} from './model'
+import {
+  calculate,
+  skillScore,
+  plannedDestinies,
+  rankPurchase,
+  refundTree,
+  removalBlocker,
+  treeProblem,
+  type Sheet
+} from './sheet'
 import styles from './builder.module.css'
 
 import { useBuildLibrary } from './library'
@@ -99,47 +122,10 @@ function label(d: Decision, data: Catalog) {
       )
   }
 }
-function SheetSpell({ title, icon, choices }: { title: string; icon?: number; choices: string[] }) {
-  return (
-    <div>
-      <Text size='sm'>
-        <GameIcon id={icon} size={18} /> {title}
-      </Text>
-      {choices.length > 0 && (
-        <Text size='xs' c='dimmed'>
-          Available when cast · {choices.join(' · ')}
-        </Text>
-      )}
-    </div>
-  )
-}
-
 function Details({ s, data, add }: { s: Sheet; data: Catalog; add: (d: Decision) => void }) {
   return (
     <div className={styles.panelGrid}>
-      <Paper withBorder component='section' className={styles.panel}>
-        <Title order={3} size='h5' className={styles.panelTitle}>
-          Calculated modifiers
-        </Title>
-        <div className={styles.panelBody}>
-          {[...s.totals]
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([name, value]) => (
-              <Group key={name} justify='space-between'>
-                <Text size='sm'>{name}</Text>
-                <strong>
-                  {value}
-                  {s.activeChanges.has(name) && (
-                    <Text size='xs' c='dimmed'>
-                      Active adjustment {s.activeChanges.get(name)}
-                    </Text>
-                  )}
-                </strong>
-              </Group>
-            ))}
-          {!s.totals.size && <Text size='sm'>No numeric modifiers at this level.</Text>}
-        </div>
-      </Paper>
+      <ModifierPanel sheet={s} skills={data.skills} />
       <Paper withBorder component='section' className={styles.panel}>
         <Title order={3} size='h5' className={styles.panelTitle}>
           Skill ranks and tome bonuses
@@ -150,131 +136,27 @@ function Details({ s, data, add }: { s: Sheet; data: Catalog; add: (d: Decision)
               No ranks trained yet.
             </Text>
           )}
-          {[...new Set([...s.skills.keys(), ...s.skillTomes.keys()])].map((id) => (
-            <Text key={id}>
-              {data.skills.get(id)?.name} · {s.skills.get(id) ?? 0} ranks
-              {s.skillTomes.has(id) ? ' · Tome +' + String(s.skillTomes.get(id)) : ''}
-            </Text>
-          ))}
-        </div>
-      </Paper>
-      <Paper withBorder component='section' className={styles.panel}>
-        <Title order={3} size='h5' className={styles.panelTitle}>
-          Learned and granted spells
-        </Title>
-        <div className={styles.panelBody}>
-          {[...s.classes].map(([id, level]) => {
-            const cls = data.classes.get(id)
-            const slots = data.books.get(cls?.spellcasting?.spellbookFile ?? '')?.slotsByClassLevel?.[level - 1]
-            return (
-              slots && (
-                <Text size='sm' key={id}>
-                  {cls?.name} {level} slots by spell level (0–{slots.length - 1}) ·{' '}
-                  {slots.map((n) => (n < 0 ? '—' : n)).join(' / ')}
-                </Text>
-              )
-            )
-          })}
-          {!s.learned.length && !s.granted.size && (
-            <Text size='sm' c='dimmed'>
-              No spells at this level.
-            </Text>
-          )}
-          {s.learned.map((v) => {
-            const spell = resolveCasting(data, v)
-            return (
-              <SheetSpell
-                key={String(v.classId) + '-' + String(v.castingId)}
-                title={
-                  'Learned · ' +
-                  (data.classes.get(v.classId)?.name ?? 'Unknown class') +
-                  ' · ' +
-                  (spell?.name ?? 'Unknown spell')
-                }
-                icon={spell?.iconId}
-                choices={castingChoiceNames(data, spell)}
-              />
-            )
-          })}
-          {[...s.granted].map(([castingId, spellId]) => {
-            const spell = resolveCasting(data, { spellId, castingId }) ?? data.spells.get(spellId)
-            return (
-              <SheetSpell
-                key={castingId}
-                title={'Granted · ' + (spell?.name ?? 'Unknown spell')}
-                icon={spell?.iconId}
-                choices={castingChoiceNames(data, spell)}
-              />
-            )
-          })}
-        </div>
-      </Paper>
-      <Paper withBorder component='section' className={styles.panel}>
-        <Title order={3} size='h5' className={styles.panelTitle}>
-          Feats, abilities and stances
-        </Title>
-        <div className={styles.panelBody}>
-          <Stack gap='sm'>
-            {[...s.sources].map(([id, { feature: f, count }]) => (
-              <details key={id}>
-                <summary>
-                  <GameIcon id={f.iconId} size={18} /> {f.name} {count > 1 ? '×' + String(count) : ''}{' '}
-                  {s.automatic.has(id) ? '· Granted at level ' + (s.automatic.get(id) ?? []).join(', ') : ''}
-                </summary>
-                <Text size='sm'>{f.description}</Text>
-                {f.abilityType && <Badge>{f.abilityType}</Badge>}
-                {(f.toggleStatId !== undefined || f.abilityType === 'destinyMantle') && (
-                  <Button
-                    size='compact-xs'
-                    variant='light'
-                    onClick={() => {
-                      add({ kind: 'toggle', id, active: !s.active.has(id) })
-                    }}
-                  >
-                    {s.active.has(id) ? 'Deactivate' : 'Activate'} {f.name}
-                  </Button>
-                )}
-                {f.conditionalEffects?.map((group, i) => (
-                  <div key={i}>
-                    <Text size='xs' fw={600}>
-                      Conditional effect{group.scope ? ' · ' + group.scope : ''}
-                    </Text>
-                    {group.effects?.map((effect, j) => (
-                      <Text size='xs' key={j}>
-                        {effect.description ?? effect.displayName}
-                      </Text>
-                    ))}
-                  </div>
-                ))}
-                {f.effects?.map((e, i) => (
-                  <Text size='xs' key={i}>
-                    {e.activation} · {e.description ?? e.displayName}
-                    {e.procs?.length ? ' · Conditional proc' : ''}
+          {[...data.skills.values()]
+            .filter((skill) => s.skills.has(skill.id) || s.skillTomes.has(skill.id))
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map((skill) => (
+              <div key={skill.id}>
+                <Group justify='space-between'>
+                  <Text size='sm'>{skill.name}</Text>
+                  <Text size='sm'>
+                    Total <strong>{skillScore(s, skill).total}</strong>
                   </Text>
-                ))}
-              </details>
+                </Group>
+                <Text size='xs' c='dimmed'>
+                  {s.skills.get(skill.id) ?? 0} trained {s.skills.get(skill.id) === 1 ? 'rank' : 'ranks'}
+                  {s.skillTomes.has(skill.id) ? ' · Tome +' + String(s.skillTomes.get(skill.id)) : ''}
+                </Text>
+              </div>
             ))}
-          </Stack>
         </div>
       </Paper>
-      <Paper withBorder component='section' className={styles.panel}>
-        <Title order={3} size='h5' className={styles.panelTitle}>
-          Calculation coverage
-        </Title>
-        <div className={styles.panelBody}>
-          <Stack gap={4}>
-            <Text size='sm'>
-              Some class and racial feat award counts and spell learning without a known-spell table are unpublished.
-              Projected choices are labeled. Equipment and armor penalties are outside these purchased ranks.
-            </Text>
-            {[...s.coverage].map((t) => (
-              <Text size='xs' key={t}>
-                {t}
-              </Text>
-            ))}
-          </Stack>
-        </div>
-      </Paper>
+      <SpellPanel sheet={s} data={data} />
+      <FeaturePanels sheet={s} add={add} />
     </div>
   )
 }
@@ -285,7 +167,7 @@ export default function CharacterBuilderPage() {
   const [data, setData] = useState<Catalog>(),
     [error, setError] = useState(''),
     [attempt, retry] = useState(0)
-  const { build, save, create, open, library, notice, setNotice } = useBuildLibrary()
+  const { build, save, create, open, removeCharacter, library, notice, setNotice } = useBuildLibrary()
   const [blocked, setBlocked] = useState<{ target: HTMLElement; message: string } | null>(null)
   useEffect(() => {
     if (!blocked) return
@@ -304,9 +186,11 @@ export default function CharacterBuilderPage() {
       document.removeEventListener('keydown', dismiss, true)
     }
   }, [blocked])
+  const [quickStart, setQuickStart] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
+  const [deleteId, setDeleteId] = useState<number | null>(null)
+  const deleting = library.characters.find((c) => c.id === deleteId)
   const [resetId, setResetId] = useState<number | null>(null)
-  const [verifiedOnly, setVerifiedOnly] = useState(false)
   const [selected, setSelected] = useState(1),
     [requestedTab, setTab] = useState<string | null>('creation'),
     [group, setGroup] = useState<EnhancementGroup>('race')
@@ -353,21 +237,24 @@ export default function CharacterBuilderPage() {
   const treeTabs = (
     [
       ['enhancements', 'Enhancements', IconGitBranch],
-      ['destinies', 'Epic Destinies', IconStars]
+      ['destinies', 'Epic Destinies', IconStars],
+      ['reaper', 'Reaper Enhancements', IconSkull]
     ] as const
-  ).filter(([value]) => (value === 'enhancements' ? heroic : destiniesAvailable))
+  ).filter(([value]) =>
+    value === 'enhancements' ? heroic : value === 'destinies' ? destiniesAvailable : !!data?.reaperRules
+  )
   const tab =
     requestedTab === 'enhancements' && !heroic
       ? 'destinies'
       : requestedTab === 'destinies' && !destiniesAvailable
         ? 'enhancements'
         : requestedTab
-  const treeTab = tab === 'enhancements' || tab === 'destinies'
+  const treeTab = tab === 'enhancements' || tab === 'destinies' || tab === 'reaper'
   const training = useMemo(
     () => (data ? calculate(build, data, index + 1, false, tab === 'training') : null),
     [build, data, index, tab]
   )
-  const kind = tab === 'destinies' ? 'epic-destiny' : group
+  const kind = tab === 'destinies' ? 'epic-destiny' : tab === 'reaper' ? 'reaper' : group
   const full = useMemo(
     () => (data ? calculate(build, data, undefined, false, false, { levelProgress: true }) : null),
     [data, build]
@@ -381,6 +268,7 @@ export default function CharacterBuilderPage() {
         return tree ? [tree] : []
       })
     }
+    if (kind === 'reaper') return [...data.treeIndex.values()].filter((t) => t.kind === 'reaper')
     if (kind === 'class') {
       return training.classTrees.flatMap((id) => {
         const tree = data.treeIndex.get(id)
@@ -429,18 +317,17 @@ export default function CharacterBuilderPage() {
       live = false
     }
   }, [needed, data, attempt])
-  const sheet = useMemo(
-    () => (data && verifiedOnly ? calculate(build, data, index + 1, true) : training),
-    [build, data, index, verifiedOnly, training]
-  )
-  const patch = (p: Partial<Level>, classTrees = build.classTrees) => {
-    save({ ...build, classTrees, levels: build.levels.map((l, i) => (i === index ? { ...l, ...p } : l)) })
+  const sheetLevel = Math.max(1, lastPlannedLevel(build.levels))
+  const sheet = useMemo(() => (data ? calculate(build, data, sheetLevel, true) : null), [build, data, sheetLevel])
+  const patch = (p: Partial<Level>, classTrees = build.classTrees, levelIndex = index) => {
+    save({ ...build, classTrees, levels: build.levels.map((l, i) => (i === levelIndex ? { ...l, ...p } : l)) })
   }
   const add = (d: Decision) => {
     if (d.kind === 'rank' && (!training || !data || typeof rankPurchase(d, training, build, data) === 'string')) return
     const classTrees =
       d.kind === 'rank' && data?.treeIndex.get(d.tree)?.kind === 'class' ? training?.classTrees : build.classTrees
-    patch({ decisions: [...level.decisions, d] }, classTrees)
+    const levelIndex = d.kind === 'toggle' ? sheetLevel - 1 : index
+    patch({ decisions: [...build.levels[levelIndex].decisions, d] }, classTrees, levelIndex)
   }
   function refundProblem(next: Build) {
     if (!data || !full || needed.some((id) => data.treeIndex.has(id) && !data.trees.has(id)))
@@ -495,10 +382,12 @@ export default function CharacterBuilderPage() {
   const decisionsByGroup = Map.groupBy(
     level.decisions.map((decision, i) => ({ decision, i })),
     ({ decision }) =>
-      decision.kind === 'rank' &&
-      (data?.treeIndex.get(decision.tree)?.kind === 'epic-destiny' || decision.pool === 'Destiny Points')
-        ? decisionGroupLabels.slotTree
-        : decisionGroupLabels[decision.kind]
+      decision.kind === 'rank' && decision.pool === 'Reaper Points'
+        ? 'Reaper Enhancements'
+        : decision.kind === 'rank' &&
+            (data?.treeIndex.get(decision.tree)?.kind === 'epic-destiny' || decision.pool === 'Destiny Points')
+          ? decisionGroupLabels.slotTree
+          : decisionGroupLabels[decision.kind]
   )
   return (
     <CharacterIcons.Provider value={artwork}>
@@ -513,24 +402,9 @@ export default function CharacterBuilderPage() {
                   icon: <IconShield size={20} />,
                   content: (
                     <Stack p='md' gap='md'>
-                      <Badge>Level {sheet.level}</Badge>
-                      {full.pending.some((v) => v.level <= index + 1) && (
-                        <Alert color='yellow' title='Character sheet estimates'>
-                          <Text size='xs'>
-                            Some planned choices depend on unpublished game rules. This filter only changes the sheet
-                            totals.
-                          </Text>
-                          <Button
-                            size='compact-xs'
-                            variant='subtle'
-                            onClick={() => {
-                              setVerifiedOnly((v) => !v)
-                            }}
-                          >
-                            {verifiedOnly ? 'Include estimates' : 'Hide estimates'}
-                          </Button>
-                        </Alert>
-                      )}
+                      <Text size='sm' fw={650}>
+                        Build totals through level {sheet.level}
+                      </Text>
                       <SimpleGrid cols={3} spacing='xs'>
                         {abilities.map((a) => (
                           <div className={styles.score} key={a}>
@@ -541,6 +415,9 @@ export default function CharacterBuilderPage() {
                       </SimpleGrid>
                       <div className={styles.lines}>
                         {Object.entries({
+                          'Class HP with Heroic Durability': sheet.classHP.subtotal,
+                          'Offhand strike chance': String(sheet.combatChance.offhand) + '%',
+                          'Strikethrough chance': String(sheet.combatChance.strikethrough) + '%',
                           'Base attack bonus': sheet.bab,
                           'Base Fortitude': sheet.baseSaves.fortitude,
                           'Base Reflex': sheet.baseSaves.reflex,
@@ -571,7 +448,7 @@ export default function CharacterBuilderPage() {
                           No decisions at this level.
                         </Text>
                       )}
-                      {Object.values(decisionGroupLabels).map((category) => {
+                      {[...Object.values(decisionGroupLabels), 'Reaper Enhancements'].map((category) => {
                         const entries = decisionsByGroup.get(category)
                         if (!entries) return null
                         return (
@@ -644,6 +521,23 @@ export default function CharacterBuilderPage() {
                       }}
                     />
                   )
+                },
+                {
+                  id: 'sharing',
+                  label: 'Sharing',
+                  icon: <IconShare size={20} />,
+                  content: (
+                    <SharingTool
+                      key={library.active}
+                      build={build}
+                      data={data}
+                      sheet={full}
+                      onImport={(b) => {
+                        create(b)
+                        setSelected(1)
+                      }}
+                    />
+                  )
                 }
               ]
             : []
@@ -668,6 +562,16 @@ export default function CharacterBuilderPage() {
                 </div>
               </Group>
               <Group gap={5} wrap='nowrap' className={styles.headerActions}>
+                {data && (
+                  <Button
+                    size='sm'
+                    onClick={() => {
+                      setQuickStart(true)
+                    }}
+                  >
+                    Quick Start
+                  </Button>
+                )}
                 <Button
                   variant='light'
                   onClick={() => {
@@ -677,16 +581,16 @@ export default function CharacterBuilderPage() {
                   <span className={styles.desktopLabel}>Saved characters</span>
                   <span className={styles.mobileLabel}>Saved</span>
                 </Button>
-                <BuilderTooltip label='Export character'>
+                <BuilderTooltip label='Export character JSON'>
                   <Button
                     variant='default'
-                    aria-label='Export character'
+                    aria-label='Export character JSON'
                     onClick={() => {
                       downloadTextFile(JSON.stringify(build, null, 2), 'yourddo-character.json')
                     }}
                   >
                     <IconDownload size={16} />
-                    <span className={styles.desktopLabel}>Export</span>
+                    <span className={styles.desktopLabel}>Export JSON</span>
                   </Button>
                 </BuilderTooltip>
                 <FileButton
@@ -759,7 +663,6 @@ export default function CharacterBuilderPage() {
                       setSelected(1)
                       setTab('creation')
                       setGroup('race')
-                      setVerifiedOnly(false)
                       setBlocked(null)
                       setResetId(null)
                     }}
@@ -772,47 +675,122 @@ export default function CharacterBuilderPage() {
             <Modal
               opened={libraryOpen}
               onClose={() => {
+                setDeleteId(null)
                 setLibraryOpen(false)
               }}
-              title='Saved characters'
+              title={deleting ? 'Delete saved character?' : 'Saved characters'}
               centered
             >
-              <Stack>
-                {library.characters.map((c) => (
+              {deleting ? (
+                <Stack>
+                  <Text size='sm'>
+                    Permanently delete <strong>{deleting.build.name || 'Unnamed character'}</strong> from this browser?
+                  </Text>
+                  <Group justify='flex-end'>
+                    <Button
+                      variant='default'
+                      data-autofocus
+                      onClick={() => {
+                        setDeleteId(null)
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      color='red'
+                      onClick={() => {
+                        removeCharacter(deleting.id)
+                        if (deleting.id === library.active) {
+                          setSelected(1)
+                          setTab('creation')
+                          setGroup('race')
+                          setBlocked(null)
+                        }
+                        setDeleteId(null)
+                      }}
+                    >
+                      Delete character
+                    </Button>
+                  </Group>
+                </Stack>
+              ) : (
+                <Stack>
+                  {library.characters.map((c) => (
+                    <Group key={c.id} gap='xs' wrap='nowrap'>
+                      <Button
+                        flex={1}
+                        miw={0}
+                        variant={c.id === library.active ? 'light' : 'default'}
+                        justify='space-between'
+                        rightSection={
+                          <Badge size='xs'>
+                            {c.build.levels.slice(0, 20).filter((l) => l.classId !== null).length}/20 heroic classes
+                          </Badge>
+                        }
+                        onClick={() => {
+                          open(c.id)
+                          setSelected(1)
+                          setGroup('race')
+                          setTab('creation')
+                          setLibraryOpen(false)
+                        }}
+                      >
+                        {c.build.name || 'Unnamed character'}
+                      </Button>
+                      <ActionIcon
+                        color='red'
+                        variant='subtle'
+                        size='lg'
+                        aria-label={'Delete ' + (c.build.name || 'Unnamed character')}
+                        title='Delete saved character'
+                        onClick={() => {
+                          setDeleteId(c.id)
+                        }}
+                      >
+                        <IconTrash size={17} />
+                      </ActionIcon>
+                    </Group>
+                  ))}
                   <Button
-                    key={c.id}
-                    variant={c.id === library.active ? 'light' : 'default'}
-                    justify='space-between'
-                    rightSection={
-                      <Badge size='xs'>
-                        {c.build.levels.slice(0, 20).filter((l) => l.classId !== null).length}/20 heroic classes
-                      </Badge>
-                    }
+                    variant='default'
                     onClick={() => {
-                      open(c.id)
+                      create({ ...build, name: build.name + ' (copy)' })
+                      setLibraryOpen(false)
+                    }}
+                  >
+                    Duplicate current character
+                  </Button>
+                  <Button
+                    leftSection={<IconPlus size={15} />}
+                    onClick={() => {
+                      create(newBuild())
                       setSelected(1)
                       setGroup('race')
                       setTab('creation')
                       setLibraryOpen(false)
                     }}
                   >
-                    {c.build.name || 'Unnamed character'}
+                    New character
                   </Button>
-                ))}
-                <Button
-                  leftSection={<IconPlus size={15} />}
-                  onClick={() => {
-                    create(newBuild())
-                    setSelected(1)
-                    setGroup('race')
-                    setTab('creation')
-                    setLibraryOpen(false)
-                  }}
-                >
-                  New character
-                </Button>
-              </Stack>
+                </Stack>
+              )}
             </Modal>
+            {quickStart && data && (
+              <QuickStart
+                data={data}
+                build={build}
+                close={() => {
+                  setQuickStart(false)
+                }}
+                create={(draft, enhancementLevel) => {
+                  create(draft)
+                  setQuickStart(false)
+                  setSelected(enhancementLevel ?? 1)
+                  setTab(enhancementLevel ? 'enhancements' : 'creation')
+                  setGroup('class')
+                }}
+              />
+            )}
             {notice && <Alert color='yellow'>{notice}</Alert>}
             {error && (
               <Alert color='red' title={error}>
@@ -868,7 +846,7 @@ export default function CharacterBuilderPage() {
                                   setSelected(n)
                                   const crossesTreeBoundary =
                                     n <= 20 !== heroic || n >= destinyUnlockLevel !== destiniesAvailable
-                                  if (!treeTab || !crossesTreeBoundary) setTab('training')
+                                  if (tab !== 'reaper' && (!treeTab || !crossesTreeBoundary)) setTab('training')
                                 }}
                               >
                                 {n}
@@ -964,11 +942,11 @@ export default function CharacterBuilderPage() {
                             build={build}
                             data={data}
                             s={training}
+                            plan={full}
                             kind={kind}
                             setGroup={setGroup}
                             visible={visible}
                             treeOptions={treeOptions}
-                            totalSpent={full?.spent}
                             update={(p) => {
                               save({ ...build, ...p })
                             }}

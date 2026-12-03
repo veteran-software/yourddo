@@ -1,6 +1,6 @@
 import { IconCheck, IconGitBranch, IconLock } from '@tabler/icons-react'
 import { TooltipHeader } from './TooltipHeader'
-import type { Catalog, Feature, Tree, TreeNode } from './catalog'
+import { rankCost, treeCurrency, type Catalog, type Feature, type Tree, type TreeNode } from './catalog'
 import { TreeNodeInfo } from './TreeNodeInfo'
 import styles from './builder.module.css'
 
@@ -27,13 +27,12 @@ export function TreeTooltipContent({
   reason?: string
   complete?: boolean
 }) {
-  const epic = tree.kind === 'epic-destiny'
   function costBadge(feature: Feature, label: string) {
-    const cost = epic ? feature.destinyPointCost : feature.apCost
+    const cost = rankCost(tree, feature)
     return (
       <span className={styles.tipCost}>
         <span>{label}</span>
-        <b>{cost === undefined ? 'Unpublished' : String(cost) + (epic ? ' DP' : ' AP')}</b>
+        <b>{cost === undefined ? 'Unpublished' : String(cost) + ' ' + treeCurrency(tree)}</b>
       </span>
     )
   }

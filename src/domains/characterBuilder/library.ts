@@ -7,15 +7,16 @@ interface Saved {
 }
 interface Library {
   active: number
+  nextId: number
   characters: Saved[]
 }
-function empty(): Library {
-  return { active: 1, characters: [{ id: 1, build: newBuild() }] }
+function empty(id = 1): Library {
+  return { active: id, nextId: id + 1, characters: [{ id, build: newBuild() }] }
 }
 function read(raw: string | null): Library {
   if (!raw) return empty()
   const value = JSON.parse(raw) as Partial<Library & Build>
-  if (value.levels) return { active: 1, characters: [{ id: 1, build: parseBuild(raw) }] }
+  if (value.levels) return { active: 1, nextId: 2, characters: [{ id: 1, build: parseBuild(raw) }] }
   if (!Array.isArray(value.characters) || !value.characters.length) throw Error('Invalid character library')
   const ids = new Set<number>()
   const characters = value.characters.map(({ id, build }) => {
@@ -24,7 +25,12 @@ function read(raw: string | null): Library {
     return { id, build: parseBuild(JSON.stringify(build)) }
   })
   if (typeof value.active !== 'number' || !ids.has(value.active)) throw Error('Invalid active character')
-  return { active: value.active, characters }
+  const nextId = Math.max(...ids) + 1
+  return {
+    active: value.active,
+    characters,
+    nextId: Number.isSafeInteger(value.nextId) ? Math.max(nextId, value.nextId ?? nextId) : nextId
+  }
 }
 export function useBuildLibrary() {
   const [library, setLibrary] = useState<Library>(empty),
@@ -51,21 +57,30 @@ export function useBuildLibrary() {
     setLibrary(next)
   }
   function save(build: Build) {
-    edit((current) => ({
-      active: entry.id,
-      characters: [...current.characters.filter((c) => c.id !== entry.id), { id: entry.id, build }].sort(
-        (a, b) => a.id - b.id
-      )
-    }))
+    edit((current) => {
+      if (!current.characters.some((c) => c.id === entry.id)) return current
+      return {
+        ...current,
+        active: entry.id,
+        characters: current.characters.map((c) => (c.id === entry.id ? { id: c.id, build } : c))
+      }
+    })
   }
   function create(build: Build) {
     edit((current) => {
-      const id = Math.max(...current.characters.map((c) => c.id)) + 1
-      return { active: id, characters: [...current.characters, { id, build }] }
+      const id = current.nextId
+      return { active: id, nextId: id + 1, characters: [...current.characters, { id, build }] }
+    })
+  }
+  function removeCharacter(id: number) {
+    edit((current) => {
+      const characters = current.characters.filter((c) => c.id !== id)
+      if (!characters.length) return empty(current.nextId)
+      return { ...current, characters, active: current.active === id ? characters[0].id : current.active }
     })
   }
   function open(id: number) {
     edit((current) => (current.characters.some((c) => c.id === id) ? { ...current, active: id } : current))
   }
-  return { library, build: entry.build, save, create, open, notice, setNotice }
+  return { library, build: entry.build, save, create, open, removeCharacter, notice, setNotice }
 }
