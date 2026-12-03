@@ -2,7 +2,6 @@ import { ActionIcon, Badge, Group, Paper, Text, Title } from '@mantine/core'
 import { IconMinus, IconPlus } from '@tabler/icons-react'
 import type { Build } from './model'
 import type { PointBuy } from './pointBuy'
-import { BuilderTooltip } from './BuilderTooltip'
 import styles from './builder.module.css'
 
 export function StartingAbilities({
@@ -61,13 +60,7 @@ export function StartingAbilities({
           <tbody>
             {rows.map(({ ability, purchased, modifier, score, cost, increaseCost }) => (
               <tr key={ability}>
-                <th scope='row'>
-                  <BuilderTooltip label={ability} inline>
-                    <abbr aria-label={ability} tabIndex={0}>
-                      {ability.slice(0, 3).toUpperCase()}
-                    </abbr>
-                  </BuilderTooltip>
-                </th>
+                <th scope='row'>{ability}</th>
                 <td>
                   <div className={styles.buyStep}>
                     <ActionIcon

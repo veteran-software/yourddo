@@ -17,7 +17,11 @@ const bindingLabels: Record<TroveHolding['binding'], string> = {
 }
 
 function storageLocation(location: string) {
-  const place = /\(([^)]+)\)$/.exec(location)?.[1] ?? location
+  // A character name can have its own parenthesized suffix before the storage label.
+  const opening = location.endsWith(')')
+    ? location.indexOf('(', location.lastIndexOf(')', location.length - 2) + 1)
+    : -1
+  const place = opening < 0 || opening === location.length - 2 ? location : location.slice(opening + 1, -1)
   return storageLocations.find((key) => place === key || place.startsWith(key + ' ·')) ?? 'Unknown'
 }
 

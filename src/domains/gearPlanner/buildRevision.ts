@@ -19,6 +19,12 @@ interface BuildHistory {
   comparison?: { before: BuildSnapshot; after: BuildSnapshot }
 }
 
+// Persisted snapshots use UTF-16 order so a locale change cannot appear as a gear change.
+function compareEffectLabels(a: string, b: string) {
+  if (a === b) return 0
+  return a < b ? -1 : 1
+}
+
 export function buildSnapshot(
   revision: DataRevision,
   setup: Pick<GearPlannerSetup, 'equipment' | 'slottedAugments' | 'importedCharacter'>,
@@ -69,7 +75,7 @@ export function buildSnapshot(
             '-piece · ' +
             (tier.isActive ? 'Active' : 'Inactive') +
             (requirement ? ' · ' + requirement : '')
-          return [title, ...tier.effects.map(formatGearPlannerSetEffect).sort()].join('\n')
+          return [title, ...tier.effects.map(formatGearPlannerSetEffect).sort(compareEffectLabels)].join('\n')
         })
       sections['Set tiers'].push([key, { text: tiers.join('\n\n') || 'No published tiers' }])
     }
@@ -79,7 +85,7 @@ export function buildSnapshot(
 }
 
 function effectLabels(effects: readonly GearPlannerEffectSource[]) {
-  return effects.map(({ effect }) => formatGearPlannerSetEffect(effect)).sort()
+  return effects.map(({ effect }) => formatGearPlannerSetEffect(effect)).sort(compareEffectLabels)
 }
 
 export function trackBuildSnapshot(history: BuildHistory | undefined, current: BuildSnapshot): BuildHistory {

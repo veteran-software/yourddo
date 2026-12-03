@@ -195,7 +195,7 @@ export function parseBuild(raw: string): Build {
         l && (l.classId === null || integer(l.classId)) && Array.isArray(l.decisions) && l.decisions.every(decision)
     )
   )
-    throw Error('Unrecognized character build')
+    throw new Error('Unrecognized character build')
   // Older budgets and flat past-life feats cannot identify individual reincarnation events.
   const { pointBuy: _legacyBudget, ...build } = b
   return {

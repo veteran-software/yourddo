@@ -115,7 +115,9 @@ export function characterExport(build: Build, data: Catalog, sheet: Sheet) {
     if (spent.size)
       skills.push({
         level: n,
-        value: listLines([...spent].map(([id, points]) => skillName(id) + ' ' + String(points)).sort())
+        value: listLines(
+          [...spent].map(([id, points]) => skillName(id) + ' ' + String(points)).sort((a, b) => a.localeCompare(b))
+        )
       })
   }
 
@@ -196,7 +198,7 @@ export function characterExport(build: Build, data: Catalog, sheet: Sheet) {
   const pastLives = [...Map.groupBy(build.pastLives, (id) => id)].map(
     ([id, copies]) => (data.feats.get(id)?.name ?? 'Unknown past life') + times(copies.length)
   )
-  if (pastLives.length) section('Past lives', [listLines(pastLives.sort())])
+  if (pastLives.length) section('Past lives', [listLines(pastLives.sort((a, b) => a.localeCompare(b)))])
   const body = blocks.join('\n\n')
   const fence = '```'
   const discordBlock = (text: string) => fence + '\n' + text + '\n' + fence

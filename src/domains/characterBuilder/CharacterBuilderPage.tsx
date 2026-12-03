@@ -806,9 +806,8 @@ export default function CharacterBuilderPage() {
                             >
                               <button
                                 type='button'
-                                aria-label={'Level ' + String(n)}
-                                aria-invalid={issue ? true : undefined}
-                                aria-description={notes || undefined}
+                                aria-label={['Level ' + String(n), notes].filter(Boolean).join(' · ')}
+                                data-invalid={!!issue || undefined}
                                 data-incomplete={!!missing || undefined}
                                 aria-current={selected === n ? 'step' : undefined}
                                 data-trained={!!cls || l.decisions.length > 0 || undefined}

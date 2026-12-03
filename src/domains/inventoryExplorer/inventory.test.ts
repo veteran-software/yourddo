@@ -3,6 +3,17 @@ import { TroveSnapshot } from '../gearPlanner/trove'
 import { filterInventory, inventoryEntries } from './inventory'
 
 describe('Inventory Explorer', () => {
+  it('reads the final storage label after a character alias and tolerates incomplete imports', () => {
+    const inventory = new TroveSnapshot()
+    inventory.set('item', ['Robin (Main) (Bank · Vault)', 'Robin (Inventory', 'Robin ()', 'Equipped'])
+    expect(inventoryEntries(inventory)[0].rows.map((row) => row.storage)).toEqual([
+      'Bank',
+      'Unknown',
+      'Unknown',
+      'Equipped'
+    ])
+  })
+
   it('totals the visible stock and leaves earlier imports with unknown quantities', () => {
     const inventory = new TroveSnapshot()
     inventory.record('Magic Item Essence', 'Robin (Inventory)', 'Robin', 7, 'BtC')

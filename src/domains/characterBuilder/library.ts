@@ -17,14 +17,14 @@ function read(raw: string | null): Library {
   if (!raw) return empty()
   const value = JSON.parse(raw) as Partial<Library & Build>
   if (value.levels) return { active: 1, nextId: 2, characters: [{ id: 1, build: parseBuild(raw) }] }
-  if (!Array.isArray(value.characters) || !value.characters.length) throw Error('Invalid character library')
+  if (!Array.isArray(value.characters) || !value.characters.length) throw new Error('Invalid character library')
   const ids = new Set<number>()
   const characters = value.characters.map(({ id, build }) => {
-    if (!Number.isSafeInteger(id) || id < 1 || ids.has(id)) throw Error('Invalid character ID')
+    if (!Number.isSafeInteger(id) || id < 1 || ids.has(id)) throw new Error('Invalid character ID')
     ids.add(id)
     return { id, build: parseBuild(JSON.stringify(build)) }
   })
-  if (typeof value.active !== 'number' || !ids.has(value.active)) throw Error('Invalid active character')
+  if (typeof value.active !== 'number' || !ids.has(value.active)) throw new Error('Invalid active character')
   const nextId = Math.max(...ids) + 1
   return {
     active: value.active,

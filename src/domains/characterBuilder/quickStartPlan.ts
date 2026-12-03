@@ -267,7 +267,7 @@ function planTree(build: Build, data: Catalog, plan: TreePlan, reserve: number, 
   for (;;) {
     const s = calculate(build, data, lastHeroicLevel)
     const issue = s.issues[0]
-    if (issue) throw Error('Level ' + String(issue.level) + ': ' + issue.reason)
+    if (issue) throw new Error('Level ' + String(issue.level) + ': ' + issue.reason)
     if (
       goals.every((g) => s.ownedChoices.has(g.choice) && s.ranks.has(String(tree.id) + '/' + String(g.node.location)))
     )
@@ -368,7 +368,7 @@ function planTree(build: Build, data: Catalog, plan: TreePlan, reserve: number, 
         (a.mandatory ? a.cost - b.cost : b.cost - a.cost)
     )
     const next = eligible[0]
-    if (!next) throw Error(tree.name + ': ' + blocker)
+    if (!next) throw new Error(tree.name + ': ' + blocker)
     if (next.draft) {
       build.levels = next.draft.levels
       build.abilities = next.draft.abilities
@@ -452,7 +452,7 @@ function planDraft(source: Build, data: Catalog, o: QuickStartOptions) {
     if (!ability) continue
     for (;;) {
       const buy = startingPointBuy(b, race, iconic)
-      if (buy.remaining === null) throw Error(buy.reason)
+      if (buy.remaining === null) throw new Error(buy.reason)
       const cost = buy.rows.find((r) => r.ability === ability)?.increaseCost
       if (!cost || cost > buy.remaining) break
       b.abilities[ability]++
@@ -469,7 +469,7 @@ function planDraft(source: Build, data: Catalog, o: QuickStartOptions) {
       l.decisions.flatMap((d) => (d.kind === 'rank' && data.treeIndex.get(d.tree)?.kind === 'class' ? [d.tree] : []))
     )
     const needed = [...new Set([...trained, ...trees.keys()])]
-    if (needed.length > maxClassTrees) throw Error('These goals need more than three class tree slots.')
+    if (needed.length > maxClassTrees) throw new Error('These goals need more than three class tree slots.')
     b.classTrees = [...new Set([...needed, ...(b.classTrees ?? [])])].slice(0, maxClassTrees)
   }
   const baseline = calculate(b, data, lastHeroicLevel)
@@ -541,7 +541,7 @@ function planDraft(source: Build, data: Catalog, o: QuickStartOptions) {
   const laterAP = savedPlan.ordinarySpent - baseline.ordinarySpent
   const available = baseline.pools['Ordinary AP'] - laterAP
   if (required > available) {
-    throw Error(
+    throw new Error(
       'These goals need at least ' +
         String(required) +
         ' unspent AP (' +
@@ -582,7 +582,7 @@ function planDraft(source: Build, data: Catalog, o: QuickStartOptions) {
   const enhancementLevels = scheduleEnhancements(b, data, paths)
   const sheet = calculate(b, data)
   const issue = sheet.issues[0]
-  if (issue) throw Error('Level ' + String(issue.level) + ': ' + issue.reason)
+  if (issue) throw new Error('Level ' + String(issue.level) + ': ' + issue.reason)
   const feats = b.levels.flatMap((l, i) =>
     l.decisions.flatMap((d, index) =>
       d.kind === 'feat' && index >= source.levels[i].decisions.length

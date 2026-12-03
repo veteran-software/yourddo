@@ -108,7 +108,10 @@ export function SheetDefenses({
             if (!cls?.spellcasting) return null
             const choices = castingAbilities(cls.spellcasting, 'dc')
             if (!choices.length) return null
-            const best = choices.reduce((a, b) => ((totals.get(b)?.total ?? 0) > (totals.get(a)?.total ?? 0) ? b : a))
+            const best = choices.reduce(
+              (a, b) => ((totals.get(b)?.total ?? 0) > (totals.get(a)?.total ?? 0) ? b : a),
+              choices[0]
+            )
             return (
               <Text key={id} className={styles.statNote} size='xs'>
                 {cls.name} spell DC ability · {best} (

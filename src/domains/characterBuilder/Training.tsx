@@ -14,6 +14,7 @@ import { castingChoiceNames, resolveCasting, type Catalog, type Feature, type Na
 import { abilities, type Build, type Decision, type Level, type Slot } from './model'
 import { featVariant, skillScore, skillTraining, type Sheet } from './sheet'
 import { Picker } from './controls'
+import { BuilderInfoModal } from './BuilderInfoModal'
 import { BuilderTooltip } from './BuilderTooltip'
 import { TooltipHeader } from './TooltipHeader'
 import { GameIcon } from './artwork'
@@ -581,6 +582,7 @@ export function Training({
     cls && !s.classOptions.some((c) => c.id === cls.id)
       ? [{ ...cls, disabled: true }, ...s.classOptions]
       : s.classOptions
+  const [grantInfo, setGrantInfo] = useState<Feature>()
   const grants = [...s.automatic].filter(([, levels]) => levels.includes(s.level))
   return (
     <Stack gap='sm'>
@@ -626,20 +628,36 @@ export function Training({
               const f = data.feats.get(id)
               if (!f) return <li key={id}>{id}</li>
               return (
-                <TrainingTooltip
-                  key={id}
-                  entry={f}
-                  subtitle='Granted feat'
-                  fallback={<IconSword size={22} aria-hidden />}
-                >
-                  <li tabIndex={0}>
-                    <GameIcon id={f.iconId} size={17} />
-                    {f.name}
-                  </li>
-                </TrainingTooltip>
+                <li key={id}>
+                  <TrainingTooltip entry={f} subtitle='Granted feat' fallback={<IconSword size={22} aria-hidden />}>
+                    <button
+                      type='button'
+                      aria-haspopup='dialog'
+                      onClick={() => {
+                        setGrantInfo(f)
+                      }}
+                    >
+                      <GameIcon id={f.iconId} size={17} />
+                      {f.name}
+                    </button>
+                  </TrainingTooltip>
+                </li>
               )
             })}
           </ul>
+          <BuilderInfoModal
+            title={grantInfo?.name}
+            context='Granted feat'
+            art={<GameIcon id={grantInfo?.iconId} size={32} />}
+            close={() => {
+              setGrantInfo(undefined)
+            }}
+            closeLabel='Close feat details'
+          >
+            <Text size='sm' style={{ whiteSpace: 'pre-line' }}>
+              {(grantInfo?.description ?? '').trim() || 'Description unavailable.'}
+            </Text>
+          </BuilderInfoModal>
         </section>
       )}
       {!canTrain && (

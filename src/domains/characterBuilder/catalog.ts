@@ -301,10 +301,10 @@ async function readFiles<T>(files: string[], read: (path: string) => Promise<T>)
 export async function loadCharacterCatalog(read: ReadFile = loadDatasetFile) {
   const root = 'character-builder/'
   const manifest = await read<{ system: string; resources: Record<string, string> }>(root + 'manifest.json')
-  if (manifest.system !== 'character-builder') throw Error('Unexpected character package')
+  if (manifest.system !== 'character-builder') throw new Error('Unexpected character package')
   const paths = new Set(Object.values(manifest.resources))
   function file<T>(path: string) {
-    if (!paths.has(path)) throw Error('Unpublished character resource ' + path)
+    if (!paths.has(path)) throw new Error('Unpublished character resource ' + path)
     return read<T>(root + path)
   }
   const index = (key: string) => file<Index[]>(manifest.resources[key])
@@ -320,7 +320,7 @@ export async function loadCharacterCatalog(read: ReadFile = loadDatasetFile) {
     return new Map(
       entries.map((e) => {
         const row = groups.get(e.file)?.get(e.id)
-        if (!row || !Number.isSafeInteger(row.id)) throw Error('Missing ' + e.name + ' in ' + e.file)
+        if (!row || !Number.isSafeInteger(row.id)) throw new Error('Missing ' + e.name + ' in ' + e.file)
         return [e.id, { ...e, ...row }]
       })
     )
@@ -353,7 +353,7 @@ export async function loadCharacterCatalog(read: ReadFile = loadDatasetFile) {
     file<SheetRules>(manifest.resources['character-sheet-rules'])
   ])
   if (sheetRules.abilityModifierRounding !== 'floor' || sheetRules.fractionalRounding !== 'truncateTowardZero')
-    throw Error('Unsupported character sheet rounding rule')
+    throw new Error('Unsupported character sheet rounding rule')
   const durability = feats.get(heroicDurabilityId)
   if (durability)
     durability.description =
@@ -391,9 +391,9 @@ export async function loadCharacterCatalog(read: ReadFile = loadDatasetFile) {
     },
     async loadTree(id: number) {
       const entry = treeIndex.get(id)
-      if (!entry) throw Error('Unknown tree ' + String(id))
+      if (!entry) throw new Error('Unknown tree ' + String(id))
       const tree = await file<Tree>(entry.file)
-      if (tree.id !== id) throw Error('Mismatched tree ID')
+      if (tree.id !== id) throw new Error('Mismatched tree ID')
       return { ...entry, ...tree }
     }
   }

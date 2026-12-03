@@ -543,7 +543,7 @@
   font-weight: 700;
 }
 .levelNumbers button[data-incomplete],
-.levelNumbers button[aria-invalid='true'] {
+.levelNumbers button[data-invalid='true'] {
   border-bottom: 2px dashed var(--mantine-color-error);
 }
 @media (max-width: 42em) {
@@ -828,9 +828,6 @@
 .buyTable th:first-child {
   text-align: start;
 }
-.buyTable abbr {
-  text-decoration: none;
-}
 .buyStep {
   display: flex;
   align-items: center;
@@ -867,7 +864,13 @@
   max-height: 7rem;
   overflow-y: auto;
 }
-.levelGrants li {
+.levelGrants button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 0.22rem;

@@ -74,6 +74,6 @@ export function pastLifeProgress(data: Catalog, saved: number[]) {
 
 export function setPastLifeCount(saved: number[], row: PastLifeRow, count: number) {
   const previous = saved.filter((id) => !row.ids.includes(id))
-  const next = row.ids.length > 1 ? row.ids.slice(0, count) : Array<number>(count).fill(row.ids[0])
+  const next = row.ids.length > 1 ? row.ids.slice(0, count) : new Array<number>(count).fill(row.ids[0])
   return [...previous, ...next]
 }

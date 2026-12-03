@@ -44,7 +44,7 @@ export function snapshotCharacter(
 ): ReturnType<typeof snapshotSheet> {
   // The loadout owns equipment HP and armor. Capture the conditional PRR with its armor requirement.
   const sheet = calculate({ ...build, equipmentHP: 0, mediumArmorEquipped: true }, catalog, level, true)
-  if (!sheet.classes.size) throw Error('Choose a character with a trained class at this level.')
+  if (!sheet.classes.size) throw new Error('Choose a character with a trained class at this level.')
   return snapshotSheet(sourceId, build, level, catalog, sheet, aliases)
 }
 
