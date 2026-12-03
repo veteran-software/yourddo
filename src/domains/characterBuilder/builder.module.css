@@ -1002,9 +1002,14 @@
   position: sticky;
   bottom: 0;
   z-index: 2;
-  padding-block: 0.65rem;
+  padding: 0.65rem clamp(0.875rem, 2vw, 1.25rem);
   background: var(--mantine-color-body);
   border-top: 1px solid var(--app-border);
+}
+@media (max-width: 30em) {
+  .quickFooter button {
+    flex: 1 1 auto;
+  }
 }
 
 .modifierControl {

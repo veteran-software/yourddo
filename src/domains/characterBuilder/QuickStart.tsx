@@ -252,7 +252,7 @@ function QuickStartForm({
             </section>
           )}
           <Text size='sm'>You can spend the remaining points and choose feats and spells in the builder.</Text>
-          <Group justify='space-between'>
+          <Group justify='flex-end' gap='xs' className={styles.quickFooter}>
             <Button
               variant='default'
               onClick={() => {
@@ -458,7 +458,7 @@ function QuickStartForm({
               {error}
             </Alert>
           )}
-          <Group justify='flex-end' className={styles.quickFooter}>
+          <Group justify='flex-end' gap='xs' className={styles.quickFooter}>
             <Button variant='default' onClick={close}>
               Cancel
             </Button>
