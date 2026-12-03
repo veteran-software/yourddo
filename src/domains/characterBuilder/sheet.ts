@@ -203,6 +203,12 @@ function featAlignmentProblem(p: Requirements | undefined, alignment: string) {
     if (trait && alignment.split(' ').includes(trait)) return 'Excludes ' + trait + ' alignment'
   }
 }
+export function ownsPrerequisite(id: number, s: Sheet, data: Catalog) {
+  const feat = data.feats.get(id)
+  // Celestial Spirit requires the passive record of the purchased Aura of Menace core.
+  const ownedPassive = id === 1879212842 && feat?.baseFeatId !== undefined && s.ownedChoices.has(feat.baseFeatId)
+  return s.feats.has(id) || s.ownedChoices.has(id) || ownedPassive || !!ownedWeaponProficiency(feat, s, data)
+}
 function prerequisite(
   p: Requirements | undefined,
   s: Sheet,
@@ -211,8 +217,7 @@ function prerequisite(
   eligibleClassIds: readonly number[] = []
 ) {
   if (!p) return
-  const owns = (id: number) =>
-    s.feats.has(id) || s.ownedChoices.has(id) || !!ownedWeaponProficiency(data.feats.get(id), s, data)
+  const owns = (id: number) => ownsPrerequisite(id, s, data)
   const names = (ids: number[]) => [...new Set(ids.map((id) => requirementName(id, data)))].join(', ')
   if (p.characterLevel && s.level < p.characterLevel) return 'Requires character level ' + String(p.characterLevel)
   // A published class option can require base-class levels while explicitly admitting its archetype.

@@ -621,6 +621,122 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(sheet.capstone?.id).toBe(goals.find((g) => g.node.tier === 0)?.tree.id)
     expect(goals.every((g) => sheet.ownedChoices.has(g.choice))).toBe(true)
   })
+  it('trains Kensei prerequisite feats at their first legal levels and reserves AP for a second tree', async () => {
+    const entries = [...data.treeIndex.values()].filter((t) => t.classIds?.includes(fighter) && t.kind === 'class')
+    const trees = await Promise.all(entries.map((t) => data.loadTree(t.id)))
+    const catalog = { ...data, trees: new Map(trees.map((t) => [t.id, t])) }
+    const kensei = trees.find((t) => t.name.startsWith('Kensei'))
+    const stalwart = trees.find((t) => t.name.startsWith('Stalwart'))
+    if (!kensei || !stalwart) throw Error('Missing Fighter trees')
+    const master = kensei.nodes.find((n) => n.name === 'Weapon Master')
+    const core = stalwart.nodes.find((n) => n.tier === 0 && n.pointsSpentInTree === 40)
+    if (!master || !core || master.ranks[0].choices[0].apCost === undefined) throw Error('Missing Fighter goals')
+    const goals = [
+      { tree: kensei, node: master, choice: master.ranks[0].choices[0].id },
+      { tree: stalwart, node: core, choice: core.ranks[0].choices[0].id }
+    ]
+    const settings = {
+      raceId: 1879048432,
+      classId: fighter,
+      primary: null,
+      secondary: null,
+      increases: null,
+      skills: [],
+      through: 20,
+      goals
+    }
+    const base = newBuild()
+    const draft = previewQuickStart(base, catalog, settings)
+    expect(draft.sheet.issues).toEqual([])
+    expect(draft.feats.map(({ level, name }) => [level, name])).toEqual([
+      [1, 'Weapon Focus: Piercing Weapons'],
+      [4, 'Weapon Specialization: Piercing Weapons'],
+      [8, 'Greater Weapon Focus: Piercing Weapons']
+    ])
+    expect(draft.sheet.spent.get(kensei.id)).toBe(30 + master.ranks[0].choices[0].apCost)
+    expect(draft.sheet.spent.get(stalwart.id)).toBe(41)
+    expect(previewQuickStart(draft.build, catalog, settings).feats).toEqual([])
+    expect(base).toEqual(newBuild())
+    const handPicked = newBuild()
+    handPicked.levels[0].decisions.push({ kind: 'feat', slot: 'Class', id: 1879062515 })
+    const repeat = previewQuickStart(handPicked, catalog, { ...settings, goals: [...goals].reverse() })
+    expect(repeat.feats.map((f) => f.name)).toEqual([
+      'Weapon Specialization: Slashing Weapons',
+      'Greater Weapon Focus: Slashing Weapons'
+    ])
+    expect(repeat.build.levels[0].decisions).toContainEqual(handPicked.levels[0].decisions[0])
+    expect(repeat.sheet.issues).toEqual([])
+    const third = trees.find((t) => t.id !== kensei.id && t.id !== stalwart.id)
+    if (!third) throw Error('Missing Vanguard tree')
+    const node = third.nodes.find((n) => n.tier === 3 && n.ranks[0].choices.length === 1)
+    if (!node) throw Error('Missing Vanguard goal')
+    const existing = previewQuickStart(newBuild(), catalog, {
+      ...settings,
+      goals: [{ tree: third, node, choice: node.ranks[0].choices[0].id }]
+    }).build
+    expect(() => previewQuickStart(existing, catalog, settings)).toThrow(/AP available at level 20/)
+    const tight = structuredClone(existing)
+    const budget = (draft.sheet.spent.get(kensei.id) ?? 0) + 41
+    while (calculate(tight, catalog, 20).pools['Ordinary AP'] < budget) tight.levels[19].decisions.pop()
+    const noWeakness = third.nodes.find((n) => n.name === 'No Weakness')
+    if (!noWeakness) throw Error('Missing Vanguard filler')
+    const priorRank =
+      calculate(tight, catalog, 20).ranks.get(String(third.id) + '/' + String(noWeakness.location))?.rank ?? 0
+    tight.levels[19].decisions.push({
+      kind: 'rank',
+      tree: third.id,
+      location: noWeakness.location,
+      rank: priorRank + 1,
+      choice: noWeakness.ranks[priorRank].choices[0].id,
+      pool: 'Ordinary AP'
+    })
+    expect(calculate(tight, catalog, 20).pools['Ordinary AP']).toBe(budget)
+    const exact = previewQuickStart(tight, catalog, settings)
+    expect(exact.sheet.pools['Ordinary AP']).toBe(0)
+    expect(exact.sheet.issues).toEqual([])
+  })
+  it.each([
+    ['Swashbuckler', 'Thread the Needle'],
+    ['Warchanter', 'Skaldic Scream'],
+    ['Kensei', 'Alacrity'],
+    ['Renegade Mastermaker', 'Mass Unbreakable Forcefield'],
+    ['Enlightened Spirit', 'Ultimate Enlightenment'],
+    ['Henshin Mystic', 'Every Light Casts a Shadow']
+  ])('satisfies the feat, skill, and spending prerequisites for %s: %s', async (name, target) => {
+    const index = [...data.treeIndex.values()].find((t) => t.kind === 'class' && t.name.startsWith(name))
+    if (!index?.classIds?.[0]) throw Error('Missing class tree ' + name)
+    const tree = await data.loadTree(index.id)
+    const catalog = { ...data, trees: new Map(data.trees).set(tree.id, tree) }
+    const node = tree.nodes.find((n) => n.ranks[0].choices.some((f) => f.name === target))
+    const choice = node?.ranks[0].choices.find((f) => f.name === target)
+    if (!node || !choice) throw Error('Missing goal ' + target)
+    const settings = {
+      raceId: 1879048432,
+      classId: index.classIds[0],
+      primary: 'Charisma',
+      secondary: 'Constitution',
+      increases: null,
+      skills: [],
+      through: 20,
+      goals: [{ tree, node, choice: choice.id }]
+    }
+    const draft = previewQuickStart(newBuild(), catalog, settings)
+    expect(draft.sheet.issues).toEqual([])
+    expect(draft.sheet.ownedChoices.has(choice.id)).toBe(true)
+    if (name === 'Swashbuckler') {
+      expect(draft.feats.some((f) => f.name === 'Precision')).toBe(true)
+      expect(draft.build.abilities.Dexterity).toBe(13)
+    }
+    if (name === 'Warchanter') expect(draft.training.reduce((sum, l) => sum + l.performPoints, 0)).toBe(4)
+    if (name === 'Henshin Mystic')
+      expect(draft.feats).toContainEqual({
+        level: 3,
+        name: 'Philosophy: Path of Harmonious Balance',
+        slot: 'Class',
+        provisional: true
+      })
+    if (node.tier === 0) expect(draft.sheet.spent.get(tree.id)).toBe(41)
+  })
   it('counts Arcane Trickster levels for Tier 5 and capstone purchases in its class trees', async () => {
     const trickster = 1879301942
     const entries = [...data.treeIndex.values()].filter((t) => t.kind === 'class' && t.classIds?.includes(trickster))

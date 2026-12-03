@@ -1,7 +1,8 @@
-import type { Catalog, Feature, Tree, TreeNode } from './catalog'
-import { maxClassTrees, type Build, type Decision } from './model'
+import type { Catalog, Feature, Requirements, Tree, TreeNode } from './catalog'
+import { maxClassTrees, type Build, type Decision, type Slot } from './model'
+import { linkedRequirements } from './linkedRequirements'
 import { startingPointBuy } from './pointBuy'
-import { calculate, eligibleAlignments, rankPurchase, skillTraining } from './sheet'
+import { calculate, eligibleAlignments, ownsPrerequisite, rankPurchase, skillTraining, type Sheet } from './sheet'
 
 export const quickStartEnhancementLevel = 20
 
@@ -21,23 +22,128 @@ export interface QuickStartOptions {
   goals: EnhancementGoal[]
 }
 
-function planTree(build: Build, data: Catalog, tree: Tree, goals: EnhancementGoal[]) {
-  const purchases: string[] = []
+function missingFeats(p: Requirements | undefined, sheet: Sheet, data: Catalog) {
+  const owns = (id: number) => ownsPrerequisite(id, sheet, data)
+  const groups = (p?.allOfFeatIds ?? []).filter((id) => !owns(id)).map((id) => [id])
+  if (p?.anyOfFeatIds?.length && !p.anyOfFeatIds.some(owns)) groups.push(p.anyOfFeatIds)
+  return groups
+}
+
+interface FeatPick {
+  level: number
+  id: number
+  slot: Slot
+}
+
+// Trial branches share untouched levels. A rejected feat or slot cannot change the draft.
+function addFeat(build: Build, { level, id, slot }: FeatPick): Build {
+  return {
+    ...build,
+    levels: build.levels.map((l, i) =>
+      i === level - 1 ? { ...l, decisions: [...l.decisions, { kind: 'feat', id, slot }] } : l
+    )
+  }
+}
+
+function prerequisiteFeats(build: Build, groups: number[][], data: Catalog, allowPointBuy: boolean) {
+  const options = new WeakMap<Build, Map<number, Sheet>>()
+  const slots: Slot[] = ['Class', 'Racial choice', 'Creation bonus', 'General']
+  function earliestPick(draft: Build, id: number) {
+    const cached = options.get(draft) ?? new Map<number, Sheet>()
+    options.set(draft, cached)
+    for (let level = 1; level <= quickStartEnhancementLevel; level++) {
+      const at = cached.get(level) ?? calculate(draft, data, level, false, true)
+      cached.set(level, at)
+      // At the same level, prefer a confirmed, restricted award to a general feat slot.
+      const eligible = slots.filter((s) => at.featOptions.get(s)?.some((f) => f.id === id))
+      const slot = eligible.find((s) => !at.provisionalSlots.has(s)) ?? eligible[0]
+      if (!slot) continue
+      const trained = addFeat(draft, { level, slot, id })
+      if (!calculate(trained, data).issues.length) return { draft: trained, level }
+    }
+  }
+  interface Result {
+    draft: Build
+    count: number
+    level: number
+  }
+  function train(
+    current: Build,
+    requirements: number[][],
+    ancestors: number[],
+    allowAbilitySpend: boolean
+  ): Result | undefined {
+    let result = { draft: current, count: 0, level: 0 }
+    for (const ids of requirements) {
+      const sheet = calculate(result.draft, data, quickStartEnhancementLevel)
+      if (ids.some((id) => ownsPrerequisite(id, sheet, data))) continue
+      let best: Result | undefined
+      for (const id of ids) {
+        const f = data.feats.get(id)
+        if (!f || f.hidden || ancestors.includes(id)) continue
+        const chain = train(
+          result.draft,
+          missingFeats(f.prerequisites, sheet, data),
+          [...ancestors, id],
+          allowAbilitySpend
+        )
+        if (!chain) continue
+        let draft = chain.draft
+        let pick = earliestPick(draft, id)
+        const min = f.prerequisites?.minimumAbilityScore
+        if (!pick && allowAbilitySpend && min) {
+          const iconic = data.classes.get(draft.iconicId ?? -1)
+          const race = data.races.get(iconic?.raceId ?? draft.raceId ?? -1)
+          let buy = startingPointBuy(draft, race, iconic)
+          while (!pick) {
+            const row = buy.rows.find((r) => r.ability === min.ability)
+            if (
+              !row?.increaseCost ||
+              row.score >= min.score ||
+              buy.remaining === null ||
+              row.increaseCost > buy.remaining
+            )
+              break
+            draft = { ...draft, abilities: { ...draft.abilities, [min.ability]: row.purchased + 1 } }
+            pick = earliestPick(draft, id)
+            buy = startingPointBuy(draft, race, iconic)
+          }
+        }
+        if (!pick) continue
+        const count = chain.count + 1
+        if (!best || pick.level < best.level || (pick.level === best.level && count < best.count))
+          best = { ...pick, count }
+        if (best.level === 1 && best.count === 1) break
+      }
+      if (!best) return
+      result = { ...best, count: result.count + best.count }
+    }
+    return result
+  }
+  return (train(build, groups, [], false) ?? (allowPointBuy ? train(build, groups, [], true) : undefined))?.draft
+}
+
+function treePlan(tree: Tree, goals: EnhancementGoal[], baseline: Sheet, data: Catalog) {
   const required = new Map<number, number>()
   const requiredChoices = new Set<number>()
   const excludedChoices = new Set<number>()
+  const alternatives: number[][] = []
   function collect(n: TreeNode, rank: number, choiceId?: number) {
     const seen = (required.get(n.location) ?? 0) >= rank
     if (seen && (choiceId === undefined || requiredChoices.has(choiceId))) return
     required.set(n.location, Math.max(rank, required.get(n.location) ?? 0))
     if (choiceId !== undefined) requiredChoices.add(choiceId)
-    for (const location of n.prerequisiteLocations ?? []) {
+    for (const { location, rank: parentRank } of linkedRequirements(tree, n, rank)) {
       const parent = tree.nodes.find((candidate) => candidate.location === location)
-      if (parent) collect(parent, 1)
+      if (parent) collect(parent, parentRank)
     }
     for (const r of n.ranks.filter((entry) => entry.rank <= rank)) {
       const selected = r.choices.length === 1 ? r.choices[0] : r.choices.find((c) => c.id === choiceId)
-      for (const id of selected?.prerequisites?.excludedFeatIds ?? []) excludedChoices.add(id)
+      if (selected?.prerequisites?.anyOfFeatIds?.length) alternatives.push(selected.prerequisites.anyOfFeatIds)
+      for (const id of selected?.prerequisites?.excludedFeatIds ?? []) {
+        // A self-exclusion prevents buying the rank twice. Its first purchase is legal.
+        if (id !== selected?.id) excludedChoices.add(id)
+      }
       for (const id of selected?.prerequisites?.allOfFeatIds ?? []) {
         for (const parent of tree.nodes) {
           const upstream = parent.ranks.find((v) => v.choices.some((c) => c.id === id))
@@ -49,21 +155,76 @@ function planTree(build: Build, data: Catalog, tree: Tree, goals: EnhancementGoa
   for (const goal of goals) collect(goal.node, 1, goal.choice)
   function compatible(choice: Feature) {
     return (
-      !excludedChoices.has(choice.id) && !choice.prerequisites?.excludedFeatIds?.some((id) => requiredChoices.has(id))
+      !excludedChoices.has(choice.id) &&
+      !choice.prerequisites?.excludedFeatIds?.some((id) => id !== choice.id && requiredChoices.has(id))
     )
   }
   const firstCore = tree.nodes.find(
     (n) =>
       n.tier === 0 &&
       !n.pointsSpentInTree &&
-      n.ranks[0]?.choices.some(
-        (c) =>
-          compatible(c) &&
-          !c.prerequisites?.allOfFeatIds?.length &&
-          !c.prerequisites?.classLevels?.some((v) => v.level > 1)
-      )
+      n.ranks[0]?.choices.some((c) => compatible(c) && !c.prerequisites?.classLevels?.some((v) => v.level > 1))
   )
   if (firstCore) collect(firstCore, 1)
+  for (const ids of alternatives) {
+    if (ids.some((id) => ownsPrerequisite(id, baseline, data) || requiredChoices.has(id))) continue
+    const parent = tree.nodes
+      .flatMap((n) =>
+        n.ranks.flatMap((r) =>
+          r.choices
+            .filter((choice) => ids.includes(choice.id) && compatible(choice))
+            .map((choice) => ({ n, r, choice }))
+        )
+      )
+      .find(({ n, r, choice }) => {
+        const bought = baseline.ranks.get(String(tree.id) + '/' + String(n.location))
+        return (
+          (!bought || bought.rank < r.rank || bought.choice === choice.id) &&
+          !r.choices.some((c) => requiredChoices.has(c.id) && c.id !== choice.id)
+        )
+      })
+    if (parent) collect(parent.n, parent.r.rank, parent.choice.id)
+  }
+  let performRanks = 0
+  for (const n of tree.nodes) {
+    for (const r of n.ranks.slice(0, required.get(n.location) ?? 0)) {
+      const specific = r.choices.filter((c) => requiredChoices.has(c.id))
+      const choices = specific.length ? specific : r.choices.filter(compatible)
+      if (choices.length)
+        performRanks = Math.max(performRanks, Math.min(...choices.map((c) => c.prerequisites?.performRanks ?? 0)))
+    }
+  }
+  return { tree, goals, required, requiredChoices, compatible, firstCore, performRanks }
+}
+
+type TreePlan = ReturnType<typeof treePlan>
+
+// Each required purchase can pay toward later gates, but cannot pay toward its own gate.
+function minimumAP(plan: TreePlan, sheet: Sheet, next?: Extract<Decision, { kind: 'rank' }>, cost = 0) {
+  const { tree, required, requiredChoices, compatible } = plan
+  const spent = sheet.spent.get(tree.id) ?? 0
+  let total = spent + cost
+  const nodes = tree.nodes
+    .filter((n) => required.has(n.location))
+    .sort((a, b) => (a.pointsSpentInTree ?? 0) - (b.pointsSpentInTree ?? 0))
+  for (const n of nodes) {
+    const owned =
+      next?.location === n.location
+        ? next.rank
+        : (sheet.ranks.get(String(tree.id) + '/' + String(n.location))?.rank ?? 0)
+    for (const r of n.ranks) {
+      if (r.rank <= owned || r.rank > (required.get(n.location) ?? 0)) continue
+      const specific = r.choices.filter((c) => requiredChoices.has(c.id))
+      const costs = (specific.length ? specific : r.choices).filter(compatible).flatMap((c) => c.apCost ?? [])
+      total = Math.max(total, n.pointsSpentInTree ?? 0) + (costs.length ? Math.min(...costs) : 0)
+    }
+  }
+  return total - spent
+}
+
+function planTree(build: Build, data: Catalog, plan: TreePlan, reserve: number, tierFiveTree: number | undefined) {
+  const { tree, goals, required, requiredChoices, compatible, firstCore } = plan
+  const purchases: string[] = []
   for (;;) {
     const s = calculate(build, data, quickStartEnhancementLevel)
     const issue = s.issues[0]
@@ -82,9 +243,26 @@ function planTree(build: Build, data: Catalog, tree: Tree, goals: EnhancementGoa
     const gap = Math.min(...gates) - spent
     let blockerGate = Infinity
     let blocker = 'The selected abilities require incompatible choices or an unavailable prerequisite.'
-    const eligible = ranks.flatMap(({ n, rank }) => {
+    interface Candidate {
+      decision: Extract<Decision, { kind: 'rank' }>
+      cost: number
+      mandatory: boolean
+      name: string
+      isCore: boolean
+      optionalTierFive: boolean
+      draft?: Build
+    }
+    const needsTraining: { candidate: Candidate; groups: number[][] }[] = []
+    const available = s.pools['Ordinary AP'] - reserve
+    const eligible: Candidate[] = ranks.flatMap(({ n, rank }) => {
       const mandatory = rank <= (required.get(n.location) ?? 0)
-      if (!mandatory && (!gates.length || n.tier === 5 || n.pointsSpentInTree === 40)) return []
+      if (
+        !mandatory &&
+        (!gates.length ||
+          (n.tier === 5 && tierFiveTree !== undefined && tierFiveTree !== tree.id) ||
+          n.pointsSpentInTree === 40)
+      )
+        return []
       const choices = n.ranks.find((r) => r.rank === rank)?.choices ?? []
       const specific = choices.filter((c) => requiredChoices.has(c.id))
       return (specific.length ? specific : choices).flatMap((c) => {
@@ -97,28 +275,62 @@ function planTree(build: Build, data: Catalog, tree: Tree, goals: EnhancementGoa
           choice: c.id,
           pool: 'Ordinary AP'
         }
+        const cost = c.apCost
+        if (cost === undefined) return []
+        const candidate = {
+          decision,
+          cost,
+          mandatory,
+          name: c.name,
+          isCore: n === firstCore,
+          optionalTierFive: !mandatory && n.tier === 5
+        }
+        if (minimumAP(plan, s, decision, cost) > available) return []
         const result = rankPurchase(decision, s, build, data)
         if (typeof result === 'string' || result.unverifiedLink) {
           const gate = n.pointsSpentInTree ?? 0
+          if (gate <= spent && typeof result === 'string') {
+            const groups = missingFeats(c.prerequisites, s, data)
+            if (groups.length && groups.every((g) => g.some((id) => data.feats.has(id))))
+              needsTraining.push({ candidate, groups })
+          }
           if (mandatory && gate < blockerGate) {
             blockerGate = gate
             blocker = n.name + ': ' + (typeof result === 'string' ? result : (result.unverifiedLink ?? blocker))
           }
           return []
         }
-        return [{ decision, cost: result.cost, mandatory, name: c.name, isCore: n === firstCore }]
+        return [candidate]
       })
     })
+    if (!eligible.some((candidate) => candidate.mandatory)) {
+      for (const { candidate, groups } of needsTraining.sort(
+        (a, b) => Number(b.candidate.mandatory) - Number(a.candidate.mandatory)
+      )) {
+        if (!candidate.mandatory && eligible.length) break
+        const draft = prerequisiteFeats(build, groups, data, candidate.mandatory)
+        if (!draft) continue
+        const result = rankPurchase(candidate.decision, calculate(draft, data, quickStartEnhancementLevel), draft, data)
+        if (typeof result === 'string' || result.unverifiedLink) continue
+        eligible.push({ ...candidate, draft })
+        break
+      }
+    }
     // Buy shared prerequisites before filler. Fill only to the next gate, favoring exact fits.
     eligible.sort(
       (a, b) =>
         Number(b.mandatory) - Number(a.mandatory) ||
         Number(b.isCore) - Number(a.isCore) ||
+        Number(a.optionalTierFive) - Number(b.optionalTierFive) ||
         Math.max(0, a.cost - gap) - Math.max(0, b.cost - gap) ||
         (a.mandatory ? a.cost - b.cost : b.cost - a.cost)
     )
     const next = eligible[0]
     if (!next) throw Error(tree.name + ': ' + blocker)
+    if (next.draft) {
+      build.levels = next.draft.levels
+      build.abilities = next.draft.abilities
+    }
     build.levels[quickStartEnhancementLevel - 1].decisions.push(next.decision)
     const role = goals.some((g) => g.choice === next.decision.choice)
       ? 'Goal'
@@ -129,7 +341,7 @@ function planTree(build: Build, data: Catalog, tree: Tree, goals: EnhancementGoa
   }
 }
 
-export function previewQuickStart(source: Build, data: Catalog, o: QuickStartOptions) {
+function planDraft(source: Build, data: Catalog, o: QuickStartOptions) {
   const b = structuredClone(source)
   const race = data.races.get(o.raceId)
   const iconic = data.classes.get(b.iconicId ?? -1)
@@ -149,14 +361,59 @@ export function previewQuickStart(source: Build, data: Catalog, o: QuickStartOpt
   })
   const alignments = eligibleAlignments(b, data)
   if (!alignments.includes(b.alignment) && alignments[0]) b.alignment = alignments[0]
-  const training: { level: number; increases: boolean; points: number[]; remaining: number; belowCap: string[] }[] = []
+  const trees = Map.groupBy(o.goals, (g) => g.tree.id)
+  if (trees.size) {
+    const trained = b.levels.flatMap((l) =>
+      l.decisions.flatMap((d) => (d.kind === 'rank' && data.treeIndex.get(d.tree)?.kind === 'class' ? [d.tree] : []))
+    )
+    const needed = [...new Set([...trained, ...trees.keys()])]
+    if (needed.length > maxClassTrees) throw Error('These goals need more than three class tree slots.')
+    b.classTrees = [...new Set([...needed, ...(b.classTrees ?? [])])].slice(0, maxClassTrees)
+  }
+  const baseline = calculate(b, data, quickStartEnhancementLevel)
+  const plans = [...trees.values()].map((goals) => treePlan(goals[0].tree, goals, baseline, data))
+  const perform = data.skills.get(1879048609)
+  let missingPerform = Math.max(0, ...plans.map((p) => p.performRanks)) - (baseline.skills.get(1879048609) ?? 0)
+  const training: {
+    level: number
+    performPoints: number
+    increases: boolean
+    points: number[]
+    remaining: number
+    belowCap: string[]
+  }[] = []
   for (let i = 0; i < Math.min(b.levels.length, o.through); i++) {
     const level = i + 1
     const decisions = b.levels[i].decisions
     const increases = !!o.increases && level % 4 === 0 && !decisions.some((d) => d.kind === 'ability')
     if (increases && o.increases) decisions.push({ kind: 'ability', ability: o.increases })
     if (level > 20 && !increases) continue
-    const sheet = calculate(b, data, level)
+    let sheet = calculate(b, data, level)
+    let performPoints = 0
+    if (missingPerform > 0 && perform) {
+      const info = skillTraining(sheet, perform, data)
+      if (info) {
+        performPoints = Math.min(
+          sheet.skillPointsRemaining,
+          Math.floor((info.cap - info.ranks) / info.gain),
+          Math.ceil(missingPerform / info.gain)
+        )
+        if (performPoints > 0) {
+          decisions.push({ kind: 'skill', id: perform.id, points: performPoints })
+          if (
+            calculate(b, data).issues.some(
+              (issue) => b.levels[issue.level - 1].decisions[issue.index]?.kind === 'skill'
+            )
+          ) {
+            decisions.pop()
+            performPoints = 0
+          } else {
+            missingPerform -= performPoints * info.gain
+            sheet = calculate(b, data, level)
+          }
+        }
+      }
+    }
     let remaining = sheet.skillPointsRemaining
     const belowCap: string[] = []
     const points = o.skills.map((id) => {
@@ -170,30 +427,52 @@ export function previewQuickStart(source: Build, data: Catalog, o: QuickStartOpt
       }
       return spend
     })
-    training.push({ level, increases, points, remaining, belowCap })
+    training.push({ level, performPoints, increases, points, remaining, belowCap })
   }
-  const trees = Map.groupBy(o.goals, (g) => g.tree.id)
-  if (trees.size) {
-    const trained = b.levels.flatMap((l) =>
-      l.decisions.flatMap((d) => (d.kind === 'rank' && data.treeIndex.get(d.tree)?.kind === 'class' ? [d.tree] : []))
+  const budgets = plans.map((plan) => minimumAP(plan, baseline))
+  const required = budgets.reduce((sum, n) => sum + n, 0)
+  const savedPlan = b.levels
+    .slice(quickStartEnhancementLevel)
+    .some((l) => l.decisions.some((d) => d.kind === 'rank' && d.pool === 'Ordinary AP'))
+    ? calculate(b, data)
+    : baseline
+  const laterAP = savedPlan.ordinarySpent - baseline.ordinarySpent
+  const available = baseline.pools['Ordinary AP'] - laterAP
+  if (required > available) {
+    throw Error(
+      'These goals need at least ' +
+        String(required) +
+        ' unspent AP (' +
+        plans.map((plan, i) => plan.tree.name + ': ' + String(budgets[i])).join(', ') +
+        '). ' +
+        String(available) +
+        ' AP available at level 20 (' +
+        String(required - available) +
+        ' short).'
     )
-    const needed = [...new Set([...trained, ...trees.keys()])]
-    if (needed.length > maxClassTrees) throw Error('These goals need more than three class tree slots.')
-    b.classTrees = [...new Set([...needed, ...(b.classTrees ?? [])])].slice(0, maxClassTrees)
   }
-  const groups = [...trees.values()]
-  const plan = (order: EnhancementGoal[][]) => order.map((group) => planTree(b, data, group[0].tree, group))
-  const decisions = b.levels[quickStartEnhancementLevel - 1].decisions
-  const before = decisions.length
+  const tierFiveTree = o.goals.find((goal) => goal.node.tier === 5)?.tree.id ?? savedPlan.tierFive.heroic?.id
+  const plan = (order: TreePlan[]) =>
+    order.map((current, i) =>
+      planTree(
+        b,
+        data,
+        current,
+        order.slice(i + 1).reduce((sum, other) => sum + minimumAP(other, baseline), laterAP),
+        tierFiveTree
+      )
+    )
+  const before = structuredClone(b.levels)
+  const startingAbilities = b.abilities
   let paths: ReturnType<typeof plan>
   try {
-    paths = plan(groups)
+    paths = plan(plans)
   } catch (error) {
-    if (groups.length !== 2) throw error
-    // Filler in the first tree can exclude an otherwise valid purchase in the second.
-    decisions.length = before
+    if (plans.length !== 2) throw error
+    b.levels = before
+    b.abilities = startingAbilities
     try {
-      paths = plan(groups.reverse())
+      paths = plan([...plans].reverse())
     } catch {
       throw error
     }
@@ -201,5 +480,36 @@ export function previewQuickStart(source: Build, data: Catalog, o: QuickStartOpt
   const sheet = calculate(b, data)
   const issue = sheet.issues[0]
   if (issue) throw Error('Level ' + String(issue.level) + ': ' + issue.reason)
-  return { build: b, training, paths, sheet }
+  const feats = b.levels.flatMap((l, i) =>
+    l.decisions.flatMap((d, index) =>
+      d.kind === 'feat' && index >= source.levels[i].decisions.length
+        ? [
+            {
+              level: i + 1,
+              slot: d.slot,
+              name: data.feats.get(d.id)?.name ?? 'Unknown feat',
+              provisional: sheet.pending.some((p) => p.level === i + 1 && p.index === index)
+            }
+          ]
+        : []
+    )
+  )
+  return { build: b, training, feats, paths, sheet }
+}
+
+export function previewQuickStart(source: Build, data: Catalog, options: QuickStartOptions) {
+  try {
+    return planDraft(source, data, options)
+  } catch (error) {
+    if (!options.goals.length || !(options.primary || options.secondary)) throw error
+    // Reserve prerequisite scores before maximizing the optional ability priorities.
+    let abilities: Build['abilities']
+    try {
+      abilities = planDraft(source, data, { ...options, primary: null, secondary: null }).build.abilities
+    } catch {
+      throw error
+    }
+    if (!Object.keys(abilities).some((ability) => abilities[ability] > source.abilities[ability])) throw error
+    return planDraft({ ...source, abilities }, data, options)
+  }
 }

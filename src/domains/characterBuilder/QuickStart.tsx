@@ -210,6 +210,7 @@ function QuickStartForm({
                   <Text size='sm' key={l.level}>
                     <strong>Level {l.level}</strong> ·{' '}
                     {[
+                      ...(l.performPoints ? [String(l.performPoints) + ' points in Perform (prerequisite)'] : []),
                       ...l.points.flatMap((p, i) =>
                         p ? [String(p) + ' points in ' + (data.skills.get(Number(priorities[i]))?.name ?? 'skill')] : []
                       ),
@@ -222,6 +223,21 @@ function QuickStartForm({
               </div>
             </details>
           </div>
+          {preview.feats.length > 0 && (
+            <section className={styles.quickSection}>
+              <Title order={3} size='h5'>
+                Prerequisite feats
+              </Title>
+              <ul className={styles.quickPurchases}>
+                {preview.feats.map((feat) => (
+                  <li key={[feat.level, feat.slot, feat.name].join('/')}>
+                    <strong>Level {feat.level}</strong> · {feat.name} · {feat.slot}
+                    {feat.provisional && ' (award count unconfirmed)'}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {preview.paths.length > 0 && (
             <section className={styles.quickSection}>
               <Group justify='space-between'>
