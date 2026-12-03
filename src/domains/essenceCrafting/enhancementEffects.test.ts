@@ -54,6 +54,22 @@ describe('Essence Crafting enhancement effect resolution', () => {
     ])
   })
 
+  it('truncates displayed stat modifiers toward zero and preserves fractional weapon dice', () => {
+    const options = { truncateDecimals: true }
+    expect(
+      formatResolvedEffectModifier({ status: 'resolved', value: 23.499998, representation: 'number' }, options)
+    ).toBe('+23')
+    expect(
+      formatResolvedEffectModifier({ status: 'resolved', value: -12.99, representation: 'percentage' }, options)
+    ).toBe('-12%')
+    expect(
+      formatResolvedEffectModifier(
+        { status: 'resolved', value: 0.5, representation: 'dice', diceSuffix: '[W]' },
+        options
+      )
+    ).toBe('+0.5[W]')
+  })
+
   it('keeps all split-prefix component effects beneath one selected enhancement heading', () => {
     const result = resolved('enhancement-split-prefix', 2)
 

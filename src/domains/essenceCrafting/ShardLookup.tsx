@@ -558,7 +558,7 @@ const ShardLookup = ({ data, plan, onAction }: ShardLookupProps) => {
                             )}
                           </dt>
                           <dd>
-                            {formatResolvedEffectModifier(modifier) ??
+                            {formatResolvedEffectModifier(modifier, { truncateDecimals: true }) ??
                               (modifier.status === 'no-match-for-item-level'
                                 ? 'No value at this level'
                                 : 'No numeric value listed')}
