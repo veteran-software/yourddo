@@ -157,7 +157,7 @@ export default function CharacterBuilderPage() {
   const [data, setData] = useState<Catalog>(),
     [error, setError] = useState(''),
     [attempt, setAttempt] = useState(0)
-  const { build, save, create, open, removeCharacter, library, notice, setNotice } = useBuildLibrary()
+  const { build, save, create, open, removeCharacter, library, notice, setNotice, retrySave } = useBuildLibrary()
   const [blocked, setBlocked] = useState<{ target: HTMLElement; message: string } | null>(null)
   useEffect(() => {
     if (!blocked) return
@@ -769,7 +769,16 @@ export default function CharacterBuilderPage() {
                 }}
               />
             )}
-            {notice && <Alert color='yellow'>{notice}</Alert>}
+            {notice && (
+              <Alert color='yellow'>
+                {notice}
+                {retrySave && (
+                  <Button size='compact-sm' variant='light' ml='xs' onClick={retrySave}>
+                    Retry save
+                  </Button>
+                )}
+              </Alert>
+            )}
             {error && (
               <Alert color='red' title={error}>
                 <Button
