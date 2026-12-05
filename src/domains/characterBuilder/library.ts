@@ -14,24 +14,30 @@ interface Library {
 function empty(id = 1): Library {
   return { active: id, nextId: id + 1, characters: [{ id, build: newBuild() }] }
 }
-function read(raw: string | null): Library {
-  if (!raw) return empty()
-  const value = JSON.parse(raw) as Partial<Library & Build>
-  if (value.levels) return { active: 1, nextId: 2, characters: [{ id: 1, build: parseBuild(raw) }] }
-  if (!Array.isArray(value.characters) || !value.characters.length) throw new Error('Invalid character library')
-  const ids = new Set<number>()
-  const characters = value.characters.map(({ id, build }) => {
-    if (!Number.isSafeInteger(id) || id < 1 || ids.has(id)) throw new Error('Invalid character ID')
-    ids.add(id)
-    return { id, build: parseBuild(JSON.stringify(build)) }
-  })
-  if (typeof value.active !== 'number' || !ids.has(value.active)) throw new Error('Invalid active character')
-  const nextId = Math.max(...ids) + 1
-  return {
-    active: value.active,
-    characters,
-    nextId: Number.isSafeInteger(value.nextId) ? Math.max(nextId, value.nextId ?? nextId) : nextId
+function read(raw: string | null): { library: Library; unreadable: unknown[] } {
+  if (!raw) return { library: empty(), unreadable: [] }
+  const value = JSON.parse(raw) as Partial<Library & Build> & { unreadableCharacters?: unknown[] }
+  if (value.levels) return { library: { ...empty(), characters: [{ id: 1, build: parseBuild(raw) }] }, unreadable: [] }
+  if (!Array.isArray(value.characters)) throw new Error('Invalid character library')
+  const unreadable = [...(value.unreadableCharacters ?? [])]
+  const healthy = new Map<number, Saved>()
+  let nextId = Number.isSafeInteger(value.nextId) ? Math.max(1, value.nextId ?? 1) : 1
+  for (const entry of value.characters) {
+    const id = entry?.id
+    if (!Number.isSafeInteger(id) || id < 1 || healthy.has(id)) {
+      unreadable.push(entry)
+      continue
+    }
+    nextId = Math.max(nextId, id + 1)
+    try {
+      healthy.set(id, { id, build: parseBuild(JSON.stringify(entry.build)) })
+    } catch {
+      unreadable.push(entry)
+    }
   }
+  const characters = [...healthy.values()]
+  const active = value.active !== undefined && healthy.has(value.active) ? value.active : characters[0]?.id
+  return { library: { active: active ?? nextId, characters, nextId }, unreadable }
 }
 // Builds contain only JSON values. Treat compound fields such as level decisions as a unit.
 function same(a: unknown, b: unknown) {
@@ -85,12 +91,13 @@ function reconcile(base: Library, local: Library, stored: Library) {
 
 export function savedCharacters() {
   const raw = localStorage.getItem(key)
-  return raw ? read(raw).characters : []
+  return raw ? read(raw).library.characters : []
 }
 export function useBuildLibrary() {
   const [library, setLibrary] = useState<Library>(empty),
     [notice, setNotice] = useState('')
-  const saved = useRef({ raw: null as string | null, library })
+  const [unreadableCount, setUnreadableCount] = useState(0)
+  const saved = useRef({ raw: null as string | null, library, unreadable: [] as unknown[] })
   const draft = useRef(library)
   const mergeNotice = useRef('')
   useEffect(() => {
@@ -99,10 +106,12 @@ export function useBuildLibrary() {
       try {
         const raw = localStorage.getItem(key)
         if (raw === saved.current.raw) return
-        const stored = read(raw)
+        const { library: decoded, unreadable } = read(raw)
+        const stored = decoded.characters.length ? decoded : empty(decoded.nextId)
         const active = draft.current.active
         const current = keepActive && stored.characters.some((c) => c.id === active) ? { ...stored, active } : stored
-        saved.current = { raw, library: current }
+        saved.current = { raw, library: current, unreadable }
+        setUnreadableCount(unreadable.length)
         draft.current = current
         setLibrary(current)
       } catch {
@@ -123,13 +132,18 @@ export function useBuildLibrary() {
     if (draft.current === saved.current.library) return
     try {
       const raw = localStorage.getItem(key)
+      const stored = raw === saved.current.raw ? saved.current : read(raw)
       const next =
-        raw === saved.current.raw
+        stored === saved.current
           ? { library: draft.current, message: '' }
-          : reconcile(saved.current.library, draft.current, read(raw))
-      const serialized = JSON.stringify(next.library)
+          : reconcile(saved.current.library, draft.current, stored.library)
+      const { unreadable } = stored
+      const serialized = JSON.stringify(
+        unreadable.length ? { ...next.library, unreadableCharacters: unreadable } : next.library
+      )
       localStorage.setItem(key, serialized)
-      saved.current = { raw: serialized, library: next.library }
+      saved.current = { raw: serialized, library: next.library, unreadable }
+      setUnreadableCount(unreadable.length)
       draft.current = next.library
       setLibrary(next.library)
       setNotice(next.message || mergeNotice.current)
@@ -186,6 +200,7 @@ export function useBuildLibrary() {
   }
   return {
     library,
+    unreadableCount,
     build: entry.build,
     save,
     create,

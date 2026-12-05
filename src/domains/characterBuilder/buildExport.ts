@@ -1,6 +1,6 @@
 import { treeCurrency, type Catalog, type TreeNode } from './catalog'
 import type { Build, Decision } from './model'
-import { destinyUnlockCount, type Sheet } from './sheet'
+import { destinyUnlockCount, featChoiceDetails, type Sheet } from './sheet'
 
 type Purchase = Extract<Decision, { kind: 'rank' }> & { level: number }
 
@@ -54,12 +54,13 @@ function append<K, V>(groups: Map<K, V[]>, key: K, item: V) {
 
 function collectTraining(build: Build, data: Catalog, sheet: Sheet) {
   const iconic = data.classes.get(build.iconicId ?? -1)
-  let end = iconic ? 1 : 0
+  let end = 0
   const skillName = (id: number) => data.skills.get(id)?.name ?? 'Unknown skill'
   const classes: { level: number; value: string }[] = []
   const skills: typeof classes = []
   const increases = new Map<string, number[]>()
   const choices: string[][] = []
+  const featDetails = featChoiceDetails(data)
   const purchases = new Map<number, Purchase[]>()
   const slotted = new Map<number, number>()
   function recordDecision(d: Decision, n: number, picks: Map<string, string[]>, spent: Map<number, number>) {
@@ -73,9 +74,12 @@ function collectTraining(build: Build, data: Catalog, sheet: Sheet) {
       case 'skill':
         spent.set(d.id, (spent.get(d.id) ?? 0) + d.points)
         break
-      case 'feat':
-        append(picks, d.slot, data.feats.get(d.id)?.name ?? 'Unknown feat')
+      case 'feat': {
+        const name = data.feats.get(d.id)?.name ?? 'Unknown feat'
+        const detail = featDetails.get(d.id)
+        append(picks, d.slot, detail ? name + ' (' + detail + ')' : name)
         break
+      }
       case 'spell':
         append(picks, 'Spell', data.spells.get(d.spellId)?.name ?? 'Unknown spell')
         break
@@ -90,7 +94,7 @@ function collectTraining(build: Build, data: Catalog, sheet: Sheet) {
   const issuesByLevel = Map.groupBy(sheet.issues, (issue) => issue.level)
   for (const [i, level] of build.levels.entries()) {
     const n = i + 1
-    const classId = (i === 0 ? iconic?.startingClassId : undefined) ?? level.classId
+    const classId = sheet.trainedClassByLevel.get(n)
     if (classId != null) {
       end = n
       classes.push({ level: n, value: data.classes.get(classId)?.name ?? 'Unknown class' })

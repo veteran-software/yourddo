@@ -29,10 +29,10 @@ export function SharingTool({
       .replace(/[^\p{L}\p{N} _-]+/gu, '')
       .slice(0, 75)
       .trim() || 'yourddo-character'
-  const excluded = sheet.issues.filter((issue) => issue.index >= 0).length
   let shareHint: string | undefined
   if (loadingTrees) shareHint = 'Waiting for purchased tree records.'
-  else if (excluded) shareHint = 'Choices with validation errors are excluded from the share text.'
+  else if (sheet.issues.length)
+    shareHint = 'This build has validation issues. Share text omits rejected class levels and training choices.'
   return (
     <SharingPanel
       discord={report?.discord ?? ''}

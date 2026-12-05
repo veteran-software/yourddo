@@ -93,6 +93,7 @@ function initial(b: Build, pointBuy: PointBuy, universalTrees: Set<number>) {
     baseSaves: { fortitude: 0, reflex: 0, will: 0 },
     capstone: null as Index | null,
     classes: new Map<number, number>(),
+    trainedClassByLevel: new Map<number, number>(),
     pointBuy,
     universalTrees,
     classTrees: [] as number[],
@@ -447,6 +448,38 @@ export function featVariant(feat: Feature, data: Catalog) {
     .filter(Boolean)
     .join(' · ')
 }
+
+// Use the same qualifiers in Training and share text, even when only one variant is currently eligible.
+export function featChoiceDetails(data: Catalog) {
+  const labels = new Map<number, string>()
+  const byName = Map.groupBy(
+    [...data.feats.values()].filter((f) => !f.hidden),
+    (f) => f.name
+  )
+  for (const siblings of byName.values()) {
+    if (siblings.length < 2) continue
+    const byRequirement = Map.groupBy(siblings, (f) => featVariant(f, data))
+    for (const [requirement, group] of byRequirement) {
+      const byEffect = Map.groupBy(group, (f) => (group.length > 1 ? shortFeatEffect(f.description) : ''))
+      for (const [effect, matches] of byEffect) {
+        matches
+          .sort((a, b) => a.id - b.id)
+          .forEach((feat, i) => {
+            const option = matches.length > 1 ? 'Option ' + String(i + 1) : ''
+            labels.set(feat.id, [requirement, effect, option].filter(Boolean).join(' · '))
+          })
+      }
+    }
+  }
+  return labels
+}
+
+function shortFeatEffect(description = '') {
+  const dice = /\b\d+d\d+(?: \w+ damage)?\b/i.exec(description)
+  if (dice) return dice[0]
+  const first = description.split(/[.!?\n]/, 1)[0].trim()
+  return first.length <= 64 ? first : ''
+}
 const alignments = ['Lawful Good', 'Neutral Good', 'Chaotic Good', 'Lawful Neutral', 'True Neutral', 'Chaotic Neutral']
 function alignmentProblem(cls: Class, alignment: string, data: Catalog) {
   const rules = cls.trainingRestrictions ?? data.classes.get(cls.baseClassId ?? -1)?.trainingRestrictions
@@ -752,6 +785,7 @@ function trainHeroicClass(
   }
   s.classHP.heroic += cls.hitDie ?? 0
   s.classes.set(cls.id, classLevel)
+  s.trainedClassByLevel.set(s.level, cls.id)
   if (classLevel === 1 && s.classTrees.length < maxClassTrees) addStartingClassTrees(s, cls, data)
   for (const f of row.grantedFeats ?? []) grant(s, f.id, data, true)
   return true

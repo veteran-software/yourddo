@@ -2044,6 +2044,35 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
       /Tomes:|Level choices|Skill points/
     )
   })
+  it('shares only accepted class levels and keeps a trained class with unrelated creation errors', () => {
+    const b = build([1879048303, 1879048299, fighter])
+    b.alignment = 'Lawful Good'
+    b.raceId = null
+    const sheet = calculate(b, data)
+    expect(sheet.issues.map((issue) => issue.level)).toEqual(expect.arrayContaining([1, 2]))
+    const report = characterExport(b, data, sheet)
+    for (const text of [report.forum, report.discord]) {
+      expect(text).toContain('L1 Paladin · L3 Fighter')
+      expect(text).not.toContain('Barbarian')
+    }
+  })
+  it('identifies the damage die of the selected Venomed Blades in each sharing format', () => {
+    const b = build([fighter])
+    for (const [id, die] of [
+      [1879175323, '1d4'],
+      [1879175326, '1d6']
+    ] as const) {
+      b.levels[0].decisions = [{ kind: 'feat', slot: 'General', id }]
+      const sheet = calculate(b, data)
+      expect(sheet.issues).toEqual([])
+      const report = characterExport(b, data, sheet)
+      for (const text of [report.discord, report.forum]) {
+        expect(text).toContain('Venomed Blades')
+        expect(text).toContain(die)
+        expect(text).not.toContain(String(id))
+      }
+    }
+  })
   it('omits stance activation history and keeps the levels that purchased a stance', () => {
     const b = build([warlock])
     const stance = [...data.feats.values()].find((feat) => feat.name === 'Power Attack')

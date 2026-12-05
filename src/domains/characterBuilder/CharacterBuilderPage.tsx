@@ -157,7 +157,8 @@ export default function CharacterBuilderPage() {
   const [data, setData] = useState<Catalog>(),
     [error, setError] = useState(''),
     [attempt, setAttempt] = useState(0)
-  const { build, save, create, open, removeCharacter, library, notice, setNotice, retrySave } = useBuildLibrary()
+  const { build, save, create, open, removeCharacter, library, unreadableCount, notice, setNotice, retrySave } =
+    useBuildLibrary()
   const [blocked, setBlocked] = useState<{ target: HTMLElement; message: string } | null>(null)
   useEffect(() => {
     if (!blocked) return
@@ -768,6 +769,14 @@ export default function CharacterBuilderPage() {
                   setGroup('class')
                 }}
               />
+            )}
+            {unreadableCount > 0 && (
+              <Alert color='yellow' title='Saved character recovery'>
+                {unreadableCount === 1
+                  ? 'One saved character could'
+                  : String(unreadableCount) + ' saved characters could'}{' '}
+                not be opened. The original data is still in this browser.
+              </Alert>
             )}
             {notice && (
               <Alert color='yellow'>

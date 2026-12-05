@@ -139,3 +139,41 @@ it('refreshes saved characters across tabs and rebases an edit from a previous r
   })
   expect(savedCharacters()[0].build).toMatchObject({ name: 'Renamed', racialAP: 2 })
 })
+
+it('opens healthy characters when the active record is malformed and preserves unreadable entries on save', () => {
+  const key = 'yourddo:character-builder:v1'
+  const healthy = { id: 2, build: { ...newBuild(), name: 'Keeper' } }
+  const broken = { id: 9, build: { name: 'Damaged', levels: [] } }
+  localStorage.setItem(key, JSON.stringify({ active: 9, characters: [null, broken, healthy] }))
+  expect(savedCharacters()).toEqual([healthy])
+  const tab = renderHook(useBuildLibrary).result
+  expect(tab.current.build.name).toBe('Keeper')
+  expect(tab.current.unreadableCount).toBe(2)
+  act(() => {
+    tab.current.save({ ...tab.current.build, name: 'Updated' })
+  })
+  act(() => {
+    tab.current.create(newBuild())
+  })
+  expect(tab.current.library.active).toBe(10)
+  const stored = JSON.parse(localStorage.getItem(key) ?? '{}') as { unreadableCharacters: unknown[] }
+  expect(stored.unreadableCharacters).toEqual([null, broken])
+  expect(savedCharacters().map((c) => c.build.name)).toEqual(['Updated', 'My character'])
+})
+
+it('can start fresh when every saved entry is unreadable without overwriting those records', () => {
+  const key = 'yourddo:character-builder:v1'
+  const broken = { id: 4, build: { levels: [] } }
+  localStorage.setItem(key, JSON.stringify({ active: 4, characters: [broken] }))
+  expect(savedCharacters()).toEqual([])
+  const tab = renderHook(useBuildLibrary).result
+  expect(tab.current.library.active).toBe(5)
+  act(() => {
+    tab.current.save({ ...tab.current.build, name: 'New character' })
+  })
+  expect(savedCharacters().map((c) => c.id)).toEqual([5])
+  const reloaded = renderHook(useBuildLibrary).result
+  expect(reloaded.current.unreadableCount).toBe(1)
+  expect(reloaded.current.build.name).toBe('New character')
+  expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({ unreadableCharacters: [broken] })
+})
