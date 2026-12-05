@@ -52,6 +52,7 @@ export type EssenceCraftingStorageSource = 'empty' | 'v2' | 'legacy'
 export interface LoadedEssenceCraftingPlan {
   plan: EssencePlanState
   binding?: RecipeBinding
+  unreadableSave?: boolean
   source: EssenceCraftingStorageSource
   removedShardSelections?: readonly string[]
 }
@@ -85,7 +86,7 @@ const readStoredJson = (storage: EssenceCraftingSessionStorage | undefined, key:
     const raw = storage.getItem(key)
     return raw === null ? undefined : (JSON.parse(raw) as unknown)
   } catch {
-    return undefined
+    return null
   }
 }
 
@@ -296,9 +297,11 @@ export const loadEssenceCraftingPlan = (
     data,
     readStoredJson(storage, LEGACY_ESSENCE_CRAFTING_SESSION_STORAGE_KEY)
   )
-  if (!migratedPayload) return { plan: createEmptyEssencePlan(data), source: 'empty' }
+  const unreadableSave = storedPayload !== undefined
+  if (!migratedPayload)
+    return { plan: createEmptyEssencePlan(data), source: 'empty', ...(unreadableSave && { unreadableSave }) }
 
   const plan = planFromExternalState(data, migratedPayload)
-  saveEssenceCraftingPlan(plan, storage)
-  return { plan, source: 'legacy' }
+  if (!unreadableSave) saveEssenceCraftingPlan(plan, storage)
+  return { plan, source: 'legacy', unreadableSave }
 }

@@ -165,6 +165,20 @@ afterAll(() => {
 })
 
 describe('EssenceCraftingPage', () => {
+  it.each(['{broken', '{"version":2}'])('preserves an unreadable save until explicitly replaced (%s)', async (raw) => {
+    sessionStorage.setItem(ESSENCE_CRAFTING_SESSION_STORAGE_KEY, raw)
+    renderPage()
+    const replace = await screen.findByRole('button', { name: 'Replace saved copy with current plan' })
+    await activateSlot(userEvent.setup(), 'Helmet')
+    expect(sessionStorage.getItem(ESSENCE_CRAFTING_SESSION_STORAGE_KEY)).toBe(raw)
+    fireEvent.click(replace)
+    await waitFor(() => {
+      expect(JSON.parse(sessionStorage.getItem(ESSENCE_CRAFTING_SESSION_STORAGE_KEY) ?? 'null')).toMatchObject({
+        version: 1,
+        activeSlotIds: ['helmet']
+      })
+    })
+  })
   it('undoes and redoes affix edits and keeps a readable History tool after reloading', async () => {
     const user = userEvent.setup()
     renderPage()

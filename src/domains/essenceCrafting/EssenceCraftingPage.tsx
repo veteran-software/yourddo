@@ -182,8 +182,9 @@ const EssenceCraftingPage = () => {
     },
     [edit]
   )
+  const [unreadableSave, setUnreadableSave] = useState(false)
   const autosave = usePlannerAutosave(
-    dataState.status === 'loaded' ? dataState : null,
+    dataState.status === 'loaded' && !unreadableSave ? dataState : null,
     (current) => saveEssenceCraftingPlan(current.plan, undefined, current.binding) && history.saveEntries()
   )
   const [view, setView] = useState<string | null>('plan')
@@ -269,6 +270,7 @@ const EssenceCraftingPage = () => {
           : undefined
         if (!active) return
         const stored = loadEssenceCraftingPlan(data)
+        setUnreadableSave(!!stored.unreadableSave)
         let incoming = decodedPermalink?.ok ? decodedPermalink : undefined
         if (
           incoming &&
@@ -421,6 +423,19 @@ const EssenceCraftingPage = () => {
 
         {dataState.status === 'loaded' ? (
           <>
+            {unreadableSave && (
+              <Alert color='yellow' title='Saved plan could not be read'>
+                <Text size='sm'>Your saved copy is preserved. Autosave is paused until you choose to replace it.</Text>
+                <Button
+                  variant='light'
+                  onClick={() => {
+                    setUnreadableSave(false)
+                  }}
+                >
+                  Replace saved copy with current plan
+                </Button>
+              </Alert>
+            )}
             {permalinkError ? (
               <Alert color='yellow' title='Permalink could not be loaded' role='status'>
                 {permalinkError}
