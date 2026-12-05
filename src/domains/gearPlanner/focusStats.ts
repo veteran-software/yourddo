@@ -1,13 +1,18 @@
 import { formatAmount } from './effectAmounts'
 import {
+  focusAbilityInputs,
   itemRecommendationSources,
+  type AugmentRecommendationSetup,
   type AugmentSelection,
   type RecommendedAugment,
   recommendationStatKey,
   recommendationStats
 } from './augmentRecommendations'
 import { skillObjective } from './statObjectives'
-import type { GearPlannerCandidate } from './planner'
+import { equipGearPlannerItem, type GearPlannerCandidate, type GearPlannerEquipment } from './planner'
+import { combinedLoadoutEffects } from './importedCharacter'
+import { slotOwner } from './character'
+import type { GearPlannerEffectSource } from './effects'
 import type { GearPlannerItem } from './gearPlanner.types'
 import type { loadoutSnapshot } from './loadoutComparison'
 
@@ -65,7 +70,9 @@ const emptyRecommendations: readonly AugmentSelection[] = []
 
 export function createBrowserFocusRanker(
   names: readonly string[],
-  recommend: (item: GearPlannerItem) => readonly RecommendedAugment[]
+  recommend: (item: GearPlannerItem) => readonly RecommendedAugment[],
+  setup: AugmentRecommendationSetup,
+  effects: readonly GearPlannerEffectSource[]
 ) {
   const priorities = names.map((name, index) => ({
     name,
@@ -73,9 +80,47 @@ export function createBrowserFocusRanker(
     key: recommendationStatKey(name)
   }))
   const keys = new Set(priorities.map(({ key }) => key))
+  const character = setup.importedCharacter
+  const project = focusAbilityInputs(character, keys).size > 0
+  const baselines = new Map<GearPlannerItem['slot'], ReturnType<typeof recommendationStats>>()
+  function retained(equipment: GearPlannerEquipment) {
+    const ids = new Set(
+      Object.values(equipment).flatMap((item) => (item && slotOwner(item.slot) === 'Character' ? [item.id] : []))
+    )
+    return effects.filter((source) => source.itemId && ids.has(source.itemId))
+  }
+  function projectedStats(item: GearPlannerItem, recommended: readonly RecommendedAugment[]) {
+    const slot = item.slot
+    let before = baselines.get(slot)
+    if (!before) {
+      const empty = equipGearPlannerItem(setup.equipment, slot, null)
+      before = recommendationStats(combinedLoadoutEffects(retained(empty), character, empty, 'Character'))
+      baselines.set(slot, before)
+    }
+    const equipped = equipGearPlannerItem(setup.equipment, slot, item)
+    if (equipped[slot]?.id !== item.id) return recommendationStats([])
+    const sources = retained(equipped)
+    for (const source of itemRecommendationSources(item, undefined, recommended)) {
+      if (setup.equipment[slot]?.id === item.id && source.category === 'equipped-item') continue
+      sources.push({ ...source, itemId: item.id, slot })
+    }
+    const after = recommendationStats(combinedLoadoutEffects(sources, character, equipped, 'Character'))
+    for (const key of keys) {
+      const next = after.get(key)
+      const prior = before.get(key)
+      const value = next ?? prior
+      if (value?.amount === undefined) continue
+      const amount = (next?.amount ?? 0) - (prior?.amount ?? 0)
+      after.set(key, { ...value, amount, text: formatAmount(amount, value.unit, true, value.rounding) })
+    }
+    return after
+  }
   function score(item: GearPlannerItem) {
     const recommended = recommend(item)
-    const stats = recommendationStats(itemRecommendationSources(item, keys, recommended))
+    const stats =
+      project && slotOwner(item.slot) === 'Character'
+        ? projectedStats(item, recommended)
+        : recommendationStats(itemRecommendationSources(item, keys, recommended))
     const augments: readonly AugmentSelection[] = recommended
     const matches = priorities.flatMap(({ name, position, key }) => {
       const value = stats.get(key)

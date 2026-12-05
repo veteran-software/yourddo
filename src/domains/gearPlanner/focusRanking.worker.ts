@@ -19,7 +19,7 @@ export type FocusRankingScore = Omit<BrowserFocusScore, 'augments'> & {
 self.addEventListener('message', ({ data }: MessageEvent<FocusRankingRequest>) => {
   const { setup, items, augments, names, effects } = data
   const recommend = createAugmentRecommender(setup, emptyGearPlannerReforgingData, augments, names, effects)
-  const { score } = createBrowserFocusRanker(names, recommend)
+  const { score } = createBrowserFocusRanker(names, recommend, setup, effects)
   const scores = items.map((item): FocusRankingScore => {
     const { augments: choices, ...result } = score(item)
     return {

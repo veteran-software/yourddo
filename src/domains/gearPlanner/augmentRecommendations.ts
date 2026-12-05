@@ -38,7 +38,6 @@ export interface AugmentSelection {
 
 export interface RecommendedAugment extends AugmentSelection {
   effects: readonly GearPlannerEffect[]
-  focusGains?: readonly GearPlannerEffect[]
 }
 
 export const recommendationStatKey = (name: string) => normalizeEffectName(objectiveEffect({ name }).name)
@@ -67,8 +66,8 @@ export function itemRecommendationSources(
   const base = item.source.enchantments ?? []
   const effects = [
     ...base.map((effect, index) => recommendationSource(effect, 'equipped-item', 'item:' + index.toString())),
-    ...augments.flatMap(({ index, effects: augmentEffects, focusGains }) =>
-      (focusGains ?? augmentEffects).map((effect, order) =>
+    ...augments.flatMap(({ index, effects: augmentEffects }) =>
+      augmentEffects.map((effect, order) =>
         recommendationSource(effect, 'augment', `augment:${index.toString()}:${order.toString()}`)
       )
     )
@@ -116,7 +115,7 @@ export function applyRecommendedAugments(
   return next
 }
 
-function focusAbilityInputs(character: ImportedCharacter | undefined, keys: Set<string>) {
+export function focusAbilityInputs(character: ImportedCharacter | undefined, keys: Set<string>) {
   const inputs = new Set<string>()
   function include(stat: string, abilities: readonly string[]) {
     if (keys.has(recommendationStatKey(stat)))
@@ -368,16 +367,8 @@ export function createAugmentRecommender(
       } else best = bestAugment(options, baseline, current, item, equipment)
       if (!best) continue
       baseline.push(...best.sources)
-      const focusGains =
-        character &&
-        [...keys].flatMap((name, i) => {
-          const value = best.values[i]
-          const gain = (value?.amount ?? 0) - (current[i]?.amount ?? 0)
-          return gain ? [{ name, modifier: String(gain) + (value?.unit ?? ''), bonus: 'Character' }] : []
-        })
       current = best.values
       recommendations.push({
-        ...(focusGains && { focusGains }),
         index,
         socket,
         augment: best.augment,

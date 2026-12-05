@@ -132,9 +132,16 @@ it('ranks legal augments by the actual derived HP gain and respects stacking and
   const names = ['Maximum Hit Points']
   const recommend = createAugmentRecommender(setup, emptyGearPlannerReforgingData, [hp, con], names, [])
   expect(recommend(item).map((row) => row.augment)).toEqual([con, hp])
-  expect(createBrowserFocusRanker(names, recommend).score(item).amounts).toEqual([13])
+  expect(createBrowserFocusRanker(names, recommend, setup, []).score(item).amounts).toEqual([13])
+  const plain = { ...item, source: { name: 'Amulet of the Brute', enchantments: con.effectsAdded } }
+  expect(createBrowserFocusRanker(names, recommend, setup, []).score(plain).amounts).toEqual([8])
+  const socketed = { ...item, source: { ...item.source, enchantments: con.effectsAdded } }
+  const combined = createBrowserFocusRanker(names, recommend, setup, []).score(socketed)
+  expect(combined.amounts).toEqual([13])
+  expect(combined.augments.map((row) => row.augment)).toEqual([hp])
   snapshot.modifiers[0].value = 10
   expect(recommend(item).map((row) => row.augment)).toEqual([hp])
+  expect(createBrowserFocusRanker(names, recommend, setup, []).score(plain).matches).toEqual([])
   setup.importedCharacter = undefined
   expect(createAugmentRecommender(setup, emptyGearPlannerReforgingData, [con], names, [])(item)).toEqual([])
 })

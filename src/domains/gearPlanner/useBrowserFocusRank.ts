@@ -37,10 +37,15 @@ export function useBrowserFocusRank({
   const names = setup.character.focusStats
   const ranker = useMemo(() => {
     let recommend: ReturnType<typeof createAugmentRecommender> | undefined
-    return createBrowserFocusRanker(names ?? [], (item) => {
-      recommend ??= createAugmentRecommender(setup, reforging, augments, names ?? [], effects)
-      return recommend(item)
-    })
+    return createBrowserFocusRanker(
+      names ?? [],
+      (item) => {
+        recommend ??= createAugmentRecommender(setup, reforging, augments, names ?? [], effects)
+        return recommend(item)
+      },
+      setup,
+      effects
+    )
   }, [setup, reforging, augments, names, effects])
   const [failedRanker, setFailedRanker] = useState<typeof ranker>()
   const [revision, setRevision] = useState(0)
