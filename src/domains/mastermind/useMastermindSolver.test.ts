@@ -83,12 +83,13 @@ describe('Mastermind solver', () => {
     })
 
     expect(result.current.finished).toBe(true)
+    expect(result.current.possibleCount).toBe(1)
     expect(result.current.currentGuess).toEqual([1, 1, 2, 2])
     expect(result.current.guesses).toHaveLength(1)
   })
 
-  it('finishes with the sole remaining solution', () => {
-    const { result } = renderHook(() => useMastermindSolver())
+  it.each([1, 10])('finishes with the sole remaining solution with an attempt limit of %i', (limit) => {
+    const { result } = renderHook(() => useMastermindSolver([1, 1, 2, 2], limit))
 
     act(() => {
       result.current.submitFeedback({ black: 0, white: 4 })
@@ -106,6 +107,7 @@ describe('Mastermind solver', () => {
       result.current.submitFeedback({ black: 0, white: 0 })
     })
 
+    expect(result.current.possibleCount).toBe(256)
     expect(result.current.finished).toBe(true)
     expect(result.current.guesses).toHaveLength(1)
   })

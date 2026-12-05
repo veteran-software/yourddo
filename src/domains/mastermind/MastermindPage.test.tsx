@@ -170,6 +170,7 @@ describe('MastermindPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Submit feedback' }))
 
+    expect(screen.getByText('Remaining possibilities: 1')).toBeTruthy()
     expect(screen.getByText('Puzzle solved!')).toBeTruthy()
     expect(screen.getByRole('status').textContent).toContain('The solution is shown beside this message.')
     expect(screen.getByRole('img', { name: 'Solution: Blue 1, Blue 1, Green 2, Green 2' })).toBeTruthy()

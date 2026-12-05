@@ -112,14 +112,9 @@ const useMastermindSolver = (initialGuess: Color[] = [1, 1, 2, 2], maxAttempts =
     const nextGuesses = [...guesses, { code: currentGuess, feedback: { black, white } }]
     setGuesses(nextGuesses)
 
-    if (black === 4 || nextGuesses.length >= maxAttempts) {
-      setFinished(true)
-      return undefined
-    }
-
     setPossible(nextPossible)
-    if (nextPossible.length === 1) {
-      setCurrentGuess(nextPossible[0])
+    if (nextPossible.length === 1) setCurrentGuess(nextPossible[0])
+    if (nextPossible.length === 1 || nextGuesses.length >= maxAttempts) {
       setFinished(true)
       return undefined
     }
