@@ -184,17 +184,28 @@ const SagaTrackerPage = () => {
     }
   }
 
+  async function exportProgress() {
+    if (!data) return
+
+    try {
+      await writes.current
+      let snapshot = progress
+      if (lastSaved.current === progress) {
+        const latest = await loadProgress(data.sagas, data.quests, undefined, false)
+        if (latest.storageAvailable) snapshot = latest.progress
+      }
+      downloadBackup(createBackup(data.sagas, snapshot))
+      setFeedback({ color: 'green', message: 'Saga Tracker backup exported successfully.' })
+    } catch {
+      setFeedback({ color: 'red', message: 'The Saga Tracker backup could not be exported.' })
+    }
+  }
   const actions = data && (
     <>
       <Button
         variant='default'
         onClick={() => {
-          try {
-            downloadBackup(createBackup(data.sagas, progress))
-            setFeedback({ color: 'green', message: 'Saga Tracker backup exported successfully.' })
-          } catch {
-            setFeedback({ color: 'red', message: 'The Saga Tracker backup could not be exported.' })
-          }
+          void exportProgress()
         }}
       >
         Export

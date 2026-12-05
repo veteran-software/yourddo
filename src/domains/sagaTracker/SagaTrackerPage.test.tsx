@@ -334,9 +334,9 @@ describe('SagaTrackerPage', () => {
     )
   })
 
-  it('exports a formatted version 2 backup', async () => {
+  it('exports reconciled progress including quests saved in another tab', async () => {
     const user = userEvent.setup()
-    const createObjectURL = vi.fn(() => 'blob:backup')
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:backup')
     const revokeObjectURL = vi.fn()
     Object.defineProperties(URL, {
       createObjectURL: { configurable: true, value: createObjectURL },
@@ -344,7 +344,19 @@ describe('SagaTrackerPage', () => {
     })
     renderPage()
     await screen.findByText('Heroic Adventure')
+    vi.mocked(loadProgress).mockResolvedValue({
+      progress: { ...emptyProgress, questDoneAt: { alpha: 10, beta: 20 } },
+      storageAvailable: true
+    })
     await user.click(screen.getByRole('button', { name: 'Export' }))
+    const reader = new FileReader()
+    const text = new Promise<string>((resolve) => {
+      reader.onload = () => {
+        resolve(typeof reader.result === 'string' ? reader.result : '')
+      }
+    })
+    reader.readAsText(createObjectURL.mock.calls[0][0])
+    expect(JSON.parse(await text)).toMatchObject({ version: 2, questDoneAt: { alpha: 10, beta: 20 } })
     expect(createObjectURL).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('Saga Tracker backup exported successfully.')).toBeTruthy()
     await waitFor(() => {
