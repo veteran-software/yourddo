@@ -122,7 +122,8 @@ function collectItems(
   character: unknown,
   location: string,
   bankDetails: readonly string[] | ((item: Record<string, unknown>) => readonly string[]) = [],
-  equipped?: TroveEquippedItem[]
+  equipped?: TroveEquippedItem[],
+  scannedCharacters?: Set<string>
 ) {
   if (!Array.isArray(rows)) throw new Error('Expected an item list')
   for (const row of rows) {
@@ -132,10 +133,11 @@ function collectItems(
     if (Quantity !== undefined && (typeof Quantity !== 'number' || !Number.isFinite(Quantity))) {
       throw new Error('Expected a numeric quantity')
     }
+    const owner = character ?? CharacterName
+    if (isText(owner)) scannedCharacters?.add(owner.trim().toLowerCase())
     // Equipped and other single items can omit Quantity.
     if (Quantity !== undefined && Quantity <= 0) continue
     const where = location === 'Inventory' && Container === 'Equipped' ? 'Equipped' : location
-    const owner = character ?? CharacterName
     if (where === 'Equipped' && equipped) {
       const { EquipsTo, MinimumLevel, MinLevel } = item
       const level = MinimumLevel ?? MinLevel
@@ -201,13 +203,15 @@ export async function importTroveV5(files: readonly File[]) {
     )
   const inventory = new TroveSnapshot()
   const equipped: TroveEquippedItem[] = []
+  const scannedCharacters = new Set<string>()
   // Read one snapshot at a time. An account bank alone can be several megabytes.
   async function importSnapshot(file: File) {
     try {
       const data = record(JSON.parse((await file.text()).replace(/^\uFEFF/, '')))
       const character = typeof data.Name === 'string' && data.Name.trim() ? data.Name : undefined
       if (/-inventory\.json$/i.test(file.name)) {
-        collectItems(data.Inventory, inventory, character, 'Inventory', [], equipped)
+        if (character) scannedCharacters.add(character.trim().toLowerCase())
+        collectItems(data.Inventory, inventory, character, 'Inventory', [], equipped, scannedCharacters)
       } else {
         collectSnapshotBanks(file.name, data, inventory, character)
       }
@@ -216,5 +220,14 @@ export async function importTroveV5(files: readonly File[]) {
     }
   }
   await snapshots.reduce((previous, file) => previous.then(() => importSnapshot(file)), Promise.resolve())
-  return { inventory, equipped, fileCount: snapshots.length }
+  return { inventory, equipped, scannedCharacters, fileCount: snapshots.length }
+}
+
+export function replaceScannedEquipment(
+  previous: readonly TroveEquippedItem[],
+  rows: readonly TroveEquippedItem[],
+  scannedCharacters: ReadonlySet<string>
+) {
+  const scanned = new Set([...scannedCharacters, ...rows.map((row) => row.character.toLowerCase())])
+  return [...previous.filter((row) => !scanned.has(row.character.toLowerCase())), ...rows]
 }

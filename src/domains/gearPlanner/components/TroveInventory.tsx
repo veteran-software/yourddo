@@ -29,6 +29,7 @@ import {
 import {
   emptyTroveEquipped,
   importTroveV5,
+  replaceScannedEquipment,
   pendingTroveEquippedKey,
   readPendingTroveEquipped,
   type TroveEquippedItem
@@ -53,12 +54,8 @@ export function TroveProvider({ children }: Readonly<{ children: ReactNode }>) {
     deserialize: readPendingTroveEquipped
   })
   const queueEquipped = useCallback(
-    (rows: readonly TroveEquippedItem[]) => {
-      const characters = new Set(rows.map(({ character }) => character.toLowerCase()))
-      setPendingEquipped((previous) => [
-        ...previous.filter(({ character }) => !characters.has(character.toLowerCase())),
-        ...rows
-      ])
+    (rows: readonly TroveEquippedItem[], scannedCharacters: ReadonlySet<string>) => {
+      setPendingEquipped((previous) => replaceScannedEquipment(previous, rows, scannedCharacters))
     },
     [setPendingEquipped]
   )
@@ -246,9 +243,15 @@ export function TroveImport({
       const {
         inventory: next,
         fileCount,
-        equipped
+        equipped,
+        scannedCharacters
       } = format === 'Legacy CSV'
-        ? { inventory: await parseTroveCsv(await files[0].text()), fileCount: 1, equipped: [] }
+        ? {
+            inventory: await parseTroveCsv(await files[0].text()),
+            fileCount: 1,
+            equipped: [],
+            scannedCharacters: new Set<string>()
+          }
         : await importTroveV5(files)
       try {
         replace(next)
@@ -256,7 +259,7 @@ export function TroveImport({
       } catch {
         setMessage('Inventory loaded for this session. Browser storage is unavailable.')
       }
-      if (equipped.length) queueEquipped(equipped)
+      if (scannedCharacters.size || equipped.length) queueEquipped(equipped, scannedCharacters)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not read the Trove file.')
     } finally {

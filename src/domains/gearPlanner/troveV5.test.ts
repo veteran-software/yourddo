@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { importTroveV5, readPendingTroveEquipped } from './troveV5'
+import { replaceScannedEquipment, importTroveV5, readPendingTroveEquipped } from './troveV5'
 
 const snapshot = (name: string, data: unknown) => new File([JSON.stringify(data)], name)
 const bank = (name: string) => ({
@@ -42,6 +42,19 @@ describe('Trove v5 inventory', () => {
       ring: ['Bank Alt (Reincarnation Cache · Tab name · Page 1)'],
       ingot: ['Shared Crafting Bank · Tab name · Page 1']
     })
+  })
+  it('replaces queued equipment for scanned inventory owners even when they have nothing equipped', async () => {
+    const { equipped, scannedCharacters } = await importTroveV5([
+      snapshot('a-inventory.json', { Name: ' robin ', Inventory: [] }),
+      snapshot('b-inventory.json', { Inventory: [{ Name: 'Ring', CharacterName: 'Alt', Container: 'Inventory' }] }),
+      snapshot('c-bank.json', { Name: 'BankOnly', PersonalBank: bank('Ring') })
+    ])
+    const old = ['Robin', 'Alt', 'BankOnly', 'Unscanned'].map((character) => ({
+      character,
+      name: 'Helm',
+      slots: ['Head']
+    }))
+    expect(replaceScannedEquipment(old, equipped, scannedCharacters)).toEqual(old.slice(2))
   })
   it('keeps detected item upgrades and filled sockets in the pending character import', async () => {
     const { equipped } = await importTroveV5([
