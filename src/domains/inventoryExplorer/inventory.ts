@@ -1,4 +1,4 @@
-import { TroveSnapshot, type TroveHolding, type TroveInventory } from '../gearPlanner/trove'
+import { legacyTroveCharacter, TroveSnapshot, type TroveHolding, type TroveInventory } from '../gearPlanner/trove'
 
 export const storageLocations = [
   'Equipped',
@@ -35,7 +35,7 @@ export function inventoryEntries(inventory: TroveInventory) {
         ? holdings
         : legacyLocations.map((location) => ({
             location,
-            character: /^(.*?) \(/.exec(location)?.[1] ?? '',
+            character: legacyTroveCharacter(location),
             binding: 'unknown' as const,
             quantity: null
           }))

@@ -35,15 +35,20 @@ export class TroveSnapshot extends Map<string, string[]> {
   }
 }
 
+export function legacyTroveCharacter(location: string) {
+  if (!location.endsWith(')')) return ''
+  const [prefix] = location.slice(0, -1).split(' · ', 1)
+  const split = prefix.lastIndexOf(' (')
+  return split > 0 ? prefix.slice(0, split) : ''
+}
+
 export function troveCharacterNames(inventory: TroveInventory) {
   const characters = new Set<string>()
-  for (const owners of inventory.values())
-    for (const owner of owners) {
-      const name = /^(.*?) \(/.exec(owner)?.[1]
-      if (name) characters.add(name)
-    }
-  if (inventory instanceof TroveSnapshot)
-    for (const h of [...inventory.holdings.values()].flat()) if (h.character) characters.add(h.character)
+  for (const [key, owners] of inventory) {
+    const holdings = inventory instanceof TroveSnapshot ? inventory.holdings.get(key) : undefined
+    const names = holdings?.length ? holdings.map((h) => h.character) : owners.map(legacyTroveCharacter)
+    for (const name of names) if (name) characters.add(name)
+  }
   return [...characters].sort((a, b) => a.localeCompare(b))
 }
 
