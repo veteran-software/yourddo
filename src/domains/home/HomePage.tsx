@@ -120,10 +120,34 @@ function ContinueLink({ tool, setup }: Readonly<{ tool: { path: string; label: s
 export default function HomePage() {
   const [pins, setPins] = useState(() => readShelf(pinsKey))
   const [recent, setRecent] = useState(() => readShelf(recentsKey))
+  useEffect(() => {
+    function refresh(event: StorageEvent) {
+      if (event.storageArea === localStorage && (event.key === pinsKey || event.key === null))
+        setPins(readShelf(pinsKey))
+    }
+    window.addEventListener('storage', refresh)
+    return () => {
+      window.removeEventListener('storage', refresh)
+    }
+  }, [])
+  function editPins(change: (current: string[]) => string[]) {
+    const commit = () => {
+      const next = change(readShelf(pinsKey))
+      if (writeShelf(pinsKey, next)) setPins(next)
+      else setPins(change)
+    }
+    if (navigator.locks)
+      void navigator.locks.request(pinsKey, commit).catch(() => {
+        setPins(change)
+      })
+    else commit()
+  }
   function togglePin(id: string) {
-    const next = pins.includes(id) ? pins.filter((pin) => pin !== id) : [id, ...pins]
-    setPins(next)
-    writeShelf(pinsKey, next)
+    const remove = pins.includes(id)
+    editPins((current) => {
+      const others = current.filter((pin) => pin !== id)
+      return remove ? others : [id, ...others]
+    })
   }
   const recentTools = shelfEntries(recent)
   const latest = recentTools[0]
@@ -209,8 +233,10 @@ export default function HomePage() {
                       size='compact-xs'
                       aria-label={'Clear ' + label.toLowerCase()}
                       onClick={() => {
-                        ;(i ? setRecent : setPins)([])
-                        writeShelf(i ? recentsKey : pinsKey, [])
+                        if (i) {
+                          setRecent([])
+                          writeShelf(recentsKey, [])
+                        } else editPins(() => [])
                       }}
                     >
                       Clear

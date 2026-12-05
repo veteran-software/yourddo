@@ -285,7 +285,7 @@ describe('AppRouter', () => {
   it('removes one pin from the shelf and updates the directory star', async () => {
     localStorage.setItem(pinsKey, JSON.stringify(['gear-planner', 'the-shroud']))
     renderRoute('/')
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Unpin Gear Planner from shelf' }))
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Unpin Gear Planner from shelf' }))
     expect(readShelf(pinsKey)).toEqual(['the-shroud'])
     expect(screen.getByRole('button', { name: 'Pin Gear Planner' }).getAttribute('aria-pressed')).toBe('false')
     expect(screen.getByRole('button', { name: 'Unpin The Shroud from shelf' })).toBeTruthy()
@@ -389,4 +389,22 @@ it('clears only an unavailable inventory owner after replacing the Trove snapsho
   expect(owner.value).toBe('')
   expect(search.value).toBe('gem')
   expect(screen.getByText('1 item')).toBeTruthy()
+})
+
+it('merges an unseen remote pin and updates the shelf after cross-tab removal or clear', async () => {
+  renderRoute('/')
+  const pin = await screen.findByRole('button', { name: 'Pin Saga Tracker' })
+  localStorage.setItem(pinsKey, JSON.stringify(['gear-planner']))
+  await userEvent.setup().click(pin)
+  expect(readShelf(pinsKey)).toEqual(['saga-tracker', 'gear-planner'])
+  function notify(key: string | null) {
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key, storageArea: localStorage })) })
+  }
+  localStorage.setItem(pinsKey, JSON.stringify(['gear-planner']))
+  notify(pinsKey)
+  expect(screen.getByRole('button', { name: 'Pin Saga Tracker' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Unpin Gear Planner from shelf' })).toBeTruthy()
+  localStorage.clear()
+  notify(null)
+  expect(screen.getByRole('button', { name: 'Pin Gear Planner' })).toBeTruthy()
 })

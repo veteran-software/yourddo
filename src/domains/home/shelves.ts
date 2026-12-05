@@ -13,8 +13,9 @@ export function readShelf(key: string): string[] {
 export function writeShelf(key: string, values: string[]) {
   try {
     localStorage.setItem(key, JSON.stringify(values))
+    return true
   } catch {
-    /* Pins still work for this visit. */
+    return false
   }
 }
 export function recordVisit(path: string) {
