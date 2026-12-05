@@ -896,7 +896,7 @@ function featAwards(ctx: LevelContext) {
     Destiny: Number([22, 25, 28, 31, 34].includes(s.level)),
     Legendary: Number(s.level === 30),
     'Creation bonus': s.level === 1 ? (race?.bonusFeatsAtCreation ?? 0) : 0,
-    'Ability increases': Number(s.level % 4 === 0)
+    'Ability increases': Number(trainedCharacterLevel(s) === s.level && s.level % 4 === 0)
   }
   if (trained && (row?.awardsBonusFeat || row?.awardsCombatFeat || (cls?.id === 1879098842 && classLevel === 1)))
     remaining.Class = 1
@@ -1085,6 +1085,8 @@ function applyDecision(
       return
     }
     case 'ability': {
+      if (trainedCharacterLevel(s) !== s.level)
+        return s.level > 20 ? 'Complete 20 heroic class levels first' : 'Train the missing class levels first'
       const err = spendAward('Ability increases', awards.remaining, pending)
       if (err) return err
       s.stats[d.ability]++

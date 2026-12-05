@@ -95,6 +95,22 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
   function build(classes: number[]): Build {
     return { ...newBuild(), raceId: 1879048432, levels: classes.map((id) => newLevel(id)) }
   }
+  it('requires earned levels for heroic and epic ability increases in the picker and verified replay', () => {
+    const b = newBuild()
+    b.raceId = 1879048432
+    b.levels[0].classId = fighter
+    for (const level of [4, 24, 32, 36]) {
+      expect(calculate(b, data, level, true, true).abilityAvailable).toBe(false)
+      b.levels[level - 1].decisions.push({ kind: 'ability', ability: 'Constitution' })
+    }
+    b.levels[3].classId = fighter
+    const invalid = calculate(b, data, 36, true, true)
+    expect(invalid.stats.Constitution).toBe(b.abilities.Constitution)
+    expect(invalid.issues.filter(issue => issue.index === 0).map(issue => issue.level)).toEqual([4, 24, 32, 36])
+    for (const row of b.levels.slice(0, 20)) row.classId = fighter
+    expect(calculate(b, data, 36, true, true).stats.Constitution).toBe(b.abilities.Constitution + 4)
+    expect(calculate(b, data, 28, true, true).abilityAvailable).toBe(true)
+  })
   function rank(tree: number, location: number, n = 1, branch = 0): Extract<Decision, { kind: 'rank' }> {
     const treeKind = data.treeIndex.get(tree)?.kind
     const node = data.trees.get(tree)?.nodes.find((v) => v.location === location)
