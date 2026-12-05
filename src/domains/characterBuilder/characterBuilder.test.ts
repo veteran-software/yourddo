@@ -891,6 +891,53 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(draft.sheet.ownedChoices.has(charisma.id)).toBe(true)
     expect(draft.sheet.issues).toEqual([])
   })
+  it('reserves rank capacity for hand-picked skill points on a later level', () => {
+    const b = newBuild()
+    const spellcraft = 1879048602
+    const existing = { kind: 'skill', id: spellcraft, points: 2 } as const
+    b.levels[1].decisions.push(existing)
+    const draft = previewQuickStart(b, data, {
+      classId: warlock,
+      raceId: 1879048432,
+      primary: null,
+      secondary: null,
+      increases: null,
+      through: 20,
+      skills: [spellcraft],
+      goals: []
+    })
+    expect(draft.training[0].points).toEqual([3])
+    expect(draft.build.levels[1].decisions).toEqual([existing])
+    expect(calculate(draft.build, data, 2).skills.get(spellcraft)).toBe(5)
+    expect(draft.sheet.issues).toEqual([])
+  })
+  it('retains an imported capstone at its purchased level when Quick Start requests it again', () => {
+    const tree = data.trees.get(scholar)
+    const node = tree?.nodes.find((n) => n.name === 'Heretical Lore')
+    if (!tree || !node) throw Error('Missing Heretical Lore')
+    const choice = node.ranks[0].choices[0].id
+    const options = {
+      classId: warlock,
+      raceId: 1879048432,
+      primary: null,
+      secondary: null,
+      increases: null,
+      through: 20,
+      skills: [],
+      goals: [{ tree, node, choice }]
+    }
+    const b = previewQuickStart(newBuild(), data, options).build
+    const heroic = b.levels[19].decisions
+    const index = heroic.findIndex((d) => d.kind === 'rank' && d.choice === choice)
+    expect(index).toBeGreaterThanOrEqual(0)
+    b.levels[20].decisions.push(...heroic.splice(index, 1))
+    const imported = parseBuild(JSON.stringify(b))
+    const draft = previewQuickStart(imported, data, options)
+    expect(draft.build.levels).toEqual(imported.levels)
+    expect(draft.sheet.spent.get(scholar)).toBe(41)
+    expect(draft.sheet.ownedChoices.has(choice)).toBe(true)
+    expect(draft.sheet.issues).toEqual([])
+  })
   it('previews a Warlock caster with two enhancement goals and preserves hand-picked levels', async () => {
     const base = newBuild()
     base.levels[3].decisions.push({ kind: 'ability', ability: 'Intelligence' })
@@ -2014,6 +2061,31 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     })
     b.levels[2].decisions.pop()
     expect(calculate(b, data).descriptionSLAs.size).toBe(0)
+  })
+  it('requires trained heroic levels before slotting a destiny or spending its points', async () => {
+    const shadow = 1879263441
+    data.trees.set(shadow, await data.loadTree(shadow))
+    const b = epic()
+    const core = rank(shadow, 31)
+    b.levels[19].decisions.push({ kind: 'slotTree', tree: shadow }, core)
+    b.levels.push(newLevel())
+    for (const level of b.levels.slice(1, 20)) level.classId = null
+    for (const through of [20, 21]) {
+      const sheet = calculate(b, data, through, true)
+      expect(sheet.destinyPointBudget).toBe(0)
+      expect(sheet.slotted.size).toBe(0)
+      expect(sheet.ownedChoices.has(core.choice)).toBe(false)
+      expect(sheet.spent.has(shadow)).toBe(false)
+      expect(sheet.issues.filter((issue) => issue.index >= 0).map((issue) => issue.reason)).toEqual([
+        'Train 20 heroic class levels to unlock Epic Destinies.',
+        'Train 20 heroic class levels to unlock Epic Destinies.'
+      ])
+    }
+    for (const level of b.levels.slice(1, 20)) level.classId = fighter
+    const complete = calculate(b, data, 20, true)
+    expect(complete.issues).toEqual([])
+    expect(complete.ownedChoices.has(core.choice)).toBe(true)
+    expect(complete.spent.get(shadow)).toBe(1)
   })
   it('keeps a purchased Shadowdancer spell separate from a trained Dimension Door when replaying a build', async () => {
     const shadow = 1879263441

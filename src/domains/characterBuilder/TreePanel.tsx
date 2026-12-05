@@ -7,7 +7,7 @@ import { TreeNodeInfo } from './TreeNodeInfo'
 import { type ReactNode, useContext, useRef, useState } from 'react'
 import { rankCost, treeCurrency, type Catalog, type Tree } from './catalog'
 import type { Build, Decision, Pool, TreeSelection } from './model'
-import { rankPurchase, type Sheet } from './sheet'
+import { destinyLevelProblem, rankPurchase, type Sheet } from './sheet'
 import { CharacterIcons } from './iconContext'
 import { BuilderInfoModal } from './BuilderInfoModal'
 import { BuilderTooltip } from './BuilderTooltip'
@@ -56,7 +56,7 @@ export function TreePanel({
   selector
 }: Readonly<TreeControls & { tree: Tree; selector?: ReactNode }>) {
   const [location, setLocation] = useState<number | null>(null)
-  const [choosing, setChoosing] = useState(false)
+  const [choosing, setChoosing] = useState<'details' | 'choices' | null>(null)
   const [confirmReset, setConfirmReset] = useState(false)
   const [resetError, setResetError] = useState('')
   const background = useContext(CharacterIcons)?.backgrounds.get(tree.backgroundIconId ?? -1)
@@ -85,10 +85,11 @@ export function TreePanel({
       }
       const result = rankPurchase(purchase, s, build, data)
       let reason = typeof result === 'string' ? result : undefined
-      if (!reason && tree.kind === 'reaper' && typeof result !== 'string') {
+      if (typeof result !== 'string') {
         const finalRank = plan.ranks.get(result.key)?.rank ?? 0
         if (finalRank > count) reason = 'This rank is already planned at a later level.'
-        else if (result.cost > plan.pools['Reaper Points']) reason = 'Reaper Points are reserved for later levels.'
+        else if (tree.kind === 'reaper' && result.cost > plan.pools['Reaper Points'])
+          reason = 'Reaper Points are reserved for later levels.'
       }
       return { choice, purchase, reason }
     })
@@ -127,7 +128,7 @@ export function TreePanel({
           disabled={!!reason}
           aria-label={'Train ' + c.name + ' rank ' + String(purchase.rank)}
           onClick={() => {
-            setChoosing(false)
+            setChoosing(null)
             add(purchase)
           }}
         >
@@ -215,7 +216,7 @@ export function TreePanel({
                     <BuilderTooltip
                       rich
                       key={n.location}
-                      disabled={choosing}
+                      disabled={!!choosing}
                       zIndex={290}
                       label={
                         <TreeTooltipContent
@@ -244,10 +245,10 @@ export function TreePanel({
                         data-purchased={count > 0 || undefined}
                         aria-pressed={location === n.location}
                         onClick={() => {
-                          if (touch.current && locked) {
+                          if (touch.current) {
                             touch.current = false
                             setLocation(n.location)
-                            setChoosing(true)
+                            setChoosing('details')
                             return
                           }
                           touch.current = false
@@ -255,7 +256,7 @@ export function TreePanel({
                           setLocation(n.location)
                           const eligibleChoices = nextChoices.filter((c) => !c.reason)
                           if (nextChoices.length === 1 && eligibleChoices.length === 1) add(eligibleChoices[0].purchase)
-                          else if (eligibleChoices.length > 0) setChoosing(true)
+                          else if (eligibleChoices.length > 0) setChoosing('choices')
                         }}
                         onContextMenu={(event) => {
                           event.preventDefault()
@@ -293,7 +294,11 @@ export function TreePanel({
         <Group>
           <Button
             variant='light'
-            disabled={s.slotted.has(tree.id) || s.slotted.size >= data.destinyRules.maxSlottedTrees}
+            disabled={
+              !!destinyLevelProblem(s, data) ||
+              s.slotted.has(tree.id) ||
+              s.slotted.size >= data.destinyRules.maxSlottedTrees
+            }
             onClick={() => {
               add({ kind: 'slotTree', tree: tree.id })
             }}
@@ -364,14 +369,14 @@ export function TreePanel({
       {node && choosing && (
         <BuilderInfoModal
           close={() => {
-            setChoosing(false)
+            setChoosing(null)
           }}
           closeLabel='Close rank details'
           title={node.name + ' · Rank ' + String((selectedNode?.count ?? 0) + (choices.length ? 1 : 0))}
           context={tree.name + ' · ' + (node.tier ? 'Tier ' + String(node.tier) : 'Core')}
           art={<GameIcon id={node.iconId ?? tree.iconId} size={40} fallback={<IconGitBranch size={26} />} />}
         >
-          {choices.length > 1 ? (
+          {choosing === 'choices' && choices.length > 1 ? (
             <>
               <TreeChoicePicker
                 data={data}
@@ -379,7 +384,7 @@ export function TreePanel({
                 node={node}
                 choices={choices}
                 onPick={(purchase) => {
-                  setChoosing(false)
+                  setChoosing(null)
                   add(purchase)
                 }}
               />

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Modal, Badge, Button, Group, Paper, Stack, Text } from '@mantine/core'
-import { destinyUnlockCount, treeProblem } from './sheet'
+import { destinyLevelProblem, destinyUnlockCount, treeProblem } from './sheet'
 import type { Index } from './catalog'
 import { Amount } from './controls'
 import { reaperUnlockLevel, maxUniversalTrees, type Build } from './model'
@@ -72,8 +72,9 @@ function TreeBudget({
   build,
   plan,
   setGroup,
-  update
-}: Pick<WorkspaceProps, 'kind' | 's' | 'build' | 'plan' | 'setGroup' | 'update'>) {
+  update,
+  data
+}: Pick<WorkspaceProps, 'kind' | 's' | 'build' | 'plan' | 'setGroup' | 'update' | 'data'>) {
   if (kind === 'reaper')
     return (
       <Group align='flex-end' gap='sm'>
@@ -98,7 +99,7 @@ function TreeBudget({
     return (
       <Group justify='space-between' gap={6}>
         <Text size='xs' c='dimmed'>
-          Slot a selected destiny to train ranks.
+          {destinyLevelProblem(s, data) ?? 'Slot a selected destiny to train ranks.'}
         </Text>
         <Badge ml='auto' variant='light'>
           {s.pools['Destiny Points']}/{s.destinyPointBudget} DP
@@ -206,7 +207,7 @@ export function TreeWorkspace({
   const swapSubject = epic ? 'destiny' : category.toLowerCase() + ' tree'
   return (
     <Stack gap='sm'>
-      <TreeBudget kind={kind} s={s} build={build} plan={plan} setGroup={setGroup} update={update} />
+      <TreeBudget kind={kind} s={s} build={build} plan={plan} data={data} setGroup={setGroup} update={update} />
       {panels.length > 0 ? (
         <>
           {(!epic || s.level >= unlockLevel) && (

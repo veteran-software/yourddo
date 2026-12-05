@@ -156,6 +156,17 @@ export function skillScore(s: Pick<Sheet, 'skills' | 'stats' | 'totals' | 'modif
   return { abilityModifier, breakdown, total: ranks + abilityModifier + bonuses }
 }
 
+function trainedCharacterLevel(s: Sheet) {
+  return s.trainedClassByLevel.size === 20 ? s.level : s.trainedClassByLevel.size
+}
+
+export function destinyLevelProblem(s: Sheet, data: Catalog) {
+  const unlock = data.destinyRules.fateBonusesMinimumCharacterLevel
+  if (s.level < unlock) return 'Destinies unlock at level ' + String(unlock)
+  if (trainedCharacterLevel(s) < unlock)
+    return 'Train ' + String(Math.min(unlock, 20)) + ' heroic class levels to unlock Epic Destinies.'
+}
+
 export function treeProblem(
   tree: Index,
   s: Sheet,
@@ -168,8 +179,10 @@ export function treeProblem(
     return 'Reaper Points unlock at level ' + String(reaperUnlockLevel)
   if (tree.kind === 'universal' && refundingTree === undefined && !s.universalTrees.has(tree.id))
     return 'Select ' + tree.name + ' as one of your three universal trees'
-  if (tree.kind === 'epic-destiny' && s.level < data.destinyRules.fateBonusesMinimumCharacterLevel)
-    return 'Destinies unlock at level ' + String(data.destinyRules.fateBonusesMinimumCharacterLevel)
+  if (tree.kind === 'epic-destiny') {
+    const reason = destinyLevelProblem(s, data)
+    if (reason) return reason
+  }
 
   const ownership = treeOwnershipProblem(tree, s, raceId, data)
   if (ownership) return ownership
@@ -842,7 +855,7 @@ function updateClassTotals(s: Sheet, b: Build, data: Catalog) {
       for (const k of ['fortitude', 'reflex', 'will'] as const) s.baseSaves[k] += cur[k]
     }
   }
-  const dp = destinyPoints(s.fate, s.feats.get(epicCompletionist) ?? 0, b.destinyTomes, s.level, data)
+  const dp = destinyPoints(s.fate, s.feats.get(epicCompletionist) ?? 0, b.destinyTomes, trainedCharacterLevel(s), data)
   s.permanent = dp.permanent
   s.destinyPointBudget = dp.total
   s.pools['Destiny Points'] =
@@ -999,8 +1012,8 @@ function learnSpell(d: Extract<Decision, { kind: 'spell' }>, ctx: LevelContext, 
 
 function slotDestiny(tree: number, { s, b, data }: LevelContext) {
   const r = data.destinyRules
-  if (s.level < r.fateBonusesMinimumCharacterLevel)
-    return 'Requires character level ' + String(r.fateBonusesMinimumCharacterLevel)
+  const reason = destinyLevelProblem(s, data)
+  if (reason) return reason
   if (
     data.treeIndex.get(tree)?.kind !== 'epic-destiny' ||
     !b.unlocks.includes(tree) ||
@@ -1218,7 +1231,7 @@ function prepareLevel(
     )
   }
   const trained = trainHeroicClass(s, b, data, cls, row, classLevel, lastPlanned)
-  const completedHeroic = s.level > 20 && [...s.classes.values()].reduce((a, n) => a + n, 0) === 20
+  const completedHeroic = s.level > 20 && s.trainedClassByLevel.size === 20
   if (completedHeroic) grantEpicLevel(s, data)
   // The planner allocates the full AP award earned during each planned heroic level.
   s.pools['Ordinary AP'] = Math.min(s.level, 20) * 4 - s.ordinarySpent
