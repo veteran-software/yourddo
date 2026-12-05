@@ -182,6 +182,8 @@ import {
 } from './reforging.ts'
 import {
   createGearPlannerExport,
+  restorePersistedGearPlannerState,
+  serializeGearPlannerState,
   type GearPlannerRestoreIssue,
   loadGearPlannerState,
   gearPlannerSessionSave
@@ -1649,9 +1651,17 @@ const GearPlannerWorkspace = () => {
                   if (!sessionSave.current) throw new Error('Gear Planner is still loading.')
                   return sessionSave.current.reviewReplacement(plannerState)
                 }}
-                onRestore={async (state, raw) => {
+                onRestore={async (state, review) => {
                   if (!sessionSave.current) throw new Error('Gear Planner is still loading.')
-                  await sessionSave.current.replace(state, raw)
+                  const current = serializeGearPlannerState(plannerState)
+                  const reviewed = review.snapshot
+                  const changed = reviewed.activeSetupId !== current.activeSetupId ||
+                    JSON.stringify(reviewed.setups) !== JSON.stringify(current.setups)
+                  const previous = changed
+                    ? restorePersistedGearPlannerState(reviewed, dataState.data, dataState.essenceData).state
+                    : plannerState
+                  await sessionSave.current.replace(state, review.raw)
+                  if (changed) resetPlanner(previous)
                   setReturnSlot(null)
                   editPlanner(() => state, 'Restored a Gear Planner backup')
                   setMode('equipped')

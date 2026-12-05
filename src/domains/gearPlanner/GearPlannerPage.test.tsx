@@ -25,7 +25,7 @@ import { findSlotReplacements, shortlistReplacements } from './slotUpgrades'
 import { searchUpgradePaths, type PathRequest } from './upgradePaths'
 import { loadoutSnapshot } from './loadoutComparison'
 import { gearPlannerPermalink } from './sharing'
-import { createGearPlannerSetup } from './setups'
+import { createDefaultGearPlannerState, createGearPlannerSetup } from './setups'
 import GearPlannerPage from './GearPlannerPage.tsx'
 import { readTroveInventory, serializeTroveInventory, troveStorageKey, TroveSnapshot } from './trove'
 import { pendingTroveEquippedKey } from './troveV5'
@@ -2688,6 +2688,10 @@ describe('GearPlannerPage', () => {
     expect(screen.queryByRole('tab', { name: 'Imported setup', hidden: true })).toBeNull()
     fireEvent.click(within(review).getByRole('button', { name: 'Cancel' }))
     expect(screen.getByRole('tab', { name: 'Default Setup', hidden: true })).toBeTruthy()
+    const remote = createGearPlannerSetup('remote', 'Other tab setup')
+    const saved = createGearPlannerExport(createDefaultGearPlannerState())
+    const remoteSave = createGearPlannerExport({ setups: [remote], activeSetupId: remote.id })
+    localStorage.setItem(GEAR_PLANNER_STORAGE_KEY, JSON.stringify({ ...saved, setups: [...saved.setups, ...remoteSave.setups] }))
     const paste = screen.getByLabelText<HTMLTextAreaElement>('Paste Gear Planner JSON')
     fireEvent.change(paste, { target: { value: paste.value + '\n' } })
     fireEvent.click(screen.getByRole('button', { name: 'Review backup' }))
@@ -2695,6 +2699,12 @@ describe('GearPlannerPage', () => {
     expect(await screen.findByRole('tab', { name: 'Imported setup' })).toBeTruthy()
     expect(screen.getByTestId('gear-slot-Head').textContent).toContain('Imported Helm')
     expect(screen.queryByRole('tab', { name: 'Default Setup' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo plan edit' }))
+    expect(await screen.findByRole('tab', { name: 'Other tab setup' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Default Setup' })).toBeTruthy()
+    await waitFor(() => {
+      expect(localStorage.getItem(GEAR_PLANNER_STORAGE_KEY)).toContain('Other tab setup')
+    })
   })
 
   it('recalculates set tools from the newly active setup', async () => {

@@ -44,12 +44,12 @@ export default function SharingTool({
 }: Readonly<{
   state: GearPlannerSetupsState
   backup: () => PersistedGearPlannerStateV1
-  reviewReplacement: () => { raw: string | null; count: number }
+  reviewReplacement: () => { raw: string | null; snapshot: PersistedGearPlannerStateV1 }
   effects: readonly GearPlannerEffectSource[]
   ownerSets: Partial<Record<GearOwner, GearPlannerSetState>>
   data: GearPlannerData
   essenceData: EssenceCraftingData
-  onRestore: (state: GearPlannerSetupsState, raw: string | null) => Promise<void>
+  onRestore: (state: GearPlannerSetupsState, review: ReturnType<typeof reviewReplacement>) => Promise<void>
 }>) {
   const [pending, setPending] = useState<
     (ReturnType<typeof importGearPlannerState> & { review: ReturnType<typeof reviewReplacement> }) | null
@@ -59,7 +59,7 @@ export default function SharingTool({
   async function restore(review: NonNullable<typeof pending>) {
     setRestoring(true)
     try {
-      await onRestore(review.state, review.review.raw)
+      await onRestore(review.state, review.review)
       setPending(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not restore the backup.')
@@ -107,8 +107,8 @@ export default function SharingTool({
           <Stack>
             <Text>
               The backup contains {pending.state.setups.length} {pending.state.setups.length === 1 ? 'setup' : 'setups'}
-              . Restoring it replaces all {pending.review.count} current{' '}
-              {pending.review.count === 1 ? 'setup' : 'setups'}.
+              . Restoring it replaces all {pending.review.snapshot.setups.length} current{' '}
+              {pending.review.snapshot.setups.length === 1 ? 'setup' : 'setups'}.
             </Text>
             {error && (
               <Text role='alert' c='red'>

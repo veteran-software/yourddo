@@ -1217,7 +1217,7 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
   function reviewReplacement(state: GearPlannerSetupsState) {
     return {
       raw: storage?.getItem(GEAR_PLANNER_STORAGE_KEY) ?? null,
-      count: backup(state).setups.length
+      snapshot: backup(state)
     }
   }
   function replace(state: GearPlannerSetupsState, reviewedRaw: string | null) {
