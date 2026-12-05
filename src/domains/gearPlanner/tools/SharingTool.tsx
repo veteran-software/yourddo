@@ -14,7 +14,7 @@ import {
 } from '../plannerStorage'
 import type { GearPlannerSetState } from '../sets'
 import { activeGearPlannerSetup, type GearPlannerSetupsState } from '../setups'
-import { formatGearSetup, gearPlannerPermalink } from '../sharing'
+import { formatGearSetup, gearDiscordShare, gearPlannerPermalink } from '../sharing'
 
 export function ImportDetails({ issues }: Readonly<{ issues?: readonly GearPlannerRestoreIssue[] }>) {
   if (!issues?.length) return null
@@ -69,13 +69,15 @@ export default function SharingTool({
   }
   const setup = activeGearPlannerSetup(state)
   const permalink = gearPlannerPermalink(setup, window.location.href)
+  const discord = gearDiscordShare(setup, effects, ownerSets, permalink)
   return (
     <>
       <SharingPanel
         permalink={permalink}
-        discord={formatGearSetup(setup, effects, ownerSets, 'Discord Markdown', permalink)}
+        discord={discord.full}
+        discordMessages={discord.messages}
         forum={formatGearSetup(setup, effects, ownerSets, 'Forum BBCode', permalink)}
-        shareHint={`Share “${setup.name}”. Opening the link adds this setup to the recipient’s planner.`}
+        shareHint={`Share “${setup.name}”. Opening the link adds this setup to the recipient’s planner.${discord.full.length > 2000 ? ' Copy the permalink separately or download the complete Markdown file.' : ''}`}
         preview
         downloads={{ discord: 'gear-setup.md', forum: 'gear-setup.bbcode.txt' }}
         jsonExport={{

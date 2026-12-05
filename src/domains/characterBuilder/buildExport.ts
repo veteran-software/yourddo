@@ -1,3 +1,4 @@
+import { splitMessages } from '../../shared/serialization/forumText'
 import { treeCurrency, type Catalog, type TreeNode } from './catalog'
 import { trainedCharacterLevel, type Build, type Decision } from './model'
 import { destinyUnlockCount, featChoiceDetails, type Sheet } from './sheet'
@@ -252,37 +253,4 @@ export function characterExport(build: Build, data: Catalog, sheet: Sheet) {
     messages: splitMessages(safe, 2000 - 2 * (fence.length + 1)).map(discordBlock),
     forum: '[CODE]\n' + body.replace(/\[\/code\]/gi, (tag) => '[\u200b' + tag.slice(1)) + '\n[/CODE]'
   }
-}
-
-// Prefer complete sections, then rows. Account for the fences in every message.
-function splitMessages(blocks: string[], limit: number) {
-  const messages: string[] = []
-  let part = ''
-  for (const block of blocks) {
-    if (part && part.length + 2 + block.length <= limit) {
-      part += '\n\n' + block
-      continue
-    }
-    if (part) messages.push(part)
-    part = splitBlock(block, limit, messages)
-  }
-  if (part) messages.push(part)
-  return messages
-}
-
-function splitBlock(block: string, limit: number, messages: string[]) {
-  let part = ''
-  for (let line of block.split('\n')) {
-    if (part && part.length + 1 + line.length > limit) {
-      messages.push(part)
-      part = ''
-    }
-    while (line.length > limit) {
-      const cut = /[\uD800-\uDBFF]/.test(line[limit - 1]) ? limit - 1 : limit
-      messages.push(line.slice(0, cut))
-      line = line.slice(cut)
-    }
-    part = part ? part + '\n' + line : line
-  }
-  return part
 }

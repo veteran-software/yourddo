@@ -5,7 +5,7 @@ import { normalizeGearPlannerSources } from './normalize'
 import { createGearPlannerExport, importGearPlannerState } from './plannerStorage'
 import { resolveGearPlannerSetState } from './sets'
 import { activeGearPlannerSetup, createDefaultGearPlannerState } from './setups'
-import { formatGearSetup, gearPlannerPermalink, openGearPlannerLink } from './sharing'
+import { formatGearSetup, gearDiscordShare, gearPlannerPermalink, openGearPlannerLink } from './sharing'
 
 const helm = {
   name: 'Arcsteel Brim',
@@ -170,4 +170,21 @@ it('detaches local character IDs from portable links and backups while preservin
     expect(activeGearPlannerSetup(transfer.state).importedCharacter).toEqual({ ...snapshot, sourceId: undefined })
   }
   expect(setup.importedCharacter.sourceId).toBe(1)
+})
+
+it('keeps short Discord links inline and separates oversized links from pasteable messages', () => {
+  const setup = activeGearPlannerSetup(current)
+  const short = gearDiscordShare(setup, [], {}, 'https://example.test')
+  expect(short.messages).toEqual([short.full])
+  expect(short.full).toContain('https://example.test')
+  const link = 'https://example.test/#gp=' + 'x'.repeat(2600)
+  const summary = formatGearSetup(setup, [], {}, 'Discord Markdown')
+  const oversized = gearDiscordShare(setup, [], {}, link)
+  expect(oversized.messages).toEqual([summary])
+  expect(oversized.full).toContain(link)
+  const long = gearDiscordShare({ ...setup, name: '🏰'.repeat(1600) }, [], {}, link)
+  expect(long.messages.length).toBeGreaterThan(1)
+  expect(long.messages.every((message) => message.length <= 2000 && message.isWellFormed())).toBe(true)
+  expect(long.messages.join('')).toContain('🏰'.repeat(1600))
+  expect(long.messages.at(-1)).toContain('Level range')
 })

@@ -1,6 +1,6 @@
 import LZString from 'lz-string'
 import { createPermalinkChecksum } from '../../shared/serialization/checksum'
-import { escapeBbCode, escapeMarkdown } from '../../shared/serialization/forumText'
+import { escapeBbCode, escapeMarkdown, splitMessages } from '../../shared/serialization/forumText'
 import type { EssenceCraftingData } from '../essenceCrafting/essenceCrafting.types'
 import { gearPlannerAugmentIdentity } from './augments'
 import type { GearPlannerEffectSource } from './effects'
@@ -245,7 +245,7 @@ export function formatGearSetup(
   effects: readonly GearPlannerEffectSource[],
   ownerSets: Partial<Record<GearOwner, GearPlannerSetState>>,
   format: GearShareFormat,
-  permalink: string
+  permalink?: string
 ) {
   const forum = format === 'Forum BBCode'
   const escapeMarkup = forum ? escapeBbCode : escapeMarkdown
@@ -257,11 +257,8 @@ export function formatGearSetup(
       })
     )
   const heading = (text: string) => (forum ? `[b]${escape(text)}[/b]` : `**${escape(text)}**`)
-  const lines = [
-    heading(setup.name),
-    `Level range: ${String(setup.minimumLevel)}–${String(setup.maximumLevel)}`,
-    forum ? `[url=${permalink}]View on YourDDO[/url]` : `[View on YourDDO](${permalink})`
-  ]
+  const lines = [heading(setup.name), `Level range: ${String(setup.minimumLevel)}–${String(setup.maximumLevel)}`]
+  if (permalink) lines.push(forum ? `[url=${permalink}]View on YourDDO[/url]` : `[View on YourDDO](${permalink})`)
   if (setup.character.classes.length) lines.push('Classes: ' + setup.character.classes.map(escape).join(', '))
   for (const owner of enabledOwners(setup.character.classes)) {
     if (owner !== 'Character') lines.push('', heading(owner))
@@ -285,4 +282,16 @@ export function formatGearSetup(
     if (active?.length) lines.push('', heading('Active set bonuses'), ...active.map(escape))
   }
   return lines.join('\n')
+}
+
+export function gearDiscordShare(
+  setup: GearPlannerSetup,
+  effects: readonly GearPlannerEffectSource[],
+  ownerSets: Partial<Record<GearOwner, GearPlannerSetState>>,
+  permalink: string
+) {
+  const summary = formatGearSetup(setup, effects, ownerSets, 'Discord Markdown')
+  const full = summary + '\n\n[View on YourDDO](' + permalink + ')'
+  const messages = full.length <= 2000 ? [full] : splitMessages(summary.split('\n\n'), 2000)
+  return { full, messages }
 }

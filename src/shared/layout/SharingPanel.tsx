@@ -222,7 +222,7 @@ export default function SharingPanel({
               </Stack>
             </details>
           )}
-          {downloads && !multipart && discord.length > 2000 && (
+          {downloads && !multipart && discordText.length > 2000 && (
             <Text size='xs' c='dimmed'>
               This setup exceeds 2,000 characters. Download the Discord Markdown to share it as an attachment.
             </Text>
