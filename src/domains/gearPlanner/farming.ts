@@ -1,6 +1,6 @@
 import { enabledOwners, ownerSlots } from './character'
 import type { GearPlannerSetup } from './setups'
-import { TroveSnapshot, type TroveHolding, type TroveInventory } from './trove'
+import { legacyTroveCharacter, TroveSnapshot, type TroveHolding, type TroveInventory } from './trove'
 
 interface Need {
   name: string
@@ -73,7 +73,7 @@ function farmingTasks(key: string, need: Need, inventory: TroveInventory, target
     holdings ??
     owners?.map((location) => ({
       location,
-      character: /^(.*?) \(/.exec(location)?.[1] ?? '',
+      character: legacyTroveCharacter(location),
       quantity: 1,
       binding: 'unknown' as const
     }))

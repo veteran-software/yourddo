@@ -42,3 +42,12 @@ it('keeps old imports usable without inventing extra copies', () => {
   ])
   expect(farmingList(ringSetup(), new Map(), '')).toMatchObject([{ status: 'Farm', quantity: 2 }])
 })
+
+it('keeps the full legacy owner alias separate from a parenthesized bank tab', () => {
+  const inventory = new Map([['ruby ring', ['Robin (Main) (Bank · Gear (Raid))', 'Robin (Bank · Other)']]])
+  const tasks = farmingList(ringSetup(), inventory, 'Robin (Main)')
+  expect(tasks.map(t => [t.status, t.group])).toEqual([
+    ['Owned', 'Robin (Main) (Bank · Gear (Raid))'],
+    ['Check', 'Robin (Bank · Other)']
+  ])
+})
