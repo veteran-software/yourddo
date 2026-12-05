@@ -16,7 +16,7 @@ import { useLocalStorage } from '@mantine/hooks'
 import { Link } from 'react-router-dom'
 import { IconCopy, IconFolderOpen, IconUpload } from '@tabler/icons-react'
 import { copyText } from '../../../shared/serialization/browser'
-import { useMemo, useCallback, useState, type ReactNode, type MouseEvent } from 'react'
+import { useMemo, useCallback, useEffect, useState, type ReactNode, type MouseEvent } from 'react'
 import {
   getTroveOwners,
   parseTroveCsv,
@@ -42,6 +42,22 @@ export function TroveProvider({ children }: Readonly<{ children: ReactNode }>) {
     return { inventory: saved, importedAt: saved.importedAt }
   })
   const [ownedOnly, setOwnedOnly] = useState(false)
+  useEffect(() => {
+    function refresh(event: StorageEvent) {
+      if (
+        event.storageArea !== localStorage ||
+        (event.key !== null && event.key !== troveStorageKey && event.key !== 'troveData')
+      )
+        return
+      const saved = readTroveInventory()
+      setSnapshot({ inventory: saved, importedAt: saved.importedAt })
+      if (!saved.size) setOwnedOnly(false)
+    }
+    window.addEventListener('storage', refresh)
+    return () => {
+      window.removeEventListener('storage', refresh)
+    }
+  }, [])
   const replace = useCallback((next: TroveInventory) => {
     const time = new Date().toISOString()
     setSnapshot({ inventory: next, importedAt: time })
