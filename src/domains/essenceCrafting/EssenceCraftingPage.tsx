@@ -52,7 +52,7 @@ import {
 } from './permalink.ts'
 import EssencePlanWorkspace from './EssencePlanWorkspace'
 import type { EssencePlanState } from './plannerState.ts'
-import { loadEssenceCraftingPlan, saveEssenceCraftingPlan } from './plannerStorage.ts'
+import { loadEssenceCraftingPlan, saveEssenceCraftingPlan, type RecipeBinding } from './plannerStorage.ts'
 import {
   describeEquipmentBlockers,
   type EquipmentChange,
@@ -63,8 +63,6 @@ import {
 import RecipesTool from './RecipesTool.tsx'
 import ShardLookup from './ShardLookup'
 import lookupStyles from './ShardLookup.module.css'
-
-type RecipeBinding = 'bound' | 'unbound'
 
 type DataState =
   | { status: 'loading' }
@@ -185,8 +183,8 @@ const EssenceCraftingPage = () => {
     [edit]
   )
   const autosave = usePlannerAutosave(
-    dataState.status === 'loaded' ? dataState.plan : null,
-    (plan) => saveEssenceCraftingPlan(plan) && history.saveEntries()
+    dataState.status === 'loaded' ? dataState : null,
+    (current) => saveEssenceCraftingPlan(current.plan, undefined, current.binding) && history.saveEntries()
   )
   const [view, setView] = useState<string | null>('plan')
   const [pendingLink, setPendingLink] = useState<Extract<EssenceCraftingPermalinkDecodeResult, { ok: true }>>()
@@ -272,7 +270,12 @@ const EssenceCraftingPage = () => {
         if (!active) return
         const stored = loadEssenceCraftingPlan(data)
         let incoming = decodedPermalink?.ok ? decodedPermalink : undefined
-        if (incoming && stored.source !== 'empty' && JSON.stringify(incoming.plan) !== JSON.stringify(stored.plan)) {
+        if (
+          incoming &&
+          stored.source !== 'empty' &&
+          (JSON.stringify(incoming.plan) !== JSON.stringify(stored.plan) ||
+            (incoming.binding ?? 'bound') !== (stored.binding ?? 'bound'))
+        ) {
           setPendingLink(incoming)
           incoming = undefined
         }
@@ -284,7 +287,7 @@ const EssenceCraftingPage = () => {
         } else if (decodedPermalink && !decodedPermalink.ok) {
           setPermalinkError(getPermalinkErrorMessage(decodedPermalink.reason))
         }
-        const initialBinding = incoming?.binding ?? 'bound'
+        const initialBinding = (incoming ? incoming.binding : stored.binding) ?? 'bound'
         reset({ status: 'loaded', data, plan, binding: initialBinding })
       })
       .catch((cause: unknown) => {

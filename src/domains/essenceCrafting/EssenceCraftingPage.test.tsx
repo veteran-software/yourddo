@@ -667,6 +667,20 @@ describe('EssenceCraftingPage', () => {
     expect(within(recipes).getByRole<HTMLInputElement>('radio', { name: 'Unbound' }).checked).toBe(true)
   })
 
+  it('persists changes to recipe binding across reloads without editing equipment', async () => {
+    const user = userEvent.setup()
+    let page = renderPage()
+    for (const binding of ['Unbound', 'Bound']) {
+      const recipes = await openRecipes(user)
+      await user.click(within(recipes).getByText(binding, { exact: true }))
+      page.unmount()
+      page = renderPage()
+      const restored = await openRecipes(user)
+      expect(within(restored).getByRole<HTMLInputElement>('radio', { name: binding }).checked).toBe(true)
+      await user.keyboard('{Escape}')
+    }
+  })
+
   it('renders every supported equipment slot in a responsive main-workspace selector', async () => {
     renderPage()
 

@@ -9,6 +9,8 @@ export const ESSENCE_CRAFTING_SESSION_STORAGE_KEY = 'yourddo:essence-crafting:pl
 export const LEGACY_ESSENCE_CRAFTING_SESSION_STORAGE_KEY = 'essenceCraftingState'
 export const ESSENCE_CRAFTING_SESSION_PAYLOAD_VERSION = 1
 
+export type RecipeBinding = 'bound' | 'unbound'
+
 export interface EssenceCraftingSessionStorage {
   getItem: (key: string) => string | null
   setItem: (key: string, value: string) => void
@@ -37,6 +39,7 @@ interface PersistedItemV1 {
  */
 export interface EssenceCraftingSessionPayloadV1 {
   version: typeof ESSENCE_CRAFTING_SESSION_PAYLOAD_VERSION
+  binding?: RecipeBinding
   masterMinimumLevel: number
   petClasses?: EssencePlanState['petClasses']
   activeSlotIds: string[]
@@ -48,6 +51,7 @@ export type EssenceCraftingStorageSource = 'empty' | 'v2' | 'legacy'
 
 export interface LoadedEssenceCraftingPlan {
   plan: EssencePlanState
+  binding?: RecipeBinding
   source: EssenceCraftingStorageSource
   removedShardSelections?: readonly string[]
 }
@@ -136,11 +140,15 @@ export const createEssenceCraftingSessionPayload = (plan: EssencePlanState): Ess
 
 export const saveEssenceCraftingPlan = (
   plan: EssencePlanState,
-  storage: EssenceCraftingSessionStorage | undefined = getBrowserSessionStorage()
+  storage: EssenceCraftingSessionStorage | undefined = getBrowserSessionStorage(),
+  binding: RecipeBinding = 'bound'
 ): boolean => {
   if (!storage) return false
   try {
-    storage.setItem(ESSENCE_CRAFTING_SESSION_STORAGE_KEY, JSON.stringify(createEssenceCraftingSessionPayload(plan)))
+    storage.setItem(
+      ESSENCE_CRAFTING_SESSION_STORAGE_KEY,
+      JSON.stringify({ ...createEssenceCraftingSessionPayload(plan), ...(binding === 'unbound' && { binding }) })
+    )
     return true
   } catch {
     return false
@@ -269,14 +277,19 @@ export const loadEssenceCraftingPlan = (
   if (hasVersionOneShape(storedPayload)) {
     const plan = planFromExternalState(data, storedPayload)
     const removedShardSelections = getRemovedShardSelections(data, storedPayload, plan)
-    if (!removedShardSelections.length) return { plan, source: 'v2' }
+    const saved: LoadedEssenceCraftingPlan = {
+      plan,
+      source: 'v2',
+      ...(storedPayload.binding === 'unbound' && { binding: storedPayload.binding })
+    }
+    if (!removedShardSelections.length) return saved
     const backupKey = ESSENCE_CRAFTING_SESSION_STORAGE_KEY + ':before-native-shards'
     try {
       if (!storage?.getItem(backupKey)) storage?.setItem(backupKey, JSON.stringify(storedPayload))
     } catch {
       // The planner can still show the affected selections when storage is unavailable.
     }
-    return { plan, source: 'v2', removedShardSelections }
+    return { ...saved, removedShardSelections }
   }
 
   const migratedPayload = migrateLegacyEssenceCraftingPayload(
