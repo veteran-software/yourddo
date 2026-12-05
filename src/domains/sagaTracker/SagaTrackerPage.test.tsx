@@ -322,13 +322,21 @@ describe('SagaTrackerPage', () => {
         )
     }
     fireEvent.change(input, { target: { files: [validFile] } })
-    expect(await screen.findByText('Saga Tracker backup imported successfully.')).toBeTruthy()
+    expect(await screen.findByText('Saga Tracker backup imported. 4 of 4 records matched.')).toBeTruthy()
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' }).checked).toBe(
+      true
+    )
+    const obsolete = { version: 2, items: [], questDoneAt: { retired: 20 }, turnedInAt: {} }
+    fireEvent.change(input, { target: { files: [{ text: () => Promise.resolve(JSON.stringify(obsolete)) }] } })
+    expect(await screen.findByText(/0 of 1 records match/)).toBeTruthy()
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' }).checked).toBe(
       true
     )
     const malformedFile = { text: () => Promise.resolve('{broken') }
     fireEvent.change(input, { target: { files: [malformedFile] } })
-    expect((await screen.findByRole('alert')).textContent).toContain('JSON')
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('JSON')
+    })
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' }).checked).toBe(
       true
     )

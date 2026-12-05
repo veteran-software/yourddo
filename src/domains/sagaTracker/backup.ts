@@ -1,3 +1,4 @@
+import { canonicalQuestId, canonicalSagaId } from './withCompatibleSagaIds'
 import type { QuestDefinition, SagaDefinition, SagaTrackerProgress, TimestampMap } from './sagaTracker.types.ts'
 import { buildProgress, progressItems, type StoredSagaItem } from './storage.ts'
 
@@ -38,11 +39,7 @@ const parseTimestamps = (value: unknown, label: string): TimestampMap => {
   return timestamps
 }
 
-export const parseBackup = (
-  value: unknown,
-  sagas: readonly SagaDefinition[],
-  quests: readonly QuestDefinition[]
-): SagaTrackerProgress => {
+export const parseBackup = (value: unknown, sagas: readonly SagaDefinition[], quests: readonly QuestDefinition[]) => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new InvalidSagaTrackerBackupError('payload must be an object')
   }
@@ -73,13 +70,21 @@ export const parseBackup = (
     }
   })
 
-  return buildProgress(
-    sagas,
-    quests,
-    items,
-    parseTimestamps(backup.questDoneAt, 'questDoneAt'),
-    parseTimestamps(backup.turnedInAt, 'turnedInAt')
-  )
+  const questDoneAt = parseTimestamps(backup.questDoneAt, 'questDoneAt')
+  const turnedInAt = parseTimestamps(backup.turnedInAt, 'turnedInAt')
+  const sagaIds = new Set(sagas.map(({ id }) => id))
+  const questIds = new Set(quests.map(({ id }) => id))
+  const sagaRecords = [...items.map(({ id }) => id), ...Object.keys(turnedInAt)]
+  const questRecords = Object.keys(questDoneAt)
+  const total = sagaRecords.length + questRecords.length
+  const matched =
+    sagaRecords.filter((id) => sagaIds.has(canonicalSagaId(id))).length +
+    questRecords.filter((id) => questIds.has(canonicalQuestId(id))).length
+  if (total && !matched)
+    throw new InvalidSagaTrackerBackupError(
+      '0 of ' + String(total) + ' records match the current catalog. Your progress was kept.'
+    )
+  return { progress: buildProgress(sagas, quests, items, questDoneAt, turnedInAt), matched, total }
 }
 
 export const downloadBackup = (backup: SagaTrackerBackup): void => {

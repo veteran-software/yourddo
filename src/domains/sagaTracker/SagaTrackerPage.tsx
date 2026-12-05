@@ -46,7 +46,7 @@ type InitializationState =
   | { status: 'ready'; data: SagaTrackerData; storageAvailable: boolean }
 
 interface Feedback {
-  color: 'green' | 'red'
+  color: 'green' | 'red' | 'yellow'
   message: string
 }
 
@@ -168,12 +168,15 @@ const SagaTrackerPage = () => {
     if (!file || !data) return
     try {
       const parsed = JSON.parse(await file.text()) as unknown
-      const imported = parseBackup(parsed, data.sagas, data.quests)
+      const { progress: imported, matched, total } = parseBackup(parsed, data.sagas, data.quests)
       replaceProgress.current = true
       setSagaStatus(imported.sagaStatus)
       setQuestDoneAt(imported.questDoneAt)
       setTurnedInAt(imported.turnedInAt)
-      setFeedback({ color: 'green', message: 'Saga Tracker backup imported successfully.' })
+      setFeedback({
+        color: matched === total ? 'green' : 'yellow',
+        message: `Saga Tracker backup imported. ${String(matched)} of ${String(total)} records matched.`
+      })
     } catch (cause) {
       setFeedback({
         color: 'red',
