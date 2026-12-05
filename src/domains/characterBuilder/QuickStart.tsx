@@ -53,7 +53,6 @@ function DraftPreview({
   data,
   priorities,
   increases,
-  through,
   create,
   edit
 }: Readonly<{
@@ -61,7 +60,6 @@ function DraftPreview({
   data: Catalog
   priorities: string[]
   increases: string | null
-  through: string
   create: QuickStartProps['create']
   edit: () => void
 }>) {
@@ -69,7 +67,8 @@ function DraftPreview({
     <Stack>
       <Title order={3}>{preview.build.name}</Title>
       <Text size='sm'>
-        {data.races.get(preview.build.raceId ?? -1)?.name} · {preview.build.alignment} · Through level {through}
+        {data.races.get(preview.build.raceId ?? -1)?.name} · {preview.build.alignment} · Through level{' '}
+        {preview.sheet.level}
       </Text>
       <Paper withBorder p='md'>
         <Stack gap='xs'>
@@ -192,6 +191,8 @@ function DraftPreview({
   )
 }
 
+const targetLevels = [20, 30, 36]
+
 function QuickStartForm({
   build,
   data,
@@ -216,7 +217,7 @@ function QuickStartForm({
   const [priorities, setPriorities] = useState<string[]>([])
   const [tierTree, setTierTree] = useState<string | null>(null)
   const [coreTree, setCoreTree] = useState<string | null>(null)
-  const [through, setThrough] = useState('20')
+  const [through, setThrough] = useState(String(targetLevels.find((level) => level >= (build.plannedLevel ?? 20))))
   const [tiers, setTiers] = useState<string[]>([]),
     [core, setCore] = useState<string | null>(null)
   const [trees, setTrees] = useState<Tree[]>([]),
@@ -329,7 +330,6 @@ function QuickStartForm({
           data={data}
           priorities={priorities}
           increases={increases}
-          through={through}
           create={create}
           edit={() => {
             setPreview(undefined)
@@ -415,7 +415,7 @@ function QuickStartForm({
                 />
                 <Select
                   label='Plan through level'
-                  data={['20', '30', '36']}
+                  data={targetLevels.map(String)}
                   value={through}
                   allowDeselect={false}
                   onChange={(v) => {

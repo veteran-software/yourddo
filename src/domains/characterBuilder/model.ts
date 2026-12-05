@@ -48,6 +48,7 @@ export const firstLife = (): CreationInputs => ({
 })
 export interface Build {
   version: 1
+  plannedLevel?: number
   name: string
   raceId: number | null
   iconicId: number | null
@@ -85,8 +86,11 @@ export type TreeSelection = Partial<
   Pick<Build, 'classTrees' | 'universalTrees' | 'destinySlots' | 'unlocks' | 'unlockedDestinyCount'>
 >
 export const newLevel = (classId: number | null = null): Level => ({ classId, decisions: [] })
-export const lastPlannedLevel = (levels: Level[]) =>
-  levels.findLastIndex((level) => level.classId !== null || level.decisions.length > 0) + 1
+export const lastPlannedLevel = ({ levels, plannedLevel = 0 }: Pick<Build, 'levels' | 'plannedLevel'>) =>
+  Math.max(
+    Math.min(plannedLevel, levels.length),
+    levels.findLastIndex((level) => level.classId !== null || level.decisions.length > 0) + 1
+  )
 export const newBuild = (): Build => ({
   version: 1,
   name: 'My character',
@@ -148,6 +152,7 @@ export function parseBuild(raw: string): Build {
   }
   if (
     b?.version !== 1 ||
+    (b.plannedLevel !== undefined && (!integer(b.plannedLevel) || b.plannedLevel < 1 || b.plannedLevel > lastLevel)) ||
     [b.sheetArmorId, b.sheetShieldId, b.negativeLevels, b.loadDexCap, b.bodyArmorBonus].some(
       (v) => v !== undefined && !integer(v)
     ) ||

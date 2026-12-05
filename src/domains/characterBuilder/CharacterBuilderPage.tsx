@@ -293,7 +293,7 @@ export default function CharacterBuilderPage() {
       live = false
     }
   }, [needed, data, attempt])
-  const sheetLevel = Math.max(1, lastPlannedLevel(build.levels))
+  const sheetLevel = Math.max(1, lastPlannedLevel(build))
   const sheet = useMemo(() => (data ? calculate(build, data, sheetLevel, true) : null), [build, data, sheetLevel])
   const patch = (p: Partial<Level>, classTrees = build.classTrees, levelIndex = index) => {
     save({ ...build, classTrees, levels: build.levels.map((l, i) => (i === levelIndex ? { ...l, ...p } : l)) })

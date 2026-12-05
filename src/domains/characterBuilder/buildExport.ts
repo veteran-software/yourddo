@@ -116,7 +116,16 @@ function collectTraining(build: Build, data: Catalog, sheet: Sheet) {
         )
       })
   }
-  return { iconic, end, classes, skills, increases, choices, purchases, slotted }
+  return {
+    iconic,
+    end: Math.max(end, Math.min(build.plannedLevel ?? 0, sheet.level)),
+    classes,
+    skills,
+    increases,
+    choices,
+    purchases,
+    slotted
+  }
 }
 
 function accountBonuses(build: Build, data: Catalog, iconic: boolean) {

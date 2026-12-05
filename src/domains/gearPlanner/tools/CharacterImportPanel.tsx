@@ -26,7 +26,7 @@ interface Props {
 }
 
 function importLevel(build: Build) {
-  return Math.max(build.iconicId === null ? 0 : 1, lastPlannedLevel(build.levels))
+  return Math.max(build.iconicId === null ? 0 : 1, lastPlannedLevel(build))
 }
 
 export default function CharacterImportPanel({ snapshot, aliases, onChange }: Readonly<Props>) {

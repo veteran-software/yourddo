@@ -34,12 +34,12 @@ import {
 
 it('counts class training and later decisions toward the last planned level', () => {
   const { levels } = newBuild()
-  expect(lastPlannedLevel(levels)).toBe(0)
+  expect(lastPlannedLevel({ levels })).toBe(0)
   levels[0].classId = 1879048302
   levels[20].decisions.push({ kind: 'feat', slot: 'Epic', id: 1 })
-  expect(lastPlannedLevel(levels)).toBe(21)
+  expect(lastPlannedLevel({ levels })).toBe(21)
   levels[20].decisions = []
-  expect(lastPlannedLevel(levels)).toBe(1)
+  expect(lastPlannedLevel({ levels })).toBe(1)
 })
 
 it('round-trips build decisions and rejects invalid imported purchases', () => {
@@ -620,6 +620,59 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(sheet.tierFive.heroic?.id).toBe(goals.find((g) => g.node.tier === 5)?.tree.id)
     expect(sheet.capstone?.id).toBe(goals.find((g) => g.node.tier === 0)?.tree.id)
     expect(goals.every((g) => sheet.ownedChoices.has(g.choice))).toBe(true)
+  })
+  it('fills the Kensei capstone spending gate while reserving Tier 5 for Stalwart Defender', async () => {
+    const goals = await Promise.all(
+      [
+        ['Stalwart Defender (Ftr)', 'The Thick of Battle'],
+        ['Kensei (Ftr)', 'Alacrity']
+      ].map(async ([treeName, target]) => {
+        const entry = [...data.treeIndex.values()].find((t) => t.name === treeName)
+        if (!entry) throw Error('Missing ' + treeName)
+        const tree = await data.loadTree(entry.id)
+        const node = tree.nodes.find((n) => n.name === target)
+        if (!node) throw Error('Missing ' + target)
+        return { tree, node, choice: node.ranks[0].choices[0].id }
+      })
+    )
+    const catalog = { ...data, trees: new Map(goals.map((g) => [g.tree.id, g.tree])) }
+    const draft = previewQuickStart(newBuild(), catalog, {
+      classId: fighter,
+      raceId: 1879048432,
+      goals,
+      primary: null,
+      secondary: null,
+      increases: null,
+      skills: [],
+      through: 20
+    })
+    const sheet = calculate(parseBuild(JSON.stringify(draft.build)), catalog, 20, true)
+    expect(sheet.issues).toEqual([])
+    expect(goals.map((g) => sheet.ownedChoices.has(g.choice))).toEqual([true, true])
+    expect(sheet.spent.get(goals[0].tree.id)).toBe(31)
+    expect(sheet.spent.get(goals[1].tree.id)).toBe(41)
+  })
+  it.each([
+    [30, null],
+    [30, 'Strength'],
+    [36, null]
+  ] as const)('retains a Quick Start target of %i when level-up increases are %s', (through, increases) => {
+    const draft = previewQuickStart(newBuild(), data, {
+      classId: fighter,
+      raceId: 1879048432,
+      goals: [],
+      primary: null,
+      secondary: null,
+      increases,
+      skills: [],
+      through
+    })
+    const restored = parseBuild(JSON.stringify(draft.build))
+    expect(lastPlannedLevel(restored)).toBe(through)
+    expect(draft.sheet.level).toBe(through)
+    expect(characterExport(restored, data, draft.sheet).discord).toContain(' · L' + String(through))
+    expect(draft.sheet.classHP.postHeroic).toBe((through - 20) * 10)
+    expect(restored.levels[through - 1].decisions).toEqual([])
   })
   it('trains Kensei prerequisite feats at their first legal levels and reserves AP for a second tree', async () => {
     const entries = [...data.treeIndex.values()].filter((t) => t.classIds?.includes(fighter) && t.kind === 'class')

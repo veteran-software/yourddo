@@ -1,5 +1,5 @@
 import { isSheetToggle, type Catalog, type Feature, type Requirements, type Tree, type TreeNode } from './catalog'
-import { maxClassTrees, type Build, type Decision, type Slot } from './model'
+import { lastPlannedLevel, maxClassTrees, type Build, type Decision, type Slot } from './model'
 import { linkedRequirements } from './linkedRequirements'
 import { startingPointBuy } from './pointBuy'
 import { calculate, eligibleAlignments, ownsPrerequisite, rankPurchase, skillTraining, type Sheet } from './sheet'
@@ -362,20 +362,24 @@ function choosePurchase(
       return [candidate]
     })
   })
+  function unlockCandidate(allowFillerPointBuy: boolean) {
+    for (const { candidate, groups } of needsTraining) {
+      if (!candidate.mandatory && eligible.length) break
+      const draft = prerequisiteFeats(build, groups, data, candidate.mandatory || allowFillerPointBuy)
+      if (!draft) continue
+      const result = rankPurchase(candidate.decision, calculate(draft, data, lastHeroicLevel), draft, data)
+      if (typeof result !== 'string' && !result.unverifiedLink) return { ...candidate, draft }
+    }
+  }
   if (!eligible.some((candidate) => candidate.mandatory)) {
-    for (const { candidate, groups } of needsTraining.sort(
+    needsTraining.sort(
       (a, b) =>
         Number(b.candidate.mandatory) - Number(a.candidate.mandatory) ||
         preferAbilities(a.candidate.choice, b.candidate.choice)
-    )) {
-      if (!candidate.mandatory && eligible.length) break
-      const draft = prerequisiteFeats(build, groups, data, candidate.mandatory)
-      if (!draft) continue
-      const result = rankPurchase(candidate.decision, calculate(draft, data, lastHeroicLevel), draft, data)
-      if (typeof result === 'string' || result.unverifiedLink) continue
-      eligible.push({ ...candidate, draft })
-      break
-    }
+    )
+    // Try existing ability scores first. A spending gate can make a filler feat's ability prerequisite necessary.
+    const next = unlockCandidate(false) ?? (!eligible.length && unlockCandidate(true))
+    if (next) eligible.push(next)
   }
   // Buy shared prerequisites before filler. Fill only to the next gate, favoring exact fits.
   eligible.sort(
@@ -485,6 +489,7 @@ function startingBuild(source: Build, data: Catalog, o: QuickStartOptions) {
   const race = data.races.get(o.raceId)
   const iconic = data.classes.get(b.iconicId ?? -1)
   b.raceId = o.raceId
+  b.plannedLevel = o.through
   for (const ability of [o.primary, o.secondary]) {
     if (!ability) continue
     for (;;) {
@@ -634,7 +639,7 @@ function planDraft(source: Build, data: Catalog, o: QuickStartOptions) {
   const training = planTraining(b, data, o, plans, baseline)
   const paths = purchaseGoalPaths(b, data, o, plans, baseline)
   const enhancementLevels = scheduleEnhancements(b, data, paths)
-  const sheet = calculate(b, data)
+  const sheet = calculate(b, data, lastPlannedLevel(b))
   const issue = sheet.issues[0]
   if (issue) throw new Error('Level ' + String(issue.level) + ': ' + issue.reason)
   const feats = b.levels.flatMap((l, i) =>

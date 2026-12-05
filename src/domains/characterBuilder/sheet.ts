@@ -1316,7 +1316,7 @@ export function calculate(
   const lives = applyPastLives(s, b, data)
   const levels = b.levels.slice(0, until)
   const featCatalog = listTraining || levelProgress ? [...data.feats.values()] : []
-  const lastPlanned = lastPlannedLevel(levels)
+  const lastPlanned = lastPlannedLevel({ levels, plannedLevel: b.plannedLevel })
   const character = { s, b, data, race, iconic }
   for (const [i, l] of levels.entries()) {
     s.level = i + 1
