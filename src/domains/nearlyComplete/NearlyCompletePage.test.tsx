@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { CraftingSession } from '../../shared/layout/craftingSession'
 import { MantineProvider } from '@mantine/core'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -273,4 +274,25 @@ describe('NearlyCompletePage', () => {
     expect(screen.getByText('+6')).toBeTruthy()
     expect(screen.getByText('Exceptional')).toBeTruthy()
   })
+})
+
+it('resumes the selected tier and completed property when returning in the same workspace', async () => {
+  vi.mocked(loadNearlyCompleteItems).mockResolvedValue([])
+  const user = userEvent.setup()
+  const session = {}
+  const open = () =>
+    render(
+      <MantineProvider env='test'>
+        <CraftingSession.Provider value={session}>
+          <NearlyCompletePage />
+        </CraftingSession.Provider>
+      </MantineProvider>
+    )
+  const page = open()
+  await selectOption(user, 'Item Tier', 'Legendary')
+  await selectOption(user, 'Completed Property', 'Strength +15')
+  page.unmount()
+  open()
+  expect(await screen.findByRole('heading', { name: 'Strength +15' })).toBeTruthy()
+  expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Item Tier' }).value).toBe('Legendary')
 })
