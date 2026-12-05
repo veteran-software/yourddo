@@ -157,8 +157,20 @@ export default function CharacterBuilderPage() {
   const [data, setData] = useState<Catalog>(),
     [error, setError] = useState(''),
     [attempt, setAttempt] = useState(0)
-  const { build, save, create, open, removeCharacter, library, unreadableCount, notice, setNotice, retrySave } =
-    useBuildLibrary()
+  const {
+    build,
+    save,
+    create,
+    open,
+    removeCharacter,
+    library,
+    unreadableCount,
+    damagedRaw,
+    recover,
+    notice,
+    setNotice,
+    retrySave
+  } = useBuildLibrary()
   const [blocked, setBlocked] = useState<{ target: HTMLElement; message: string } | null>(null)
   useEffect(() => {
     if (!blocked) return
@@ -185,6 +197,28 @@ export default function CharacterBuilderPage() {
   const [selected, setSelected] = useState(1),
     [requestedTab, setRequestedTab] = useState<string | null>('creation'),
     [group, setGroup] = useState<EnhancementGroup>('race')
+  const [recovery, setRecovery] = useState<{ raw: string; build: Build } | null>(null)
+  const [recoveryError, setRecoveryError] = useState('')
+  async function confirmRecovery() {
+    if (!recovery) return
+    try {
+      await recover(recovery.build, recovery.raw)
+      setRecovery(null)
+      setSelected(1)
+    } catch (cause) {
+      setRecoveryError(cause instanceof Error ? cause.message : 'Could not save the recovered library.')
+    }
+  }
+  function importBuild(incoming: Build) {
+    if (damagedRaw !== null) {
+      setRecovery({ raw: damagedRaw, build: incoming })
+      setRecoveryError('')
+      return 'Review library recovery.'
+    }
+    create(incoming)
+    setSelected(1)
+    return 'Character imported.'
+  }
   useEffect(() => {
     let live = true
     void load()
@@ -503,16 +537,7 @@ export default function CharacterBuilderPage() {
                   label: 'Sharing',
                   icon: <IconShare size={20} />,
                   content: (
-                    <SharingTool
-                      key={library.active}
-                      build={build}
-                      data={data}
-                      sheet={full}
-                      onImport={(b) => {
-                        create(b)
-                        setSelected(1)
-                      }}
-                    />
+                    <SharingTool key={library.active} build={build} data={data} sheet={full} onImport={importBuild} />
                   )
                 }
               ]
@@ -579,8 +604,7 @@ export default function CharacterBuilderPage() {
                       if (!f) return
                       try {
                         const b = parseBuild(await f.text())
-                        create(b)
-                        setSelected(1)
+                        importBuild(b)
                       } catch {
                         setNotice('Invalid build file. Your current build was kept.')
                       }
@@ -610,6 +634,53 @@ export default function CharacterBuilderPage() {
                 </BuilderTooltip>
               </Group>
             </header>
+            <Modal
+              opened={!!recovery}
+              onClose={() => {
+                setRecovery(null)
+              }}
+              title='Recover character library?'
+              centered
+              size='sm'
+            >
+              {recovery && (
+                <Stack>
+                  <Text size='sm'>
+                    Replace the unreadable library with a new library containing{' '}
+                    <strong>{recovery.build.name || 'Unnamed character'}</strong>? Download the damaged library if you
+                    want to keep a copy.
+                  </Text>
+                  <Button
+                    variant='light'
+                    onClick={() => {
+                      downloadTextFile(recovery.raw, 'yourddo-damaged-library.json')
+                    }}
+                  >
+                    Download damaged library
+                  </Button>
+                  {recoveryError && <Alert color='red'>{recoveryError}</Alert>}
+                  <Group justify='flex-end'>
+                    <Button
+                      variant='default'
+                      data-autofocus
+                      onClick={() => {
+                        setRecovery(null)
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      color='red'
+                      onClick={() => {
+                        void confirmRecovery()
+                      }}
+                    >
+                      Replace library
+                    </Button>
+                  </Group>
+                </Stack>
+              )}
+            </Modal>
             <Modal
               opened={resetId === library.active}
               onClose={() => {
@@ -781,6 +852,18 @@ export default function CharacterBuilderPage() {
             {notice && (
               <Alert color='yellow'>
                 {notice}
+                {damagedRaw !== null && (
+                  <Button
+                    size='compact-sm'
+                    variant='light'
+                    ml='xs'
+                    onClick={() => {
+                      downloadTextFile(damagedRaw, 'yourddo-damaged-library.json')
+                    }}
+                  >
+                    Download damaged library
+                  </Button>
+                )}
                 {retrySave && (
                   <Button size='compact-sm' variant='light' ml='xs' onClick={retrySave}>
                     Retry save

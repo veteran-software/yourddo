@@ -177,3 +177,17 @@ it('can start fresh when every saved entry is unreadable without overwriting tho
   expect(reloaded.current.build.name).toBe('New character')
   expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({ unreadableCharacters: [broken] })
 })
+
+it('preserves damaged data on a failed recovery or when another tab changes it', async () => {
+  const key = 'yourddo:character-builder:v1'
+  localStorage.setItem(key, '{broken')
+  const tab = renderHook(useBuildLibrary).result
+  expect(tab.current.damagedRaw).toBe('{broken')
+  const build = { ...newBuild(), name: 'Restored Fighter' }
+  failNextWrite()
+  await expect(tab.current.recover(build, '{broken')).rejects.toThrow()
+  expect(localStorage.getItem(key)).toBe('{broken')
+  localStorage.setItem(key, 'changed')
+  await expect(tab.current.recover(build, '{broken')).rejects.toThrow(/changed after review/)
+  expect(localStorage.getItem(key)).toBe('changed')
+})

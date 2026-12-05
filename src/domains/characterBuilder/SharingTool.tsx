@@ -14,7 +14,7 @@ export function SharingTool({
   build: Build
   data: Catalog
   sheet: Sheet
-  onImport: (build: Build) => void
+  onImport: (build: Build) => string
 }>) {
   const loadingTrees = build.levels.some((l) =>
     l.decisions.some((d) => d.kind === 'rank' && data.treeIndex.has(d.tree) && !data.trees.has(d.tree))
@@ -46,10 +46,7 @@ export function SharingTool({
       jsonImport={{
         label: 'Character JSON',
         button: 'Import character',
-        load: (text) => {
-          onImport(parseBuild(text))
-          return 'Character imported.'
-        }
+        load: (text) => onImport(parseBuild(text))
       }}
     />
   )

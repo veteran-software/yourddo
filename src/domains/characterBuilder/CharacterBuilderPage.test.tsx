@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import CharacterBuilderPage from './CharacterBuilderPage'
@@ -259,4 +259,32 @@ it('shows each owned feature in one panel and exposes the stance switch without 
   expect(feat.getByText('Gain hit points.')).toBeDefined()
   expect(feat.getByText('Granted at level')).toBeDefined()
   expect(feat.getByText('1, 3')).toBeDefined()
+})
+
+it('recovers a damaged library only after confirming a valid imported character', async () => {
+  const user = userEvent.setup()
+  localStorage.setItem(key, '{broken')
+  render(
+    <MantineProvider env='test'>
+      <CharacterBuilderPage />
+    </MantineProvider>
+  )
+  const input = document.querySelector('input[type=file]')
+  if (!input) throw Error('Missing character import input')
+  const file = { text: () => Promise.resolve(JSON.stringify({ ...newBuild(), name: 'Restored Fighter' })) }
+  const upload = () => fireEvent.change(input, { target: { files: [file] } })
+  upload()
+  const dialog = () => within(screen.getByRole('dialog', { name: 'Recover character library?' }))
+  await screen.findByRole('dialog', { name: 'Recover character library?' })
+  expect(dialog().getByRole('button', { name: 'Download damaged library' })).toBeTruthy()
+  await user.click(dialog().getByRole('button', { name: 'Cancel' }))
+  expect(localStorage.getItem(key)).toBe('{broken')
+  upload()
+  await screen.findByRole('dialog', { name: 'Recover character library?' })
+  await user.click(dialog().getByRole('button', { name: 'Replace library' }))
+  await waitFor(() => {
+    expect(JSON.parse(localStorage.getItem(key) ?? 'null')).toMatchObject({
+      characters: [{ build: { name: 'Restored Fighter' } }]
+    })
+  })
 })

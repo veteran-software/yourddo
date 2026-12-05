@@ -97,6 +97,17 @@ export function useBuildLibrary() {
   const [library, setLibrary] = useState<Library>(empty),
     [notice, setNotice] = useState('')
   const [unreadableCount, setUnreadableCount] = useState(0)
+  const [damagedRaw, setDamagedRaw] = useState<string | null>(null)
+  function decode(raw: string | null) {
+    try {
+      const result = read(raw)
+      setDamagedRaw(null)
+      return result
+    } catch (error) {
+      setDamagedRaw(raw)
+      throw error
+    }
+  }
   const saved = useRef({ raw: null as string | null, library, unreadable: [] as unknown[] })
   const draft = useRef(library)
   const mergeNotice = useRef('')
@@ -106,7 +117,7 @@ export function useBuildLibrary() {
       try {
         const raw = localStorage.getItem(key)
         if (raw === saved.current.raw) return
-        const { library: decoded, unreadable } = read(raw)
+        const { library: decoded, unreadable } = decode(raw)
         const stored = decoded.characters.length ? decoded : empty(decoded.nextId)
         const active = draft.current.active
         const current = keepActive && stored.characters.some((c) => c.id === active) ? { ...stored, active } : stored
@@ -115,7 +126,7 @@ export function useBuildLibrary() {
         draft.current = current
         setLibrary(current)
       } catch {
-        setNotice('Could not read the character library. Export your current character before leaving this browser.')
+        setNotice('Could not read the character library. Import a character backup to recover your library.')
       }
     }
     function onStorage(event: StorageEvent) {
@@ -132,7 +143,7 @@ export function useBuildLibrary() {
     if (draft.current === saved.current.library) return
     try {
       const raw = localStorage.getItem(key)
-      const stored = raw === saved.current.raw ? saved.current : read(raw)
+      const stored = raw === saved.current.raw ? saved.current : decode(raw)
       const next =
         stored === saved.current
           ? { library: draft.current, message: '' }
@@ -151,6 +162,25 @@ export function useBuildLibrary() {
     } catch {
       setNotice(saveFailed)
     }
+  }
+  async function recover(build: Build, reviewedRaw: string) {
+    function replace() {
+      if (localStorage.getItem(key) !== reviewedRaw)
+        throw new Error('The library changed after review. Reload before recovering it.')
+      const id = draft.current.nextId
+      const next = { active: id, nextId: id + 1, characters: [{ id, build }] }
+      const raw = JSON.stringify(next)
+      localStorage.setItem(key, raw)
+      saved.current = { raw, library: next, unreadable: [] }
+      draft.current = next
+      mergeNotice.current = ''
+      setLibrary(next)
+      setUnreadableCount(0)
+      setDamagedRaw(null)
+      setNotice('Character library recovered.')
+    }
+    if (navigator.locks) await navigator.locks.request(key, replace)
+    else replace()
   }
   function retrySave() {
     // Keep the read, reconciliation and write in one cross-tab critical section.
@@ -201,6 +231,8 @@ export function useBuildLibrary() {
   return {
     library,
     unreadableCount,
+    damagedRaw,
+    recover,
     build: entry.build,
     save,
     create,
