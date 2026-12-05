@@ -223,7 +223,7 @@ export default function SetReferencePage() {
         </Stack>
       )}
       {!failed && !sets && (
-        <Group component='p' role='status' gap='xs'>
+        <Group role='status' gap='xs'>
           <Loader size='xs' />
           <Text size='sm'>Loading set bonuses…</Text>
         </Group>
