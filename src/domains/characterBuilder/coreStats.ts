@@ -7,7 +7,7 @@ import {
   type Class,
   type Feature
 } from './catalog'
-import type { Build } from './model'
+import { trainedCharacterLevel, type Build } from './model'
 import type { Sheet } from './sheet'
 import type { GearPlannerSourceItem } from '../gearPlanner/gearPlanner.types'
 
@@ -337,7 +337,7 @@ export function coreProfile(s: Sheet, b: Build, data: Catalog): CoreProfile {
   v.featSP = val(sp.featStatId)
   v.effectSP = val(sp.effectStatId)
   v.fateSP =
-    s.level >= data.destinyRules.fateBonusesMinimumCharacterLevel
+    trainedCharacterLevel(s) >= data.destinyRules.fateBonusesMinimumCharacterLevel
       ? s.fate * data.destinyRules.maxSpellPointsPerFatePoint + val(sp.fateStatId)
       : 0
   v.reaperSP = b.inReaper ? val(sp.reaperStatId) + val(268487956) : 0

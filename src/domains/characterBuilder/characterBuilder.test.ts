@@ -1328,6 +1328,25 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(skillTraining(s, spellcraft, data)).toMatchObject({ cap: 2.5, gain: 0.5 })
     expect(s.skillPointBudget).toBe(2)
   })
+  it('awards AP and Fate SP only for trained levels, including gear imports', () => {
+    const b = build(Array<number>(20).fill(warlock))
+    b.inherentFate = 6
+    const trained = snapshotCharacter(1, b, 20, data)
+    expect(trained.core.values.fateSP).toBe(6 * data.destinyRules.maxSpellPointsPerFatePoint)
+    for (const level of b.levels.slice(1)) level.classId = null
+    expect(calculate(b, data, 20, true).pools['Ordinary AP']).toBe(4)
+    b.levels[19].decisions = [
+      rank(scholar, 31),
+      rank(scholar, 1),
+      rank(scholar, 1, 2),
+      rank(scholar, 1, 3),
+      rank(scholar, 5)
+    ]
+    const sheet = calculate(b, data, 20, true)
+    expect(sheet.ordinarySpent).toBe(4)
+    expect(sheet.issues.some((issue) => issue.reason.includes('0 available at level 20'))).toBe(true)
+    expect(snapshotCharacter(1, b, 20, data).core.values.fateSP).toBe(0)
+  })
   it('earns four ordinary AP per planned heroic level and carries the remaining balance forward', () => {
     const b = build(Array<number>(20).fill(warlock))
     expect([1, 9, 10, 18, 19, 20].map((level) => calculate(b, data, level).pools['Ordinary AP'])).toEqual([

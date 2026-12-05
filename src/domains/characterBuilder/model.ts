@@ -229,3 +229,7 @@ export function effectiveTome(owned: number, level: number) {
   const thresholds = [1, 1, 3, 7, 11, 15, 19, 22]
   return Math.min(owned, thresholds.filter((required) => level >= required).length)
 }
+
+export function trainedCharacterLevel(s: { level: number; trainedClassByLevel: ReadonlyMap<number, number> }) {
+  return s.trainedClassByLevel.size === 20 ? s.level : s.trainedClassByLevel.size
+}

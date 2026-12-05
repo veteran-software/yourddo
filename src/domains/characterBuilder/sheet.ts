@@ -34,6 +34,7 @@ import {
   abilities,
   featSlots,
   lastPlannedLevel,
+  trainedCharacterLevel,
   maxClassTrees,
   maxUniversalTrees,
   ownedAbilityTome,
@@ -154,10 +155,6 @@ export function skillScore(s: Pick<Sheet, 'skills' | 'stats' | 'totals' | 'modif
     ...(s.modifierSources.get(skill.name) ?? [])
   ]
   return { abilityModifier, breakdown, total: ranks + abilityModifier + bonuses }
-}
-
-function trainedCharacterLevel(s: Sheet) {
-  return s.trainedClassByLevel.size === 20 ? s.level : s.trainedClassByLevel.size
 }
 
 export function destinyLevelProblem(s: Sheet, data: Catalog) {
@@ -1233,8 +1230,8 @@ function prepareLevel(
   const trained = trainHeroicClass(s, b, data, cls, row, classLevel, lastPlanned)
   const completedHeroic = s.level > 20 && s.trainedClassByLevel.size === 20
   if (completedHeroic) grantEpicLevel(s, data)
-  // The planner allocates the full AP award earned during each planned heroic level.
-  s.pools['Ordinary AP'] = Math.min(s.level, 20) * 4 - s.ordinarySpent
+  // The planner allocates the full AP award earned during each trained heroic level.
+  s.pools['Ordinary AP'] = s.trainedClassByLevel.size * 4 - s.ordinarySpent
   setSkillBudget(s, l, cls, race, trained, ownedTomes)
   updateClassTotals(s, b, data)
   return { s, b, data, race, iconic, cls, row, book, classLevel, trained, completedHeroic }
