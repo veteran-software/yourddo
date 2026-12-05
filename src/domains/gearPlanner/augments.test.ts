@@ -1,3 +1,7 @@
+import { createAugmentRecommender } from './augmentRecommendations'
+import { createBrowserFocusRanker } from './focusStats'
+import { createGearPlannerSetup } from './setups'
+import { emptyGearPlannerReforgingData } from './reforging'
 import { describe, expect, it } from 'vitest'
 import {
   collectSelectedAugmentSetMemberships,
@@ -100,4 +104,37 @@ describe('selected augment metadata', () => {
       { item, slotIndex: 0, augment: selected, setBonus: { name: 'Arcane Barrier' } }
     ])
   })
+})
+
+it('ranks legal augments by the actual derived HP gain and respects stacking and ability breakpoints', () => {
+  const setup = createGearPlannerSetup('hero', 'Fighter')
+  const snapshot = {
+    name: 'Fighter',
+    classes: 'Fighter 8',
+    level: 8,
+    skipped: 0,
+    modifiers: [{ stat: 'Constitution', value: 9, source: 'Starting score' }],
+    abilityModifiers: [{ stat: 'Maximum Hit Points', ability: 'Constitution' as const, times: 8 }]
+  }
+  setup.importedCharacter = snapshot
+  const item: GearPlannerItem = {
+    id: 'helm',
+    slot: 'Head',
+    sourceFile: '',
+    minimumLevel: 8,
+    source: { name: 'Helm', augments: [slot('Blue'), slot('Blue')] }
+  }
+  const con = {
+    ...augment('Diamond', 'Colorless'),
+    effectsAdded: [{ name: 'Constitution', modifier: 1, bonus: 'Enhancement' }]
+  }
+  const hp = { ...augment('Vitality', 'Blue'), effectsAdded: [{ name: 'Maximum Hit Points', modifier: 5 }] }
+  const names = ['Maximum Hit Points']
+  const recommend = createAugmentRecommender(setup, emptyGearPlannerReforgingData, [hp, con], names, [])
+  expect(recommend(item).map((row) => row.augment)).toEqual([con, hp])
+  expect(createBrowserFocusRanker(names, recommend).score(item).amounts).toEqual([13])
+  snapshot.modifiers[0].value = 10
+  expect(recommend(item).map((row) => row.augment)).toEqual([hp])
+  setup.importedCharacter = undefined
+  expect(createAugmentRecommender(setup, emptyGearPlannerReforgingData, [con], names, [])(item)).toEqual([])
 })

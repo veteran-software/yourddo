@@ -1,4 +1,5 @@
 import { gearPlannerAugmentIdentity, isCompatibleGearPlannerAugment } from './augments'
+import { combinedLoadoutEffects, type ImportedCharacter } from './importedCharacter'
 import { slotOwner } from './character'
 import { formatAmount } from './effectAmounts'
 import {
@@ -37,6 +38,7 @@ export interface AugmentSelection {
 
 export interface RecommendedAugment extends AugmentSelection {
   effects: readonly GearPlannerEffect[]
+  focusGains?: readonly GearPlannerEffect[]
 }
 
 export const recommendationStatKey = (name: string) => normalizeEffectName(objectiveEffect({ name }).name)
@@ -59,19 +61,19 @@ export function recommendationStats(sources: readonly GearPlannerEffectSource[])
 
 export function itemRecommendationSources(
   item: GearPlannerItem,
-  keys: ReadonlySet<string>,
+  keys: ReadonlySet<string> | undefined,
   augments: readonly RecommendedAugment[] = []
 ) {
   const base = item.source.enchantments ?? []
   const effects = [
     ...base.map((effect, index) => recommendationSource(effect, 'equipped-item', 'item:' + index.toString())),
-    ...augments.flatMap(({ index, effects: augmentEffects }) =>
-      augmentEffects.map((effect, order) =>
+    ...augments.flatMap(({ index, effects: augmentEffects, focusGains }) =>
+      (focusGains ?? augmentEffects).map((effect, order) =>
         recommendationSource(effect, 'augment', `augment:${index.toString()}:${order.toString()}`)
       )
     )
   ]
-  return effects.filter(({ effect, normalizedName }) => !effect.displayOnly && keys.has(normalizedName))
+  return effects.filter(({ effect, normalizedName }) => !effect.displayOnly && (!keys || keys.has(normalizedName)))
 }
 
 export function collectRecommendationEffects(
@@ -89,7 +91,7 @@ export function collectRecommendationEffects(
 
 export type AugmentRecommendationSetup = Pick<
   GearPlannerSetup,
-  'equipment' | 'slottedAugments' | 'maximumLevel' | 'essenceCrafting' | 'reforging'
+  'equipment' | 'slottedAugments' | 'maximumLevel' | 'essenceCrafting' | 'reforging' | 'importedCharacter'
 >
 
 function itemAugmentLevel(setup: AugmentRecommendationSetup, item: GearPlannerItem) {
@@ -114,19 +116,41 @@ export function applyRecommendedAugments(
   return next
 }
 
+function focusAbilityInputs(character: ImportedCharacter | undefined, keys: Set<string>) {
+  const inputs = new Set<string>()
+  function include(stat: string, abilities: readonly string[]) {
+    if (keys.has(recommendationStatKey(stat)))
+      for (const ability of abilities) inputs.add(recommendationStatKey(ability))
+  }
+  for (const row of character?.abilityModifiers ?? []) include(row.stat, [row.ability])
+  if (character?.core) {
+    include(
+      'Maximum Spell Points',
+      character.core.casters.flatMap((c) => c.abilities)
+    )
+    include('Maximum Ki', character.core.kiAbilities)
+    include('Armor Class', ['Dexterity', ...character.core.centeredAbilities])
+  }
+  return inputs
+}
+
 function augmentScoring(
   augments: readonly GearPlannerAugment[],
   names: readonly string[],
   loadoutEffects: readonly GearPlannerEffectSource[],
-  bonusType?: string
+  bonusType?: string,
+  character?: ImportedCharacter
 ) {
   const labels = new Map(names.map((name) => [recommendationStatKey(name), name]))
   const priorities = [...labels.keys()]
   const keys = new Set(priorities)
+  const inputs = focusAbilityInputs(bonusType ? undefined : character, keys)
   const priorityIndex = new Map(priorities.map((key, index) => [key, index]))
   const retained: GearPlannerEffectSource[] = loadoutEffects.flatMap((source) => {
     const effect = recommendationSource(source.effect, 'equipped-item', source.id)
-    return !effect.effect.displayOnly && keys.has(effect.normalizedName) ? [{ ...source, ...effect }] : []
+    return !effect.effect.displayOnly && (inputs.size > 0 || keys.has(effect.normalizedName))
+      ? [{ ...source, ...effect }]
+      : []
   })
   const catalog = augments.flatMap((augment) => {
     const effects = augment.effectsAdded.filter((effect) => !effect.displayOnly)
@@ -137,7 +161,8 @@ function augmentScoring(
         ? [{ ...source, priority }]
         : []
     })
-    return matching.some(({ comparisonValue }) => comparisonValue > 0)
+    const indirect = effects.some((effect) => inputs.has(recommendationStatKey(effect.name)))
+    return indirect || matching.some(({ comparisonValue }) => comparisonValue > 0)
       ? [{ augment, byStat: Map.groupBy(matching, (source) => source.priority) }]
       : []
   })
@@ -201,7 +226,7 @@ function augmentScoring(
     }
     return best
   }
-  return { catalog, keys, retained, values, bestAugment, labels: [...labels.values()] }
+  return { catalog, keys, retained, values, bestAugment, inputs }
 }
 
 function firstFocusChange(before: readonly (ReturnType<typeof statValue> | undefined)[], after: typeof before) {
@@ -269,7 +294,13 @@ export function createAugmentRecommender(
   bonusType?: string
 ) {
   if (!names.length) return (_item: GearPlannerItem): RecommendedAugment[] => []
-  const { catalog, keys, retained, values, bestAugment } = augmentScoring(augments, names, loadoutEffects, bonusType)
+  const { catalog, keys, retained, values, bestAugment, inputs } = augmentScoring(
+    augments,
+    names,
+    loadoutEffects,
+    bonusType,
+    setup.importedCharacter
+  )
   const compatible = new Map<string, { options: typeof catalog; levels: Map<number, typeof catalog> }>()
 
   const socketOptions = (socket: GearPlannerAugmentSlot, level: number) => {
@@ -304,17 +335,49 @@ export function createAugmentRecommender(
     const equippedIds = new Set(
       Object.values(equipment).flatMap((gear) => (gear && slotOwner(gear.slot) === owner ? [gear.id] : []))
     )
+    const character = inputs.size && owner === 'Character' ? setup.importedCharacter : undefined
     const baseline = retained.filter(({ itemId }) => itemId && equippedIds.has(itemId))
-    if (setup.equipment[item.slot]?.id !== item.id) baseline.push(...itemRecommendationSources(item, keys))
+    if (setup.equipment[item.slot]?.id !== item.id)
+      baseline.push(
+        ...itemRecommendationSources(item, character ? undefined : keys).map((source) => ({
+          ...source,
+          itemId: item.id,
+          slot: item.slot
+        }))
+      )
     const recommendations: RecommendedAugment[] = []
-    let current = values(baseline)
+    const score = (sources: GearPlannerEffectSource[]) =>
+      values(character ? combinedLoadoutEffects(sources, character, equipment, owner) : sources)
+    let current = score(baseline)
 
     for (const { index, socket, options } of open) {
-      const best = bestAugment(options, baseline, current, item, equipment)
+      let best: ReturnType<typeof bestAugment>
+      if (character) {
+        for (const { augment } of options) {
+          const sources = augment.effectsAdded
+            .filter((effect) => !effect.displayOnly && matchesAugmentAttackForm(effect, item, equipment))
+            .map((effect, i) => ({
+              ...recommendationSource(effect, 'augment', String(index) + ':' + String(i)),
+              itemId: item.id,
+              slot: item.slot
+            }))
+          const next = score([...baseline, ...sources])
+          if ((firstFocusChange(best?.values ?? current, next)?.delta ?? 0) > 0)
+            best = { augment, sources, values: next }
+        }
+      } else best = bestAugment(options, baseline, current, item, equipment)
       if (!best) continue
       baseline.push(...best.sources)
+      const focusGains =
+        character &&
+        [...keys].flatMap((name, i) => {
+          const value = best.values[i]
+          const gain = (value?.amount ?? 0) - (current[i]?.amount ?? 0)
+          return gain ? [{ name, modifier: String(gain) + (value?.unit ?? ''), bonus: 'Character' }] : []
+        })
       current = best.values
       recommendations.push({
+        ...(focusGains && { focusGains }),
         index,
         socket,
         augment: best.augment,

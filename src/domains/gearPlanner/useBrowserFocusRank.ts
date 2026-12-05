@@ -9,13 +9,13 @@ import { getEffectiveGearPlannerAugmentSlots, type GearPlannerReforgingData } fr
 import type { GearPlannerSetup } from './setups'
 
 function compactItem(item: GearPlannerItem): GearPlannerItem {
-  const { name, type, blockedSlots, artifactType, enchantments } = item.source
+  const { name, type, blockedSlots, artifactType, enchantments, baseStats, blockingEffects } = item.source
   return {
     id: item.id,
     slot: item.slot,
     sourceFile: item.sourceFile,
     minimumLevel: item.minimumLevel,
-    source: { name, type, blockedSlots, artifactType, enchantments }
+    source: { name, type, blockedSlots, artifactType, enchantments, baseStats, blockingEffects }
   }
 }
 
@@ -91,6 +91,7 @@ export function useBrowserFocusRank({
         setup: {
           equipment,
           maximumLevel: setup.maximumLevel,
+          importedCharacter: setup.importedCharacter,
           slottedAugments: setup.slottedAugments,
           essenceCrafting: {},
           reforging: {}
