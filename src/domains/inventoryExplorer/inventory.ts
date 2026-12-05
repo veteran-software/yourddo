@@ -17,12 +17,11 @@ const bindingLabels: Record<TroveHolding['binding'], string> = {
 }
 
 function storageLocation(location: string) {
-  // A character name can have its own parenthesized suffix before the storage label.
-  const opening = location.endsWith(')')
-    ? location.indexOf('(', location.lastIndexOf(')', location.length - 2) + 1)
-    : -1
-  const place = opening < 0 || opening === location.length - 2 ? location : location.slice(opening + 1, -1)
-  return storageLocations.find((key) => place === key || place.startsWith(key + ' ·')) ?? 'Unknown'
+  const [container] = location.split(' · ', 1)
+  if (storageLocations.includes(container)) return container
+  if (!location.endsWith(')')) return 'Unknown'
+  const [ownerAndContainer] = location.slice(0, -1).split(' · ', 1)
+  return storageLocations.find((key) => ownerAndContainer.endsWith(' (' + key)) ?? 'Unknown'
 }
 
 export function inventoryEntries(inventory: TroveInventory) {

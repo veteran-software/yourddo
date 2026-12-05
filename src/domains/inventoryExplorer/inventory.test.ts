@@ -14,6 +14,17 @@ describe('Inventory Explorer', () => {
     ])
   })
 
+  it('filters character and shared bank tabs whose names contain parentheses', () => {
+    const inventory = new TroveSnapshot()
+    inventory.record('Gem', 'Robin (Main) (Bank · Gear (Raid))', 'Robin (Main)', 2, 'BtC')
+    inventory.record('Gem', 'Shared Bank · Gear (Raid)', '', 3, 'BtA')
+    const entries = inventoryEntries(inventory)
+    const filters = { query: 'gem', character: null, binding: null }
+    expect(filterInventory(entries, { ...filters, storage: 'Bank' })[0].total).toBe(2)
+    expect(filterInventory(entries, { ...filters, storage: 'Shared Bank' })[0].total).toBe(3)
+    expect(filterInventory(entries, { ...filters, storage: 'Unknown' })).toEqual([])
+  })
+
   it('totals the visible stock and leaves earlier imports with unknown quantities', () => {
     const inventory = new TroveSnapshot()
     inventory.record('Magic Item Essence', 'Robin (Inventory)', 'Robin', 7, 'BtC')
