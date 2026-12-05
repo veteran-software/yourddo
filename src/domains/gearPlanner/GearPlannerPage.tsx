@@ -1645,7 +1645,9 @@ const GearPlannerWorkspace = () => {
                 ownerSets={ownerSets}
                 data={dataState.data}
                 essenceData={dataState.essenceData}
-                onRestore={(state) => {
+                onRestore={async (state) => {
+                  if (!sessionSave.current) throw new Error('Gear Planner is still loading.')
+                  await sessionSave.current.replace(state)
                   setReturnSlot(null)
                   editPlanner(() => state, 'Restored a Gear Planner backup')
                   setMode('equipped')

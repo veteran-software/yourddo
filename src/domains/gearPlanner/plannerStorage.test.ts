@@ -1061,3 +1061,17 @@ it('merges stale-tab additions and renames, and preserves a conflicting setup', 
   ).rejects.toThrow(/Another tab/)
   expect(saved()).toEqual(['New name', 'New Setup 2'])
 })
+
+it('recovers a damaged save only on explicit replacement and resumes autosaving', async () => {
+  const disk = storage({ [GEAR_PLANNER_STORAGE_KEY]: '{broken' })
+  const original = createDefaultGearPlannerState()
+  const session = gearPlannerSessionSave(original, false, disk)
+  const restored = addGearPlannerSetup(original, 'restored')
+  await expect(async () => session.save(restored)).rejects.toThrow()
+  expect(disk.getItem(GEAR_PLANNER_STORAGE_KEY)).toBe('{broken')
+  await session.replace(restored)
+  expect(loadGearPlannerState(data([]), disk).state).toEqual(restored)
+  const edited = addGearPlannerSetup(restored, 'later')
+  expect(await session.save(edited)).toBe(true)
+  expect(loadGearPlannerState(data([]), disk).state).toEqual(edited)
+})

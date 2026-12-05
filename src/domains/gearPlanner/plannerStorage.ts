@@ -1186,6 +1186,9 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
       return local
     }
   }
+  function withSaveLock<T>(commit: () => T) {
+    return globalThis.navigator?.locks ? navigator.locks.request(GEAR_PLANNER_STORAGE_KEY, async () => commit()) : commit()
+  }
   function save(state: GearPlannerSetupsState) {
     if (!storage) return false
     const commit = () => {
@@ -1201,9 +1204,19 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
       base = next
       return true
     }
-    return globalThis.navigator?.locks ? navigator.locks.request(GEAR_PLANNER_STORAGE_KEY, commit) : commit()
+    return withSaveLock(commit)
   }
-  return { save, backup }
+  function replace(state: GearPlannerSetupsState) {
+    const commit = () => {
+      const next = serializeGearPlannerState(state)
+      if (!storage || !writeBrowserSave(storage, next, true)) throw new Error('Could not save the restored backup.')
+      base = next
+      expected = byId(next)
+      legacy = true
+    }
+    return withSaveLock(commit)
+  }
+  return { save, backup, replace }
 }
 
 export const createGearPlannerExport = (state: GearPlannerSetupsState): PersistedGearPlannerStateV1 => ({

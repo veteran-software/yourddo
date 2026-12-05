@@ -47,9 +47,11 @@ export default function SharingTool({
   ownerSets: Partial<Record<GearOwner, GearPlannerSetState>>
   data: GearPlannerData
   essenceData: EssenceCraftingData
-  onRestore: (state: GearPlannerSetupsState) => void
+  onRestore: (state: GearPlannerSetupsState) => Promise<void>
 }>) {
   const [pending, setPending] = useState<ReturnType<typeof importGearPlannerState> | null>(null)
+  const [restoring, setRestoring] = useState(false)
+  const [error, setError] = useState('')
   const setup = activeGearPlannerSetup(state)
   const permalink = gearPlannerPermalink(setup, window.location.href)
   return (
@@ -72,6 +74,7 @@ export default function SharingTool({
           hint: 'Importing a v2 or legacy save replaces all current setups.',
           load: (text) => {
             const restored = importGearPlannerState(text, data, essenceData)
+            setError('')
             setPending(restored)
             return 'Backup file validated.'
           }
@@ -82,7 +85,7 @@ export default function SharingTool({
         title='Replace current setups?'
         centered
         onClose={() => {
-          setPending(null)
+          if (!restoring) setPending(null)
         }}
       >
         {pending && (
@@ -92,10 +95,12 @@ export default function SharingTool({
               . Restoring it replaces all {state.setups.length} current {state.setups.length === 1 ? 'setup' : 'setups'}
               .
             </Text>
+            {error && <Text role='alert' c='red'>{error}</Text>}
             <ImportDetails issues={pending.issues} />
             <Group justify='flex-end'>
               <Button
                 variant='default'
+                disabled={restoring}
                 data-autofocus
                 onClick={() => {
                   setPending(null)
@@ -105,9 +110,17 @@ export default function SharingTool({
               </Button>
               <Button
                 color='red'
-                onClick={() => {
-                  onRestore(pending.state)
-                  setPending(null)
+                loading={restoring}
+                onClick={async () => {
+                  setRestoring(true)
+                  try {
+                    await onRestore(pending.state)
+                    setPending(null)
+                  } catch (cause) {
+                    setError(cause instanceof Error ? cause.message : 'Could not restore the backup.')
+                  } finally {
+                    setRestoring(false)
+                  }
                 }}
               >
                 Replace setups
