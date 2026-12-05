@@ -106,15 +106,16 @@ describe('MonasteryOfTheScorpionPage', () => {
     expect(tile(1, 1).style.backgroundImage).toContain('tile_empty')
   })
 
-  it('burns out a tile, resets the complete board, and disables that tile only in edit mode', async () => {
+  it('burns out only the selected tile and disables it only in edit mode', async () => {
     const user = userEvent.setup()
     renderPage()
 
     await user.click(tile(1, 1))
+    await user.click(tile(2, 2))
     await chooseAction('Remove (Burn Out)')
     await user.click(tile(2, 2))
 
-    expect(tile(1, 1).getAttribute('aria-label')).toContain('off, present')
+    expect(tile(1, 1).getAttribute('aria-label')).toContain('on, present')
     expect(tile(2, 2).getAttribute('aria-label')).toContain('off, removed')
     expect((tile(2, 2) as HTMLButtonElement).disabled).toBe(true)
 

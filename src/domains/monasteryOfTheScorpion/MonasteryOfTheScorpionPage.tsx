@@ -57,12 +57,6 @@ const MonasteryOfTheScorpionPage = () => {
     setSolverStatus('idle')
   }
 
-  const resetForMask = (nextMask: boolean[][]) => {
-    setMask(nextMask)
-    setBoard(initBoard({ rows: ROWS, cols: COLUMNS, mask: nextMask }))
-    clearSolution()
-  }
-
   const handleSolve = () => {
     const { presses, marked } = solveBoard(board, config)
 
@@ -85,23 +79,25 @@ const MonasteryOfTheScorpionPage = () => {
   }
 
   const handleClear = () => {
-    resetForMask(createMask())
+    setMask(createMask())
+    setBoard(initBoard(config))
+    clearSolution()
   }
 
   const handleEditCell = (row: number, column: number) => {
     if (!mask[row][column]) return
 
+    const nextBoard = board.map((boardRow) => boardRow.slice())
     if (editAction === 'toggle') {
-      const nextBoard = board.map((boardRow) => boardRow.slice())
       nextBoard[row][column] = nextBoard[row][column] ? 0 : 1
-      setBoard(nextBoard)
-      clearSolution()
-      return
+    } else {
+      const nextMask = mask.map((maskRow) => maskRow.slice())
+      nextMask[row][column] = false
+      setMask(nextMask)
+      nextBoard[row][column] = 0
     }
-
-    const nextMask = mask.map((maskRow) => maskRow.slice())
-    nextMask[row][column] = false
-    resetForMask(nextMask)
+    setBoard(nextBoard)
+    clearSolution()
   }
 
   const handlePlayCell = (row: number, column: number) => {
