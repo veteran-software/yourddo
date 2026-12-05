@@ -950,7 +950,8 @@ function restoreFiligree(
 export const restorePersistedGearPlannerState = (
   persisted: PersistedGearPlannerStateV1,
   data: GearPlannerData,
-  essenceData?: EssenceCraftingData
+  essenceData?: EssenceCraftingData,
+  origin: 'browser' | 'portable' = 'browser'
 ): RestoredGearPlannerState => {
   const catalog = restoreCatalog(data, essenceData)
   const issues: GearPlannerRestoreIssue[] = []
@@ -965,7 +966,12 @@ export const restorePersistedGearPlannerState = (
     const focusStats = character.focusStats?.map((name) => data.enchantmentAliases?.get(name.toLowerCase()) ?? name)
     let setup: GearPlannerSetup = {
       ...createGearPlannerSetup(savedSetup.id, savedSetup.name),
-      ...(savedSetup.importedCharacter && { importedCharacter: savedSetup.importedCharacter }),
+      ...(savedSetup.importedCharacter && {
+        importedCharacter:
+          origin === 'portable'
+            ? { ...savedSetup.importedCharacter, sourceId: undefined }
+            : savedSetup.importedCharacter
+      }),
       character: focusStats ? { ...character, focusStats: [...new Set(focusStats)] } : character,
       minimumLevel: savedSetup.minimumLevel,
       maximumLevel: savedSetup.maximumLevel,
@@ -1187,7 +1193,9 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
     }
   }
   function withSaveLock<T>(commit: () => T) {
-    return globalThis.navigator?.locks ? navigator.locks.request(GEAR_PLANNER_STORAGE_KEY, async () => commit()) : commit()
+    return globalThis.navigator?.locks
+      ? navigator.locks.request(GEAR_PLANNER_STORAGE_KEY, async () => commit())
+      : commit()
   }
   function save(state: GearPlannerSetupsState) {
     if (!storage) return false
@@ -1234,7 +1242,8 @@ export const importGearPlannerState = (
   const restored = restorePersistedGearPlannerState(
     parsePersistedGearPlannerState(legacy?.payload ?? payload, data),
     data,
-    essenceData
+    essenceData,
+    'portable'
   )
   return legacy ? { state: restored.state, issues: [...legacy.issues, ...restored.issues] } : restored
 }

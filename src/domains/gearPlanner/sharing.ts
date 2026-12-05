@@ -48,7 +48,7 @@ function restoreSharedSetup(text: string, data: GearPlannerData, essence?: Essen
     payload.setups[0],
     (id) => known.get(id) ?? unique.get(id.slice(0, id.lastIndexOf('|'))) ?? id
   )
-  return restorePersistedGearPlannerState({ ...payload, setups: [setup] }, data, essence)
+  return restorePersistedGearPlannerState({ ...payload, setups: [setup] }, data, essence, 'portable')
 }
 
 export function gearPlannerPermalink(setup: GearPlannerSetup, href: string) {

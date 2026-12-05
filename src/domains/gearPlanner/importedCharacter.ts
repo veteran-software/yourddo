@@ -23,7 +23,7 @@ export interface BuildModifier {
 }
 export interface ImportedCharacter {
   core?: CoreProfile
-  sourceId: number
+  sourceId?: number
   name: string
   level: number
   classes: string
@@ -42,8 +42,7 @@ export function isImportedCharacter(value: unknown): value is ImportedCharacter 
   const text = (v: unknown) => typeof v === 'string' && Boolean(v.trim())
   return (
     (s.core === undefined || isCoreProfile(s.core)) &&
-    Number.isSafeInteger(s.sourceId) &&
-    Number(s.sourceId) > 0 &&
+    (s.sourceId === undefined || (Number.isSafeInteger(s.sourceId) && s.sourceId > 0)) &&
     text(s.name) &&
     text(s.classes) &&
     Number.isInteger(s.level) &&

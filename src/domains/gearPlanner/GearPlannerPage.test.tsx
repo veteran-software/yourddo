@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { newBuild } from '../characterBuilder/model'
 import { TroveProvider } from './components/TroveInventory'
 import userEvent from '@testing-library/user-event'
 import { MantineProvider } from '@mantine/core'
@@ -932,6 +933,37 @@ describe('GearPlannerPage', () => {
       expect(screen.getByRole('dialog', { name: 'About the Gear Planner' })).toBeTruthy()
     } finally {
       window.history.replaceState(null, '', previous)
+    }
+  })
+
+  it('requires a local character choice before replacing a shared snapshot with a colliding library ID', async () => {
+    const build = newBuild()
+    build.name = 'Local Wizard'
+    build.levels[0].classId = 1879048206
+    localStorage.setItem('yourddo:character-builder:v1', JSON.stringify({
+      active: 1, nextId: 2, characters: [{ id: 1, build }]
+    }))
+    const setup = createGearPlannerSetup('link', 'Shared loadout')
+    setup.importedCharacter = {
+      sourceId: 1, name: 'Shared Fighter', classes: 'Fighter 1', level: 1, skipped: 0, modifiers: [], abilityModifiers: []
+    }
+    const url = window.location.href
+    try {
+      window.history.replaceState(null, '', gearPlannerPermalink(setup, url))
+      await renderReadyPage(data)
+      await screen.findByRole('tab', { name: 'Shared loadout' })
+      fireEvent.click(screen.getByRole('button', { name: 'Character setup' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh or change build' }))
+      const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Saved character' })
+      const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Import character' })
+      expect(select.selectedOptions[0].text).toBe('Choose a saved character')
+      expect(submit.disabled).toBe(true)
+      fireEvent.change(select, { target: { value: '1' } })
+      expect(select.selectedOptions[0].text).toContain('Local Wizard')
+      expect(submit.disabled).toBe(false)
+      expect(screen.queryByRole('button', { name: 'Refresh snapshot' })).toBeNull()
+    } finally {
+      window.history.replaceState(null, '', url)
     }
   })
 

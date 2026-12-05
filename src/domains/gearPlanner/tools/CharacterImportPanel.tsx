@@ -55,7 +55,7 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
         (c) => c.build.iconicId !== null || c.build.levels.some((l) => l.classId !== null)
       )
       const previous = characters.find((c) => c.id === snapshot?.sourceId)
-      const initial = previous ?? characters[0]
+      const initial = previous ?? (snapshot ? undefined : characters[0])
       setChoices(characters)
       setId(initial?.id ?? 0)
       setBlocking((previous && snapshot?.core?.blocking) ?? initial?.build.activelyBlocking ?? false)
@@ -181,10 +181,13 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
                 label='Saved character'
                 value={id}
                 disabled={busy}
-                data={choices.map((c) => ({
-                  value: String(c.id),
-                  label: (c.build.name.trim() || 'My character') + ' · Level ' + String(importLevel(c.build))
-                }))}
+                data={[
+                  ...(!selected ? [{ value: '0', label: 'Choose a saved character' }] : []),
+                  ...choices.map((c) => ({
+                    value: String(c.id),
+                    label: (c.build.name.trim() || 'My character') + ' · Level ' + String(importLevel(c.build))
+                  }))
+                ]}
                 onChange={(e) => {
                   const next = choices.find((c) => c.id === Number(e.currentTarget.value))
                   if (next) {
@@ -197,7 +200,7 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
               <NativeSelect
                 label='Character level'
                 value={level}
-                disabled={busy}
+                disabled={busy || !selected}
                 data={Array.from({ length: max }, (_, i) => String(i + 1))}
                 onChange={(e) => {
                   setLevel(Number(e.currentTarget.value))
@@ -205,7 +208,7 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
               />
               <Checkbox
                 label='Actively blocking'
-                disabled={busy}
+                disabled={busy || !selected}
                 checked={blocking}
                 onChange={(e) => {
                   setBlocking(e.currentTarget.checked)
@@ -219,7 +222,7 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
                 <Button variant='default' onClick={close}>
                   Cancel
                 </Button>
-                <Button loading={busy} onClick={() => void apply()}>
+                <Button disabled={!selected} loading={busy} onClick={() => void apply()}>
                   {snapshot?.sourceId === id ? 'Refresh snapshot' : 'Import character'}
                 </Button>
               </Group>

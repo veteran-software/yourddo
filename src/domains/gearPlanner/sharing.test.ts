@@ -2,7 +2,7 @@ import LZString from 'lz-string'
 import { describe, expect, it } from 'vitest'
 import { collectEquippedEffects } from './effects'
 import { normalizeGearPlannerSources } from './normalize'
-import { importGearPlannerState } from './plannerStorage'
+import { createGearPlannerExport, importGearPlannerState } from './plannerStorage'
 import { resolveGearPlannerSetState } from './sets'
 import { activeGearPlannerSetup, createDefaultGearPlannerState } from './setups'
 import { formatGearSetup, gearPlannerPermalink, openGearPlannerLink } from './sharing'
@@ -148,4 +148,26 @@ describe('Gear Planner sharing', () => {
       expect(output).not.toContain('Retired enchantment')
     }
   })
+})
+
+it('detaches local character IDs from portable links and backups while preserving snapshot totals', () => {
+  const original = createDefaultGearPlannerState()
+  const setup = original.setups[0]
+  const snapshot = {
+    sourceId: 1,
+    name: 'Sender Fighter',
+    classes: 'Fighter 1',
+    level: 1,
+    skipped: 0,
+    modifiers: [],
+    abilityModifiers: []
+  }
+  setup.importedCharacter = snapshot
+  const link = new URL(gearPlannerPermalink(setup, 'https://example.test/gear-planner'))
+  const shared = openGearPlannerLink(new URLSearchParams(link.hash.slice(1)).get('gp') ?? '', current, data)
+  const backup = importGearPlannerState(JSON.stringify(createGearPlannerExport(original)), data)
+  for (const transfer of [shared, backup]) {
+    expect(activeGearPlannerSetup(transfer.state).importedCharacter).toEqual({ ...snapshot, sourceId: undefined })
+  }
+  expect(setup.importedCharacter.sourceId).toBe(1)
 })
