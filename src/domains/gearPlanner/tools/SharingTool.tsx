@@ -35,6 +35,7 @@ export function ImportDetails({ issues }: Readonly<{ issues?: readonly GearPlann
 export default function SharingTool({
   state,
   backup,
+  reviewReplacement,
   effects,
   ownerSets,
   data,
@@ -43,15 +44,29 @@ export default function SharingTool({
 }: Readonly<{
   state: GearPlannerSetupsState
   backup: () => PersistedGearPlannerStateV1
+  reviewReplacement: () => { raw: string | null; count: number }
   effects: readonly GearPlannerEffectSource[]
   ownerSets: Partial<Record<GearOwner, GearPlannerSetState>>
   data: GearPlannerData
   essenceData: EssenceCraftingData
-  onRestore: (state: GearPlannerSetupsState) => Promise<void>
+  onRestore: (state: GearPlannerSetupsState, raw: string | null) => Promise<void>
 }>) {
-  const [pending, setPending] = useState<ReturnType<typeof importGearPlannerState> | null>(null)
+  const [pending, setPending] = useState<
+    (ReturnType<typeof importGearPlannerState> & { review: ReturnType<typeof reviewReplacement> }) | null
+  >(null)
   const [restoring, setRestoring] = useState(false)
   const [error, setError] = useState('')
+  async function restore(review: NonNullable<typeof pending>) {
+    setRestoring(true)
+    try {
+      await onRestore(review.state, review.review.raw)
+      setPending(null)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not restore the backup.')
+    } finally {
+      setRestoring(false)
+    }
+  }
   const setup = activeGearPlannerSetup(state)
   const permalink = gearPlannerPermalink(setup, window.location.href)
   return (
@@ -75,7 +90,7 @@ export default function SharingTool({
           load: (text) => {
             const restored = importGearPlannerState(text, data, essenceData)
             setError('')
-            setPending(restored)
+            setPending({ ...restored, review: reviewReplacement() })
             return 'Backup file validated.'
           }
         }}
@@ -92,10 +107,14 @@ export default function SharingTool({
           <Stack>
             <Text>
               The backup contains {pending.state.setups.length} {pending.state.setups.length === 1 ? 'setup' : 'setups'}
-              . Restoring it replaces all {state.setups.length} current {state.setups.length === 1 ? 'setup' : 'setups'}
-              .
+              . Restoring it replaces all {pending.review.count} current{' '}
+              {pending.review.count === 1 ? 'setup' : 'setups'}.
             </Text>
-            {error && <Text role='alert' c='red'>{error}</Text>}
+            {error && (
+              <Text role='alert' c='red'>
+                {error}
+              </Text>
+            )}
             <ImportDetails issues={pending.issues} />
             <Group justify='flex-end'>
               <Button
@@ -108,21 +127,7 @@ export default function SharingTool({
               >
                 Cancel
               </Button>
-              <Button
-                color='red'
-                loading={restoring}
-                onClick={async () => {
-                  setRestoring(true)
-                  try {
-                    await onRestore(pending.state)
-                    setPending(null)
-                  } catch (cause) {
-                    setError(cause instanceof Error ? cause.message : 'Could not restore the backup.')
-                  } finally {
-                    setRestoring(false)
-                  }
-                }}
-              >
+              <Button color='red' loading={restoring} onClick={() => void restore(pending)}>
                 Replace setups
               </Button>
             </Group>

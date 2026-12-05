@@ -1194,7 +1194,7 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
   }
   function withSaveLock<T>(commit: () => T) {
     return globalThis.navigator?.locks
-      ? navigator.locks.request(GEAR_PLANNER_STORAGE_KEY, async () => commit())
+      ? navigator.locks.request(GEAR_PLANNER_STORAGE_KEY, () => Promise.resolve().then(commit))
       : commit()
   }
   function save(state: GearPlannerSetupsState) {
@@ -1214,9 +1214,17 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
     }
     return withSaveLock(commit)
   }
-  function replace(state: GearPlannerSetupsState) {
+  function reviewReplacement(state: GearPlannerSetupsState) {
+    return {
+      raw: storage?.getItem(GEAR_PLANNER_STORAGE_KEY) ?? null,
+      count: backup(state).setups.length
+    }
+  }
+  function replace(state: GearPlannerSetupsState, reviewedRaw: string | null) {
     const commit = () => {
       const next = serializeGearPlannerState(state)
+      if (storage && storage.getItem(GEAR_PLANNER_STORAGE_KEY) !== reviewedRaw)
+        throw new Error('Saved setups changed after review. Cancel and review the backup again.')
       if (!storage || !writeBrowserSave(storage, next, true)) throw new Error('Could not save the restored backup.')
       base = next
       expected = byId(next)
@@ -1224,7 +1232,7 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
     }
     return withSaveLock(commit)
   }
-  return { save, backup, replace }
+  return { save, backup, reviewReplacement, replace }
 }
 
 export const createGearPlannerExport = (state: GearPlannerSetupsState): PersistedGearPlannerStateV1 => ({
