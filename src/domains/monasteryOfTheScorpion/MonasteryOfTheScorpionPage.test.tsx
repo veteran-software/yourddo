@@ -228,7 +228,7 @@ describe('MonasteryOfTheScorpionPage', () => {
     expect(screen.getAllByRole('button', { name: /, on, present/ })).toHaveLength(19)
   })
 
-  it('clears the board and mask while preserving the current mode and edit action', async () => {
+  it('clears the board and mask and returns to single-tile entry', async () => {
     const user = userEvent.setup()
     renderPage()
 
@@ -237,11 +237,11 @@ describe('MonasteryOfTheScorpionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Switch to Play' }))
     await user.click(screen.getByRole('button', { name: 'Clear' }))
 
-    expect(screen.getByText('Mode: Play')).toBeTruthy()
+    expect(screen.getByText('Mode: Edit')).toBeTruthy()
     expect(screen.getAllByRole('button', { name: /off, present, not a recommended solution press/ })).toHaveLength(20)
-
-    await user.click(screen.getByRole('button', { name: 'Switch to Edit' }))
-    expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Tile action' }).value).toBe('Remove (Burn Out)')
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Tile action' }).value).toBe('Toggle On/Off')
+    await user.click(tile(1, 1))
+    expect(screen.getAllByRole('button', { name: /, on, present/ })).toHaveLength(1)
   })
 
   it('uses native keyboard activation and keeps Mantine focus styling', async () => {

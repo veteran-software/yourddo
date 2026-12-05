@@ -80,6 +80,8 @@ const MonasteryOfTheScorpionPage = () => {
 
   const handleClear = () => {
     setMask(createMask())
+    setEditMode(true)
+    setEditAction('toggle')
     setBoard(initBoard(config))
     clearSolution()
   }
