@@ -51,6 +51,7 @@ export function snapshotCharacter(
 function publishedModifiers(sheet: Sheet, aliases?: ReadonlyMap<string, string>) {
   const modifiers: BuildModifier[] = []
   for (const [label, entries] of sheet.modifierSources) {
+    if (label.includes(' (Reaper only)')) continue
     if (/^Stat \d+\b/.test(label)) continue
     const raw = label.replace(/ \((?:percentage points|%)\)$/, '')
     const percent = raw !== label

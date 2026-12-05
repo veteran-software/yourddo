@@ -527,6 +527,22 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
         label
       ).toBeCloseTo(total)
     }
+    b.abilities.Constitution = 9
+    for (const [inReaper, con, hp, fortitude] of [
+      [false, 9, 66, 3],
+      [true, 10, 120, 4]
+    ] as const) {
+      const snapshot = snapshotCharacter(1, { ...b, inReaper }, 4, data)
+      const totals = new Map(
+        aggregateEffectSummary(
+          combinedLoadoutEffects([], snapshot, createEmptyGearPlannerEquipment(), 'Character')
+        ).map((row) => [row.name, row.total])
+      )
+      expect(totals.get('Constitution')).toBe(con)
+      expect(totals.get('Maximum Hit Points')).toBe(hp)
+      expect(totals.get('Save: Fortitude')).toBe(fortitude)
+      expect(snapshot.modifiers.some((m) => m.stat.includes('Reaper only'))).toBe(false)
+    }
     expect(s.totals.get('Maximum Reaper Charges')).toBe(1)
     expect(rankPurchase(rank(dire, 1, 3), s, b, data)).toContain('Costs 1 Reaper Points')
     expect(rankPurchase({ ...rank(dire, 1, 3), pool: 'Ordinary AP' }, s, b, data)).toContain('incompatible')

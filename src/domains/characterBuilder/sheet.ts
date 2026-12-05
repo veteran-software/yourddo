@@ -1238,10 +1238,10 @@ function prepareLevel(
 }
 
 function applyActiveModifiers(s: Sheet, b: Build, data: Catalog) {
-  summarize(s, false, !!b.activelyBlocking, data)
+  summarize(s, false, !!b.activelyBlocking, !!b.inReaper, data)
   const passive = new Map(s.totals)
   s.totals.clear()
-  summarize(s, true, !!b.activelyBlocking, data)
+  summarize(s, true, !!b.activelyBlocking, !!b.inReaper, data)
   if (s.feats.has(greaterRageId) && s.active.has(barbarianRageId)) {
     const name = s.sources.get(greaterRageId)?.feature.name ?? 'Greater Rage'
     addStat(s, 'Melee Power', 10, name, true, 'Barbarian Rage active')
@@ -1256,8 +1256,8 @@ function applyActiveModifiers(s: Sheet, b: Build, data: Catalog) {
   }
 }
 
-function reaperHitPoints(s: Sheet, data: Catalog) {
-  const reaperLabel = 'Hit Points (Reaper only)'
+function reaperHitPoints(s: Sheet, data: Catalog, inReaper: boolean) {
+  const reaperLabel = inReaper ? 'Hit Points' : 'Hit Points (Reaper only)'
   let purchaseHP = 0
   for (const { feature, count, treeName } of s.sources.values()) {
     if (!feature.reaperModeHitPoints) continue
@@ -1294,7 +1294,7 @@ function finishSheet(s: Sheet, b: Build, data: Catalog, race: Race | undefined) 
   applyActiveModifiers(s, b, data)
   applyHeroicDurability(s, data)
   if (b.equipmentHP) addStat(s, 'Hit Points', b.equipmentHP, 'Equipment', true)
-  reaperHitPoints(s, data)
+  reaperHitPoints(s, data, !!b.inReaper)
   applySkillTomes(s, b, data)
   for (const a of abilities) s.stats[a] += s.totals.get(a) ?? 0
   for (const [save, label] of [
@@ -1450,8 +1450,8 @@ function applyHeroicDurability(s: Sheet, data: Catalog) {
     (s.startingParameters.get(268484587) ?? 0) + (s.totals.get('Strikethrough Chance (percentage points)') ?? 0)
 }
 
-function modifierLabel(c: Change) {
-  const name = (c.displayName ?? 'Stat ' + String(c.statId)) + (c.reaperModeOnly ? ' (Reaper only)' : '')
+function modifierLabel(c: Change, inReaper: boolean) {
+  const name = (c.displayName ?? 'Stat ' + String(c.statId)) + (c.reaperModeOnly && !inReaper ? ' (Reaper only)' : '')
   if (c.unit === 'percent') return name + (c.percentBasis === 'percentagePoints' ? ' (percentage points)' : ' (%)')
   return c.unit === 'multiplier' ? name + ' (×)' : name
 }
@@ -1487,11 +1487,11 @@ function* activeEnchantments(f: Feature) {
   }
 }
 
-function summarize(s: Sheet, includeActive: boolean, blocking: boolean, data: Catalog) {
+function summarize(s: Sheet, includeActive: boolean, blocking: boolean, inReaper: boolean, data: Catalog) {
   const typed = new Map<string, Map<string, ModifierContribution>>()
 
   function applyValue(f: Feature, c: Change, value: number, count: number, detail?: string) {
-    const label = modifierLabel(c)
+    const label = modifierLabel(c, inReaper)
     if (c.operation === 'Multiply') {
       const before = s.totals.get(label) ?? 0
       const after = (s.totals.get(label) ?? 1) * value ** count
