@@ -106,7 +106,7 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     b.levels[3].classId = fighter
     const invalid = calculate(b, data, 36, true, true)
     expect(invalid.stats.Constitution).toBe(b.abilities.Constitution)
-    expect(invalid.issues.filter(issue => issue.index === 0).map(issue => issue.level)).toEqual([4, 24, 32, 36])
+    expect(invalid.issues.filter((issue) => issue.index === 0).map((issue) => issue.level)).toEqual([4, 24, 32, 36])
     for (const row of b.levels.slice(0, 20)) row.classId = fighter
     expect(calculate(b, data, 36, true, true).stats.Constitution).toBe(b.abilities.Constitution + 4)
     expect(calculate(b, data, 28, true, true).abilityAvailable).toBe(true)
@@ -1384,6 +1384,35 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     iconic.raceId = 1879182630
     iconic.abilities.Intelligence = 14
     expect(calculate(iconic, data, 1).skillPointBudget).toBe(20)
+  })
+  it('rejects feats and skill ranks that a sparse heroic plan has not earned', () => {
+    const b = build(Array<number>(18).fill(fighter))
+    for (const level of b.levels.slice(1, 17)) level.classId = null
+    b.abilities.Intelligence = 14
+    const skill = [...data.skills.values()].find((v) => v.name === 'Intimidate')
+    const feat = [...data.feats.values()].find((v) => v.name === 'Toughness')
+    if (!skill || !feat) throw Error('Missing Fighter training records')
+    b.levels[0].decisions = [{ kind: 'skill', id: skill.id, points: 4 }]
+    b.levels[17].classId = fighter
+    b.levels[17].decisions = [
+      { kind: 'skill', id: skill.id, points: 4 },
+      { kind: 'feat', id: feat.id, slot: 'General' }
+    ]
+    const sparse = calculate(b, data, 18, true, true)
+    expect(sparse.skills.get(skill.id)).toBe(4)
+    expect(skillTraining(sparse, skill, data)?.cap).toBe(5)
+    expect(sparse.feats.has(feat.id)).toBe(false)
+    const report = characterExport(b, data, sparse)
+    for (const text of [report.discord, report.forum]) {
+      expect(text).not.toContain('Toughness')
+      expect(text).toContain('L2 · Planned through L18')
+      expect(text).toContain('L1 Fighter · L18 Fighter')
+    }
+    for (const level of b.levels.slice(1, 17)) level.classId = fighter
+    const complete = calculate(b, data, 18, true, true)
+    expect(complete.skills.get(skill.id)).toBe(8)
+    expect(complete.feats.get(feat.id)).toBe(1)
+    expect(characterExport(b, data, complete).discord).toContain('Toughness')
   })
   it('uses the full class history for rank caps and the training class for skill prices', () => {
     const b = build([1879048305, fighter])

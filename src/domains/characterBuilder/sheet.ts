@@ -240,7 +240,8 @@ function prerequisite(
   eligibleClassIds: readonly number[] = []
 ) {
   if (!p) return
-  if (p.characterLevel && s.level < p.characterLevel) return 'Requires character level ' + String(p.characterLevel)
+  if (p.characterLevel && trainedCharacterLevel(s) < p.characterLevel)
+    return 'Requires character level ' + String(p.characterLevel)
 
   return (
     classRequirement(p, s, data, eligibleClassIds) ??
@@ -404,7 +405,7 @@ export function skillTraining(s: Sheet, skill: Skill, data: Catalog) {
     usable: skill.canUseUntrained || ranks > 0,
     gain: classSkill(s.trainingClass) ? rules.classSkillRanksPerPoint : rules.crossClassSkillRanksPerPoint,
     cap:
-      (s.level + rules.classSkillCapLevelOffset) *
+      (trainedCharacterLevel(s) + rules.classSkillCapLevelOffset) *
       ([...s.classes.keys()].some(classSkill) ? 1 : rules.crossClassSkillCapMultiplier)
   }
 }
@@ -816,7 +817,10 @@ function setSkillBudget(
   trained: boolean,
   ownedTomes: Record<string, number>
 ) {
-  const abilityIncrease = s.level % 4 === 0 ? l.decisions.find((decision) => decision.kind === 'ability') : undefined
+  const abilityIncrease =
+    trainedCharacterLevel(s) === s.level && s.level % 4 === 0
+      ? l.decisions.find((decision) => decision.kind === 'ability')
+      : undefined
   const intelligenceIncrease = abilityIncrease?.ability === 'Intelligence' ? 1 : 0
   // A skill purchase uses that level's permanent Intelligence even if it was entered before the increase.
   const intelligenceTome = l.decisions.reduce(
@@ -892,7 +896,7 @@ function featAwards(ctx: LevelContext) {
   const { s, cls, classLevel, race, iconic, trained, row } = ctx
   // Common level awards follow the DDO manual and U29/U69 progression; see the package gap report.
   const remaining: Partial<Record<Slot | 'Ability increases', number>> = {
-    General: Number(s.level === 1 || s.level % 3 === 0),
+    General: Number(trainedCharacterLevel(s) === s.level && (s.level === 1 || s.level % 3 === 0)),
     Destiny: Number([22, 25, 28, 31, 34].includes(s.level)),
     Legendary: Number(s.level === 30),
     'Creation bonus': s.level === 1 ? (race?.bonusFeatsAtCreation ?? 0) : 0,

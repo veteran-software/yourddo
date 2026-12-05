@@ -1,5 +1,5 @@
 import { treeCurrency, type Catalog, type TreeNode } from './catalog'
-import type { Build, Decision } from './model'
+import { trainedCharacterLevel, type Build, type Decision } from './model'
 import { destinyUnlockCount, featChoiceDetails, type Sheet } from './sheet'
 
 type Purchase = Extract<Decision, { kind: 'rank' }> & { level: number }
@@ -144,8 +144,17 @@ function accountBonuses(build: Build, data: Catalog, iconic: boolean) {
 function setupRows(build: Build, data: Catalog, sheet: Sheet, training: ReturnType<typeof collectTraining>) {
   const { iconic, end, classes, increases, purchases, slotted } = training
   const race = data.races.get(iconic?.raceId ?? build.raceId ?? -1)
+  const attained = Math.min(end, trainedCharacterLevel(sheet))
   const setup = [
-    [race?.name, iconic?.name, build.alignment, end ? 'L' + String(end) : ''].filter(Boolean).join(' · '),
+    [
+      race?.name,
+      iconic?.name,
+      build.alignment,
+      attained ? 'L' + String(attained) : '',
+      end > attained ? 'Planned through L' + String(end) : ''
+    ]
+      .filter(Boolean)
+      .join(' · '),
     listLines(
       levelRuns(classes).map(([range, name]) => range + ' ' + name),
       ' · '
