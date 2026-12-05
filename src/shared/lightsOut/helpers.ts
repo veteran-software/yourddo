@@ -176,7 +176,7 @@ export const buildNeighborLists = (config: Config, indexOf: number[][]): number[
   for (let row = 0; row < config.rows; row++) {
     for (let column = 0; column < config.cols; column++) {
       const current = indexOf[row][column]
-      if (current < 0) continue
+      if (current < 0 || !config.mask[row][column]) continue
 
       for (const [rowOffset, columnOffset] of offsets) {
         const nextRow = row + rowOffset
@@ -187,7 +187,7 @@ export const buildNeighborLists = (config: Config, indexOf: number[][]): number[
           nextRow < config.rows &&
           nextColumn >= 0 &&
           nextColumn < config.cols &&
-          config.mask[nextRow][nextColumn]
+          indexOf[nextRow][nextColumn] >= 0
         ) {
           lists[current].push(indexOf[nextRow][nextColumn])
         }
@@ -198,13 +198,13 @@ export const buildNeighborLists = (config: Config, indexOf: number[][]): number[
   return lists
 }
 
-export const buildRhs = (board: Board, indexOf: number[][]): boolean[] => {
+export const buildRhs = (board: Board, indexOf: number[][], mask: boolean[][]): boolean[] => {
   const rhs: boolean[] = []
 
   for (let row = 0; row < board.length; row++) {
     for (let column = 0; column < board[0].length; column++) {
       const index = indexOf[row][column]
-      if (index >= 0) rhs[index] = board[row][column] === 0
+      if (index >= 0) rhs[index] = mask[row][column] && board[row][column] === 0
     }
   }
 

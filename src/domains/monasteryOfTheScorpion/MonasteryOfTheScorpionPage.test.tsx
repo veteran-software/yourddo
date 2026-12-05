@@ -196,24 +196,23 @@ describe('MonasteryOfTheScorpionPage', () => {
     expect(screen.getAllByRole('button', { name: /recommended solution press completed/ })).toHaveLength(10)
   })
 
-  it('explains when the edited board has no solution', async () => {
+  it('solves a board that requires pressing a burned-out tile', async () => {
     const user = userEvent.setup()
     renderPage()
-
     await chooseAction('Remove (Burn Out)')
+    await user.click(tile(1, 1))
+    await chooseAction('Toggle On/Off')
     for (let row = 1; row <= 4; row++) {
       for (let column = 1; column <= 5; column++) {
-        if (row !== 1 || column > 2) await user.click(tile(row, column))
+        if (row + column > 3) await user.click(tile(row, column))
       }
     }
-
-    await chooseAction('Toggle On/Off')
-    await user.click(tile(1, 2))
     await user.click(screen.getByRole('button', { name: 'Switch to Play' }))
     await user.click(screen.getByRole('button', { name: 'Solve' }))
-
-    expect(screen.getByRole('alert').textContent).toContain('No solution exists')
-    expect(screen.queryAllByRole('button', { name: /recommended solution press not completed/ })).toHaveLength(0)
+    expect(tile(1, 1).getAttribute('aria-label')).toContain('removed, recommended solution press')
+    for (const press of screen.getAllByRole('button', { name: /recommended solution press not completed/ }))
+      await user.click(press)
+    expect(screen.getAllByRole('button', { name: /, on, present/ })).toHaveLength(19)
   })
 
   it('clears the board and mask while preserving the current mode and edit action', async () => {

@@ -39,7 +39,7 @@ const createMask = (): boolean[][] => Array.from({ length: ROWS }, () => new Arr
 
 const MonasteryOfTheScorpionPage = () => {
   const [mask, setMask] = useState(createMask)
-  const [board, setBoard] = useState<Board>(() => initBoard({ rows: ROWS, cols: COLUMNS, mask }))
+  const [board, setBoard] = useState<Board>(() => initBoard({ rows: ROWS, cols: COLUMNS, mask, pressRemoved: true }))
   const [solution, setSolution] = useState<Presses>(null)
   const [markedSolution, setMarkedSolution] = useState<Presses>(null)
   const [editMode, setEditMode] = useState(true)
@@ -47,7 +47,7 @@ const MonasteryOfTheScorpionPage = () => {
   const [showSolution, setShowSolution] = useState(false)
   const [solverStatus, setSolverStatus] = useState<SolverStatus>('idle')
 
-  const config: Config = { rows: ROWS, cols: COLUMNS, mask }
+  const config: Config = { rows: ROWS, cols: COLUMNS, mask, pressRemoved: true }
   const recommendedPresses = solution && showSolution ? countPresses(solution) : 0
 
   const clearSolution = () => {
