@@ -1,12 +1,15 @@
+import { createCraftingSelection } from '../../shared/layout/craftingSession'
 import IngredientLabel from '../../shared/items/IngredientLabel'
 import { Badge, Group, List, Paper, SegmentedControl, Select, Stack, Text, Title } from '@mantine/core'
-import { useState } from 'react'
 import styles from '../../shared/layout/workspace.module.css'
 import type { WeaponRecipe } from './catalog'
 
+const useTier = createCraftingSelection(() => 'heroic')
+const useSelection = createCraftingSelection<string | null>(() => null)
+
 export default function FerrocrystalRecipes({ weapons }: Readonly<{ weapons: WeaponRecipe[] }>) {
-  const [tier, setTier] = useState('heroic')
-  const [selection, setSelection] = useState<string | null>(null)
+  const [tier, setTier] = useTier()
+  const [selection, setSelection] = useSelection()
   const options = weapons.filter((weapon) => weapon.tier === tier).toSorted((a, b) => a.name.localeCompare(b.name))
   const current = options.find((weapon) => String(weapon.id) === selection)
   return (
