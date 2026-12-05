@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { pinsKey, recentsKey, readShelf } from '../domains/home/shelves'
+import { troveStorageKey } from '../domains/gearPlanner/trove'
 import AppRouter from './AppRouter'
 
 vi.mock('../domains/cauldronOfCadence/CauldronOfCadencePage.tsx', () => ({
@@ -367,4 +368,25 @@ describe('AppRouter', () => {
       expect(document.documentElement.getAttribute('data-mantine-color-scheme')).toBe('dark')
     })
   })
+})
+
+it('clears only an unavailable inventory owner after replacing the Trove snapshot', async () => {
+  function publish(character: string) {
+    localStorage.setItem(troveStorageKey, JSON.stringify({ items: [['gem', [character + ' (Bank)']]] }))
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: troveStorageKey, storageArea: localStorage })) })
+  }
+  publish('Robin')
+  renderRoute('/inventory-explorer')
+  const user = userEvent.setup()
+  const owner = await screen.findByRole<HTMLInputElement>('combobox', { name: 'Character' })
+  await user.click(owner)
+  await user.click(await screen.findByRole('option', { name: 'Robin' }))
+  const search = screen.getByRole<HTMLInputElement>('textbox', { name: 'Find an item or ingredient' })
+  await user.type(search, 'gem')
+  publish('Robin')
+  expect(owner.value).toBe('Robin')
+  publish('Cory')
+  expect(owner.value).toBe('')
+  expect(search.value).toBe('gem')
+  expect(screen.getByText('1 item')).toBeTruthy()
 })

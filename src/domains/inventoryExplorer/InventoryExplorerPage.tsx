@@ -37,6 +37,10 @@ export default function InventoryExplorerPage() {
   const deferredQuery = useDeferredValue(query)
   const items = useMemo(() => inventoryEntries(inventory), [inventory])
   const names = useMemo(() => troveCharacterNames(inventory), [inventory])
+  if (character !== null && !names.includes(character)) {
+    setCharacter(null)
+    setPage(1)
+  }
   const results = useMemo(
     () => filterInventory(items, { query: deferredQuery, character, storage, binding }),
     [items, deferredQuery, character, storage, binding]
