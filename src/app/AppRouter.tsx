@@ -15,6 +15,19 @@ function LegacyGearLink({ children }: Readonly<{ children: ReactNode }>) {
   return children
 }
 
+function StaticPageOrNotFound() {
+  const { pathname, search, hash } = useLocation()
+  const path = pathname.replace(/(?:\/index)?\.html$/, '') || '/'
+  if (path !== pathname && [...pageRoutes, ...routeAliases].some((route) => route.path === path))
+    return <Navigate to={{ pathname: path, search, hash }} replace />
+  return <NotFoundPage />
+}
+
+function AliasRedirect({ target, path }: Readonly<{ target: string; path: string }>) {
+  const { search, hash } = useLocation()
+  return <Navigate to={{ pathname: target, search, hash }} state={{ recentToolPath: path }} replace />
+}
+
 class RouteLoadBoundary extends Component<Readonly<{ children: ReactNode }>, { failed: boolean }> {
   state = { failed: false }
 
@@ -80,9 +93,9 @@ const AppRouter = ({
         )
       })}
       {routeAliases.map(({ path, target }) => (
-        <Route key={path} path={path} element={<Navigate to={target} state={{ recentToolPath: path }} replace />} />
+        <Route key={path} path={path} element={<AliasRedirect target={target} path={path} />} />
       ))}
-      <Route path='*' element={<NotFoundPage />} />
+      <Route path='*' element={<StaticPageOrNotFound />} />
     </Route>
   </Routes>
 )

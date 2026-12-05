@@ -3,7 +3,7 @@
 import { MantineProvider } from '@mantine/core'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { pinsKey, recentsKey, readShelf } from '../domains/home/shelves'
 import AppRouter from './AppRouter'
@@ -85,10 +85,15 @@ vi.mock('../domains/viktranium/ViktraniumPage.tsx', () => ({
 }))
 
 // jsdom fixes the viewport at 1024px. Move the lg breakpoint to exercise the desktop layout.
+function LocationProbe() {
+  const { pathname, search, hash } = useLocation()
+  return <output data-testid='location'>{pathname + search + hash}</output>
+}
 const renderRoute = (path: string, desktop = false) =>
   render(
     <MantineProvider env='test' defaultColorScheme='auto' theme={desktop ? { breakpoints: { lg: '60em' } } : undefined}>
       <MemoryRouter initialEntries={[path]}>
+        <LocationProbe />
         <AppRouter />
       </MemoryRouter>
     </MantineProvider>
@@ -243,6 +248,19 @@ describe('AppRouter', () => {
     expect(await screen.findByRole('heading', { name: `${domain} domain` })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Open navigation' })).toBeTruthy()
     expect(link.getAttribute('aria-current')).toBe('page')
+  })
+
+  it.each([
+    ['/gear-planner.html', '/gear-planner'],
+    ['/gear-planner/index.html', '/gear-planner'],
+    ['/index.html', '/'],
+    ['/toxic-treatment/index.html', '/monastery-of-the-scorpion']
+  ])('opens generated HTML %s at its canonical route with query and fragment', async (entry, canonical) => {
+    renderRoute(entry + '?build=abc#sheet')
+    await waitFor(() => {
+      expect(screen.getByTestId('location').textContent).toBe(canonical + '?build=abc#sheet')
+    })
+    expect(screen.queryByRole('heading', { name: 'Page not found' })).toBeNull()
   })
 
   it('preserves the legacy Mastermind route alias', async () => {
