@@ -29,6 +29,7 @@ import {
 import {
   emptyTroveEquipped,
   importTroveV5,
+  troveServerFolders,
   replaceScannedEquipment,
   pendingTroveEquippedKey,
   readPendingTroveEquipped,
@@ -416,7 +417,7 @@ export function TroveImport({
               Server folders
             </Text>
             <Stack gap='sm'>
-              {['Shadowdale', 'Thrane', 'Cormyr', 'Moonsea'].map((server) => {
+              {troveServerFolders.map((server) => {
                 const path = `${troveFolder}\\${server}`
                 return (
                   <Group key={server} wrap='nowrap' gap='xs' align='center'>

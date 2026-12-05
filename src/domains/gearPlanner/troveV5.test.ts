@@ -144,5 +144,19 @@ describe('Trove v5 inventory', () => {
 })
 
 it.each([1.5, -1, Number.MAX_SAFE_INTEGER + 1])('rejects an invalid snapshot count %s', async (Quantity) => {
-  await expect(importTroveV5([snapshot('hero-inventory.json', { Inventory: [{ Name: 'Gem', Quantity }] })])).rejects.toThrow()
+  await expect(
+    importTroveV5([snapshot('hero-inventory.json', { Inventory: [{ Name: 'Gem', Quantity }] })])
+  ).rejects.toThrow()
+})
+
+it('rejects mixed server folders while accepting multiple character subfolders on one server', async () => {
+  function character(path: string, name: string) {
+    const file = snapshot(name + '-inventory.json', { Name: name, Inventory: [{ Name: 'Helm', Quantity: 1 }] })
+    return Object.defineProperty(file, 'webkitRelativePath', { value: path + '/' + file.name })
+  }
+  const first = character('Trove/Shadowdale/Robin', 'Robin')
+  await expect(importTroveV5([first, character('Trove/Moonsea/Robin', 'Robin')])).rejects.toThrow(/multiple servers/)
+  expect((await importTroveV5([first, character('Trove/Shadowdale/Kite', 'Kite')])).fileCount).toBe(2)
+  const loose = snapshot('Robin-inventory.json', { Inventory: [] })
+  await expect(importTroveV5([loose, loose])).rejects.toThrow(/Duplicate Trove snapshot/)
 })

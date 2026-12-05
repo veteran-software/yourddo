@@ -15,6 +15,9 @@ export interface TroveEquippedItem {
   slottedAugments?: readonly TroveSlottedAugment[]
 }
 
+export const troveServerFolders = ['Shadowdale', 'Thrane', 'Cormyr', 'Moonsea']
+const serverNames = new Set(troveServerFolders.map((name) => name.toLowerCase()))
+
 export const pendingTroveEquippedKey = 'yourddo:gear-planner:trove-equipped-pending:v1'
 export const emptyTroveEquipped: readonly TroveEquippedItem[] = []
 
@@ -200,6 +203,24 @@ export async function importTroveV5(files: readonly File[]) {
   if (!snapshots.length)
     throw new Error(
       'No Trove v5 snapshots found. Choose your server folder or select its inventory and bank JSON files.'
+    )
+  const servers = new Set<string>()
+  const looseFiles = new Set<string>()
+  for (const file of snapshots) {
+    const folders = (file.webkitRelativePath ?? '').toLowerCase().split('/').slice(0, -1)
+    const root = folders.indexOf('trove')
+    const server = root >= 0 ? folders[root + 1] : folders.find((folder) => serverNames.has(folder))
+    if (server) servers.add(server)
+    if (!folders.length) {
+      const name = file.name.toLowerCase()
+      if (looseFiles.has(name))
+        throw new Error('Duplicate Trove snapshot. Select files from one server and one export.')
+      looseFiles.add(name)
+    }
+  }
+  if (servers.size > 1)
+    throw new Error(
+      'Snapshots from multiple servers were found. Choose one server folder. Your previous inventory was kept.'
     )
   const inventory = new TroveSnapshot()
   const equipped: TroveEquippedItem[] = []
