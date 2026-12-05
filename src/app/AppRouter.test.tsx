@@ -408,3 +408,10 @@ it('merges an unseen remote pin and updates the shelf after cross-tab removal or
   notify(null)
   expect(screen.getByRole('button', { name: 'Pin Gear Planner' })).toBeTruthy()
 })
+
+it('records a trailing-slash visit using the existing canonical recent tool entry', async () => {
+  localStorage.setItem(recentsKey, JSON.stringify(['/the-shroud', '/saga-tracker||My sagas']))
+  renderRoute('/saga-tracker/')
+  expect(await screen.findByRole('heading', { name: 'Saga Tracker domain' })).toBeTruthy()
+  expect(readShelf(recentsKey)).toEqual(['/saga-tracker||My sagas', '/the-shroud'])
+})
