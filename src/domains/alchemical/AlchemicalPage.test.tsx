@@ -114,6 +114,7 @@ describe('Alchemical Crafting', () => {
     const user = userEvent.setup()
     renderPage('/alchemical?base=11&recipes=20,21,999')
     expect((await screen.findByRole<HTMLInputElement>('combobox', { name: 'Tier 1' })).value).toBe('Bind Fire')
+    expect(screen.getByRole('alert').textContent).toContain('Tier 2 (recipe 999)')
     await user.click(screen.getByRole('button', { name: 'Binding Effects' }))
     expect(screen.getByText('Flaming')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Ingredient Checklist' }))
@@ -123,6 +124,11 @@ describe('Alchemical Crafting', () => {
     expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Weapon or shield' }).value).toBe(blue.name)
     expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Tier 1' }).disabled).toBe(true)
     expect(checklist.queryByText(splinter.name)).toBeNull()
+  })
+  it('identifies the failed stage on compact links and keeps valid earlier bindings', async () => {
+    renderPage('/alchemical?build=1.' + btoa('11,20,999').replace(/=+$/, ''))
+    expect((await screen.findByRole('alert')).textContent).toContain('Tier 1 (recipe 999)')
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Material binding' }).value).toBe('Reforge Silver')
   })
   it('opens and closes only the focused binding’s ingredients with the keyboard', async () => {
     const user = userEvent.setup()

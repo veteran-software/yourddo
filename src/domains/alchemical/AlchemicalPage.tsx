@@ -74,11 +74,13 @@ function Costs({ costs, showStock = false }: { costs: AlchemicalCost[]; showStoc
 function AlchemicalWorkspace({ data }: { data: AlchemicalData }) {
   const { search } = useLocation()
   const [selection, setSelection] = useSelection()
+  const [linkWarning, setLinkWarning] = useState<string>()
   const [appliedQuery, setAppliedQuery] = useState('')
   if (search !== appliedQuery) {
     setAppliedQuery(search)
     const linked = linkedSelection(data, search)
-    if (linked) setSelection(linked)
+    setLinkWarning(linked?.warning)
+    if (linked?.selection) setSelection(linked.selection)
   }
   const [checklist, setChecklist] = useState('materials')
   const bases = data.bases
@@ -146,6 +148,20 @@ function AlchemicalWorkspace({ data }: { data: AlchemicalData }) {
     <WorkspaceLayout tools={tools}>
       <Stack p={{ base: 'md', sm: 'lg' }} gap='lg' maw={1100} mx='auto'>
         <AlchemicalHeader />
+        {linkWarning && (
+          <Alert
+            color='yellow'
+            role='alert'
+            title='Review shared build'
+            withCloseButton
+            closeButtonLabel='Dismiss shared build notice'
+            onClose={() => {
+              setLinkWarning(undefined)
+            }}
+          >
+            {linkWarning}
+          </Alert>
+        )}
         <Tabs defaultValue='workbench'>
           <Tabs.List mb='md'>
             <Tabs.Tab value='workbench'>Workbench</Tabs.Tab>
