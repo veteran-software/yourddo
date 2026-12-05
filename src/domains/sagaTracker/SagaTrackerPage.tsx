@@ -119,13 +119,29 @@ const SagaTrackerPage = () => {
     writes.current = writes.current
       .then(async () => {
         const before = lastSaved.current
+        const conflicts = new Map<string, number | undefined>()
         const saved = await saveProgress(
           data.sagas,
           progress,
           undefined,
-          before && !replace ? { before, quests: data.quests } : undefined
+          before && !replace
+            ? { before, quests: data.quests, onQuestConflict: (id, stored) => conflicts.set(id, stored) }
+            : undefined
         )
-        if (saved) lastSaved.current = progress
+        if (saved) {
+          let persisted = progress.questDoneAt
+          for (const [id, stored] of conflicts) {
+            persisted = toggleQuest(persisted, id, stored !== undefined, stored ?? 0)
+            setQuestDoneAt((current) =>
+              current[id] === progress.questDoneAt[id]
+                ? toggleQuest(current, id, stored !== undefined, stored ?? 0)
+                : current
+            )
+          }
+          if (conflicts.size)
+            setFeedback({ color: 'yellow', message: 'Quest progress changed in another tab. The newer edit was kept.' })
+          lastSaved.current = conflicts.size ? { ...progress, questDoneAt: persisted } : progress
+        }
         if (active) setStorageWarning(!saved)
       })
       .catch(() => {

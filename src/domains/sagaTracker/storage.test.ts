@@ -196,3 +196,16 @@ it('merges quest changes from stale tabs and preserves a later removal', async (
   await saveProgress(sagas, before, disk, { before: first, quests: all })
   expect(values[QUEST_DONE_AT_KEY]).toEqual({ second: 20 })
 })
+
+it.each([undefined, 5])('keeps a newer completion when an older tab undoes to %s', async (prior) => {
+  const values: Record<string, unknown> = { [QUEST_DONE_AT_KEY]: { 'known-quest': 200 } }
+  const disk = driver(values)
+  const { progress: latest } = await loadProgress(sagas, quests, disk)
+  const before = { ...latest, questDoneAt: { 'known-quest': 100 } }
+  const questDoneAt: Record<string, number> = {}
+  if (prior !== undefined) questDoneAt['known-quest'] = prior
+  const conflict = vi.fn()
+  await saveProgress(sagas, { ...before, questDoneAt }, disk, { before, quests, onQuestConflict: conflict })
+  expect(conflict).toHaveBeenCalledWith('known-quest', 200)
+  expect(disk.setValues).toHaveBeenLastCalledWith(expect.arrayContaining([[QUEST_DONE_AT_KEY, { 'known-quest': 200 }]]))
+})

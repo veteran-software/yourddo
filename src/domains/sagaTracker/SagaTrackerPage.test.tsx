@@ -162,6 +162,21 @@ describe('SagaTrackerPage', () => {
     })
   })
 
+  it('shows the newer stored completion after undo conflicts with another tab', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('tab', { name: 'Session planner' }))
+    await user.click(screen.getByRole('combobox', { name: 'Add a saga to this session' }))
+    await user.click(screen.getByRole('option', { name: 'Heroic Adventure' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Complete Alpha [Quest]' }))
+    vi.mocked(saveProgress).mockImplementationOnce((_sagas, _progress, _driver, edit) => {
+      edit?.onQuestConflict?.('alpha', Date.now() + 1)
+      return Promise.resolve(true)
+    })
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await screen.findByText(/newer edit was kept/)).toBeTruthy()
+    expect(screen.queryByRole('checkbox', { name: 'Complete Alpha [Quest]' })).toBeNull()
+  })
   it('shows a friendly CDN error and retries without reloading the page', async () => {
     vi.mocked(loadSagaTrackerData).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(data)
     const user = userEvent.setup()

@@ -1,3 +1,4 @@
+import { toggleQuest } from './logic'
 import { createStore, getMany, setMany } from 'idb-keyval'
 import {
   canonicalQuestId,
@@ -245,16 +246,31 @@ export function saveProgress(
   sagas: readonly SagaDefinition[],
   progress: SagaTrackerProgress,
   driver: StorageDriver = defaultDriver,
-  edit?: { before: SagaTrackerProgress; quests: readonly QuestDefinition[] }
+  edit?: {
+    before: SagaTrackerProgress
+    quests: readonly QuestDefinition[]
+    onQuestConflict?: (id: string, stored: number | undefined) => void
+  }
 ) {
   async function commit() {
     if (!edit) return writeProgress(sagas, progress, driver)
     const { before, quests } = edit
     const { progress: latest } = await loadProgress(sagas, quests, driver, false)
+    let questDoneAt = mergeEdits(before.questDoneAt, progress.questDoneAt, latest.questDoneAt)
+    for (const [id, previous] of Object.entries(before.questDoneAt)) {
+      if (previous === undefined) continue
+      const next = progress.questDoneAt[id]
+      const stored = latest.questDoneAt[id]
+      // A removal or undo belongs to the completion this tab originally saw.
+      if ((next === undefined || next < previous) && stored !== previous && stored !== next) {
+        questDoneAt = toggleQuest(questDoneAt, id, stored !== undefined, stored ?? 0)
+        edit.onQuestConflict?.(id, stored)
+      }
+    }
     return writeProgress(
       sagas,
       {
-        questDoneAt: mergeEdits(before.questDoneAt, progress.questDoneAt, latest.questDoneAt),
+        questDoneAt,
         sagaStatus: mergeEdits(before.sagaStatus, progress.sagaStatus, latest.sagaStatus),
         turnedInAt: mergeEdits(before.turnedInAt, progress.turnedInAt, latest.turnedInAt)
       },
