@@ -147,6 +147,7 @@ describe('Saga Tracker storage', () => {
     fake.setValues.mockImplementationOnce(async (entries) => {
       await commit.promise
       Object.assign(values, Object.fromEntries(entries))
+      return Promise.resolve()
     })
     const progress = {
       sagaStatus: { known: { completed: true, turnedIn: true, runStartedAt: 5 } },
@@ -176,4 +177,22 @@ describe('Saga Tracker storage', () => {
     expect(fake.setValues).toHaveBeenCalledWith(expect.arrayContaining([[QUEST_DONE_AT_KEY, progress.questDoneAt]]))
     expect(JSON.parse(localStorage.getItem(LOCAL_QUESTS_KEY) ?? '')).toEqual([{ id: 'known-quest', lastDoneAt: 10 }])
   })
+})
+
+it('merges quest changes from stale tabs and preserves a later removal', async () => {
+  const values: Record<string, unknown> = {}
+  const disk = driver(values)
+  disk.setValues.mockImplementation((entries) => {
+    Object.assign(values, Object.fromEntries(entries))
+    return Promise.resolve()
+  })
+  const all = [...quests, { ...quests[0], id: 'second' }]
+  const { progress: before } = await loadProgress(sagas, all, disk)
+  const first = { ...before, questDoneAt: { 'known-quest': 10 } }
+  const second = { ...before, questDoneAt: { second: 20 } }
+  await saveProgress(sagas, first, disk, { before, quests: all })
+  await saveProgress(sagas, second, disk, { before, quests: all })
+  expect(values[QUEST_DONE_AT_KEY]).toEqual({ 'known-quest': 10, second: 20 })
+  await saveProgress(sagas, before, disk, { before: first, quests: all })
+  expect(values[QUEST_DONE_AT_KEY]).toEqual({ second: 20 })
 })

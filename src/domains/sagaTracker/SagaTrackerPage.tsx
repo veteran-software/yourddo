@@ -63,6 +63,9 @@ const SagaTrackerPage = () => {
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [resetOpened, setResetOpened] = useState(false)
   const [storageWarning, setStorageWarning] = useState(false)
+  const lastSaved = useRef<SagaTrackerProgress>(undefined)
+  const writes = useRef(Promise.resolve())
+  const replaceProgress = useRef(false)
   const importInputRef = useRef<HTMLInputElement>(null)
 
   const data = initialization.status === 'ready' ? initialization.data : null
@@ -93,6 +96,7 @@ const SagaTrackerPage = () => {
       .then(async (loadedData) => {
         const loadedProgress = await loadProgress(loadedData.sagas, loadedData.quests)
         if (!active) return
+        lastSaved.current = loadedProgress.progress
         setSagaStatus(loadedProgress.progress.sagaStatus)
         setQuestDoneAt(loadedProgress.progress.questDoneAt)
         setTurnedInAt(loadedProgress.progress.turnedInAt)
@@ -110,9 +114,19 @@ const SagaTrackerPage = () => {
   useLayoutEffect(() => {
     if (!data) return
     let active = true
-    void saveProgress(data.sagas, progress)
-      .then((saved) => {
-        if (active && !saved) setStorageWarning(true)
+    const replace = replaceProgress.current
+    replaceProgress.current = false
+    writes.current = writes.current
+      .then(async () => {
+        const before = lastSaved.current
+        const saved = await saveProgress(
+          data.sagas,
+          progress,
+          undefined,
+          before && !replace ? { before, quests: data.quests } : undefined
+        )
+        if (saved) lastSaved.current = progress
+        if (active) setStorageWarning(!saved)
       })
       .catch(() => {
         if (active) setStorageWarning(true)
@@ -155,11 +169,10 @@ const SagaTrackerPage = () => {
     try {
       const parsed = JSON.parse(await file.text()) as unknown
       const imported = parseBackup(parsed, data.sagas, data.quests)
-      const saved = await saveProgress(data.sagas, imported)
+      replaceProgress.current = true
       setSagaStatus(imported.sagaStatus)
       setQuestDoneAt(imported.questDoneAt)
       setTurnedInAt(imported.turnedInAt)
-      setStorageWarning(!saved)
       setFeedback({ color: 'green', message: 'Saga Tracker backup imported successfully.' })
     } catch (cause) {
       setFeedback({
@@ -396,6 +409,7 @@ const SagaTrackerPage = () => {
               color='red'
               onClick={() => {
                 if (data) {
+                  replaceProgress.current = true
                   const reset = resetProgress(data.sagas)
                   setSagaStatus(reset.sagaStatus)
                   setQuestDoneAt(reset.questDoneAt)
