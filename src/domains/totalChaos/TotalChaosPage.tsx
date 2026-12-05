@@ -92,6 +92,8 @@ const TotalChaosPage = () => {
         solutionRow.some((press, columnIndex) => press === 1 && nextMarked[solutionRowIndex][columnIndex] === 0)
       )
       if (!remaining) setSolverStatus('complete')
+    } else if (showSolution) {
+      clearSolution()
     }
 
     setBoard((currentBoard) => toggleCell(currentBoard, CONFIG, row, column))

@@ -182,6 +182,8 @@ describe('ShroudPage', () => {
     await user.click(recommended[0])
     expect(recommended[0].getAttribute('aria-label')).toContain('recommended solution press completed')
     expect(recommended[0].textContent).toBe('✓')
+    await user.click(recommended[0])
+    expect(screen.queryAllByRole('button', { name: /, recommended solution press/ })).toHaveLength(0)
   })
 
   it('reports an already solved board as complete when solve requires zero presses', async () => {

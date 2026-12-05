@@ -197,6 +197,18 @@ describe('MonasteryOfTheScorpionPage', () => {
     expect(screen.getAllByRole('button', { name: /recommended solution press completed/ })).toHaveLength(10)
   })
 
+  it('clears the recommendations after an off-path play move', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(screen.getByRole('button', { name: 'Switch to Play' }))
+    await user.click(screen.getByRole('button', { name: 'Solve' }))
+    expect(screen.getAllByRole('button', { name: /recommended solution press not completed/ }).length).toBeGreaterThan(
+      0
+    )
+    await user.click(screen.getAllByRole('button', { name: /not a recommended solution press/ })[0])
+    expect(screen.queryAllByRole('button', { name: /, recommended solution press/ })).toHaveLength(0)
+  })
+
   it('solves a board that requires pressing a burned-out tile', async () => {
     const user = userEvent.setup()
     renderPage()
