@@ -142,3 +142,7 @@ describe('Trove v5 inventory', () => {
     await expect(importTroveV5([snapshot('unrelated.json', {})])).rejects.toThrow('No Trove v5 snapshots')
   })
 })
+
+it.each([1.5, -1, Number.MAX_SAFE_INTEGER + 1])('rejects an invalid snapshot count %s', async (Quantity) => {
+  await expect(importTroveV5([snapshot('hero-inventory.json', { Inventory: [{ Name: 'Gem', Quantity }] })])).rejects.toThrow()
+})

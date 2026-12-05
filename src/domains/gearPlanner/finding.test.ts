@@ -48,3 +48,8 @@ describe('Finding gear', () => {
     await expect(parseTroveCsv('Name,Quantity,Character,Location\n"Broken,1,Char,Bank')).rejects.toThrow('invalid row')
   })
 })
+
+it.each(['oops', '', '-1', '1.5', '9007199254740992'])('rejects the entire CSV on invalid quantity %j', async (qty) => {
+  const text = 'Name,Quantity,Character,Location\nValid,2,Robin,Bank\nOops,' + qty + ',Robin,Bank'
+  await expect(parseTroveCsv(text)).rejects.toThrow('previous inventory was kept')
+})

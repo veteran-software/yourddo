@@ -201,12 +201,15 @@ export async function parseTroveCsv(text: string): Promise<TroveInventory> {
   if (parsed.errors.length) throw new Error('The Trove CSV contains an invalid row. The previous inventory was kept.')
   const inventory = new TroveSnapshot()
   for (const row of parsed.data) {
-    if (Number.isFinite(Number(row.Quantity)) && Number(row.Quantity) > 0) {
+    const quantity = Number(row.Quantity)
+    if (!row.Name.trim() || !row.Quantity.trim() || !Number.isSafeInteger(quantity) || quantity < 0)
+      throw new Error('The Trove CSV contains an invalid item name or quantity. The previous inventory was kept.')
+    if (quantity > 0) {
       inventory.record(
         row.Name,
         troveOwner(row.Character, row.Location.trim(), row.Tab?.trim() ? ['Tab ' + row.Tab.trim()] : []),
         row.Character,
-        Number(row.Quantity),
+        quantity,
         row.Binding
       )
     }

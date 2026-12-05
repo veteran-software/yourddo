@@ -130,7 +130,7 @@ function collectItems(
     const item = record(row)
     const { Name, Quantity, CharacterName, Container, Binding } = item
     if (typeof Name !== 'string' || !Name.trim()) throw new Error('Expected an item name')
-    if (Quantity !== undefined && (typeof Quantity !== 'number' || !Number.isFinite(Quantity))) {
+    if (Quantity !== undefined && (typeof Quantity !== 'number' || !Number.isSafeInteger(Quantity) || Quantity < 0)) {
       throw new Error('Expected a numeric quantity')
     }
     const owner = character ?? CharacterName
