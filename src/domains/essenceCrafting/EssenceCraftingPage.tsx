@@ -46,6 +46,7 @@ import { calculatePlanMaterials } from './materialCalculations.ts'
 import {
   decodeEssenceCraftingPermalink,
   type EssenceCraftingPermalinkDecodeFailure,
+  type EssenceCraftingPermalinkDecodeResult,
   readEssenceCraftingPermalinkFromSearch,
   removeEssenceCraftingPermalinkFromCurrentUrl
 } from './permalink.ts'
@@ -188,6 +189,11 @@ const EssenceCraftingPage = () => {
     (plan) => saveEssenceCraftingPlan(plan) && history.saveEntries()
   )
   const [view, setView] = useState<string | null>('plan')
+  const [pendingLink, setPendingLink] = useState<Extract<EssenceCraftingPermalinkDecodeResult, { ok: true }>>()
+  function dismissLink() {
+    setPendingLink(undefined)
+    removeEssenceCraftingPermalinkFromCurrentUrl()
+  }
   const [permalinkError, setPermalinkError] = useState<string | null>(null)
   const [removedShardSelections, setRemovedShardSelections] = useState<readonly string[]>([])
   const permalinkToImportRef = useRef(readEssenceCraftingPermalinkFromSearch())
@@ -265,17 +271,20 @@ const EssenceCraftingPage = () => {
           : undefined
         if (!active) return
         const stored = loadEssenceCraftingPlan(data)
-        const plan = decodedPermalink?.ok ? decodedPermalink.plan : stored.plan
-        setRemovedShardSelections(
-          (decodedPermalink?.ok ? decodedPermalink.removedShardSelections : stored.removedShardSelections) ?? []
-        )
-        if (decodedPermalink?.ok) {
+        let incoming = decodedPermalink?.ok ? decodedPermalink : undefined
+        if (incoming && stored.source !== 'empty' && JSON.stringify(incoming.plan) !== JSON.stringify(stored.plan)) {
+          setPendingLink(incoming)
+          incoming = undefined
+        }
+        const plan = incoming?.plan ?? stored.plan
+        setRemovedShardSelections((incoming ? incoming.removedShardSelections : stored.removedShardSelections) ?? [])
+        if (incoming) {
           removeEssenceCraftingPermalinkFromCurrentUrl()
           setPermalinkError(null)
-        } else if (decodedPermalink) {
+        } else if (decodedPermalink && !decodedPermalink.ok) {
           setPermalinkError(getPermalinkErrorMessage(decodedPermalink.reason))
         }
-        const initialBinding = decodedPermalink?.ok ? (decodedPermalink.binding ?? 'bound') : 'bound'
+        const initialBinding = incoming?.binding ?? 'bound'
         reset({ status: 'loaded', data, plan, binding: initialBinding })
       })
       .catch((cause: unknown) => {
@@ -501,6 +510,28 @@ const EssenceCraftingPage = () => {
         ) : null}
       </Stack>
 
+      <Modal opened={!!pendingLink} onClose={dismissLink} title='Open shared crafting plan?' centered>
+        <Text>Opening this link replaces the crafting plan saved in this tab.</Text>
+        <Group justify='flex-end' mt='md'>
+          <Button variant='default' data-autofocus onClick={dismissLink}>
+            Keep current plan
+          </Button>
+          <Button
+            onClick={() => {
+              if (!pendingLink) return
+              const { plan, binding: linkedBinding = 'bound' } = pendingLink
+              edit(
+                (current) => (current.status === 'loaded' ? { ...current, plan, binding: linkedBinding } : current),
+                'Opened shared crafting plan'
+              )
+              setRemovedShardSelections(pendingLink.removedShardSelections ?? [])
+              dismissLink()
+            }}
+          >
+            Open shared plan
+          </Button>
+        </Group>
+      </Modal>
       <Modal
         opened={helpOpen}
         onClose={() => {

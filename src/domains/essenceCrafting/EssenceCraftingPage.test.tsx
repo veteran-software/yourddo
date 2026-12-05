@@ -9,7 +9,11 @@ import { loadEssenceCraftingData, validateEssenceCraftingDataset } from './data.
 import { getAvailableEquipmentSlots } from './equipment.ts'
 import EssenceCraftingPage from './EssenceCraftingPage.tsx'
 import { decodeEssenceCraftingPermalink, encodeEssenceCraftingPermalink } from './permalink.ts'
-import { ESSENCE_CRAFTING_SESSION_STORAGE_KEY, loadEssenceCraftingPlan } from './plannerStorage.ts'
+import {
+  ESSENCE_CRAFTING_SESSION_STORAGE_KEY,
+  saveEssenceCraftingPlan,
+  loadEssenceCraftingPlan
+} from './plannerStorage.ts'
 import { formatEssencePlanJsonBackup, readEssencePlanBackup } from './planExport.ts'
 import { hydrateEssencePlan } from './plannerTransitions.ts'
 import { createEssenceCraftingTestPayload } from './test-fixture.ts'
@@ -587,6 +591,26 @@ describe('EssenceCraftingPage', () => {
     expect(getSelect('Suffix for Main Hand').value).toBe('')
   })
 
+  it.each([true, false])('preserves the current plan until the shared link is accepted (accept=%s)', async (accept) => {
+    const data = createPageData()
+    const current = hydrateEssencePlan(data, {
+      masterMinimumLevel: 2,
+      activeSlotIds: ['main-hand'],
+      itemsBySlotId: {},
+      collapsedSlotIds: []
+    })
+    const incoming = { ...current, masterMinimumLevel: 1 }
+    saveEssenceCraftingPlan(current)
+    window.history.replaceState({}, '', '/essence-crafting?cc=' + encodeEssenceCraftingPermalink(data, incoming))
+    renderPage()
+    const modal = await screen.findByRole('dialog', { name: 'Open shared crafting plan?' })
+    expect(loadEssenceCraftingPlan(data).plan.masterMinimumLevel).toBe(2)
+    await userEvent.click(
+      within(modal).getByRole('button', { name: accept ? 'Open shared plan' : 'Keep current plan' })
+    )
+    expect(loadEssenceCraftingPlan(data).plan.masterMinimumLevel).toBe(accept ? 1 : 2)
+    expect(window.location.search).toBe('')
+  })
   it('keeps the existing plan and cc parameter when a permalink is invalid', async () => {
     sessionStorage.setItem(
       ESSENCE_CRAFTING_SESSION_STORAGE_KEY,
