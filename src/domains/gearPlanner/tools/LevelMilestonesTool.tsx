@@ -156,8 +156,13 @@ export default function LevelMilestonesTool({
           const overLevel = setup
             ? allGearPlannerSlots.flatMap((slot) => {
                 const item = setup.equipment[slot]
-                const minimum = item && (setup.essenceCrafting[item.id]?.minimumLevel ?? item.minimumLevel)
-                return item && minimum && minimum > level && gear.has(slot)
+                if (!item || !gear.has(slot)) return []
+                const minimum = Math.max(
+                  setup.essenceCrafting[item.id]?.minimumLevel ?? item.minimumLevel,
+                  item.absoluteMinimumLevel ?? 0,
+                  ...Object.values(setup.slottedAugments[item.id] ?? {}).map(augment => augment.minLevel)
+                )
+                return minimum > level
                   ? [item.source.name + ' (ML ' + String(minimum) + ')']
                   : []
               })

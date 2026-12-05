@@ -252,10 +252,12 @@ describe('GearPlannerPage', () => {
   })
 
   it('links saved setups in level order and opens a milestone setup', async () => {
-    const earlyHelm = item('early-helm', 'Head', 'Early Helm')
+    const earlyHelm = item('early-helm', 'Head', 'Early Helm', 1, [], [], [{ augmentType: 'Blue' }])
+    const diamond = { name: 'Balance Diamond', augmentType: 'Colorless', minLevel: 28, effectsAdded: [], source: { id: 123 } }
     const laterHelm = item('later-helm', 'Head', 'Later Helm', 25)
     const early = createGearPlannerSetup('default', 'Early build')
     early.equipment.Head = earlyHelm
+    early.slottedAugments = { [earlyHelm.id]: { 0: diamond } }
     const later = createGearPlannerSetup('later', 'Later build')
     later.equipment.Head = laterHelm
     localStorage.setItem(
@@ -267,7 +269,7 @@ describe('GearPlannerPage', () => {
         })
       )
     )
-    await renderReadyPage(dataWithItems([earlyHelm, laterHelm]))
+    await renderReadyPage(dataWithItems([earlyHelm, laterHelm], [diamond]))
     fireEvent.click(screen.getByRole('button', { name: 'Level milestones' }))
     const add = () => fireEvent.click(screen.getByRole('button', { name: 'Add milestone' }))
     const level = screen.getByRole('textbox', { name: 'Character level' })
@@ -277,7 +279,9 @@ describe('GearPlannerPage', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Later build' }))
     fireEvent.change(level, { target: { value: '20' } })
     add()
-    expect(screen.getByRole('button', { name: /Level 10 · Early build/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Level 10 · Early build/ }))
+    expect(screen.getByText('Early Helm (ML 28)')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Level 10 · Early build/ }))
     fireEvent.click(screen.getByRole('button', { name: /Level 20 · Later build/ }))
     expect(await screen.findByText('Early Helm → Later Helm')).toBeTruthy()
     expect(screen.getByText('Later Helm (ML 25)')).toBeTruthy()
