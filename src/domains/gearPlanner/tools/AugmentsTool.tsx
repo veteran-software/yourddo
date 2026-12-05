@@ -30,6 +30,8 @@ function socketGroupLabel(filled: boolean, source: boolean, wanted: boolean) {
 
 export default function AugmentsTool({
   setup,
+  data,
+  essenceData,
   slots,
   augments,
   enchantmentNames,
@@ -39,6 +41,8 @@ export default function AugmentsTool({
   openSet
 }: Readonly<{
   setup: GearPlannerSetup
+  data: import('../gearPlanner.types').GearPlannerData
+  essenceData: import('../../essenceCrafting/essenceCrafting.types').EssenceCraftingData
   slots: Readonly<Record<string, readonly GearPlannerAugmentSlot[]>>
   augments: readonly GearPlannerAugment[]
   enchantmentNames?: readonly string[]
@@ -297,6 +301,8 @@ export default function AugmentsTool({
                         </Group>
                         {id === edit && !source && !wanted && (
                           <AugmentSlotSelector
+                            data={data}
+                            essenceData={essenceData}
                             openSet={openSet}
                             item={s.item}
                             hostLevel={hostLevel(s)}

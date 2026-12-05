@@ -462,6 +462,8 @@ const EquipmentEditor = ({
               />
               {(effectiveAugmentSlots[item.id] ?? []).map((augmentSlot, slotIndex) => (
                 <AugmentSlotSelector
+                  data={data}
+                  essenceData={essenceData}
                   conflicts={conflicts}
                   hostLevel={essenceCrafting[item.id]?.minimumLevel ?? item.minimumLevel}
                   openSet={openSet}
@@ -1516,6 +1518,8 @@ const GearPlannerWorkspace = () => {
             icon: <IconDiamond stroke={2} />,
             renderContent: (revealWorkspace: () => void) => (
               <AugmentsTool
+                data={dataState.data}
+                essenceData={dataState.essenceData}
                 key={activeSetup.id}
                 setup={activeSetup}
                 augments={dataState.data.augments}

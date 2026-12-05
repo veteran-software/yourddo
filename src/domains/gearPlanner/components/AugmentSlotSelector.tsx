@@ -3,7 +3,7 @@ import ScopedAugmentDetails from '../../../shared/augments/ScopedAugmentDetails'
 import AugmentPicker from '../../../shared/augments/AugmentPicker'
 import EquippedEffect from './EquippedEffect'
 import ItemSetLinks from './ItemSetLinks'
-import { recommendSocketAugment } from '../augmentRecommendations'
+import { createSocketRecommendation } from '../augmentRecommendations'
 import type { GearPlannerSetup } from '../setups'
 import { useTroveInventory } from '../troveContext'
 import { TroveOwnership, OwnedFilter } from './TroveInventory'
@@ -27,7 +27,12 @@ import {
   previewPotentialEffectConflict,
   type GearPlannerEffectSource
 } from '../effects.ts'
-import type { GearPlannerAugment, GearPlannerAugmentSlot, GearPlannerItem } from '../gearPlanner.types.ts'
+import type {
+  GearPlannerAugment,
+  GearPlannerAugmentSlot,
+  GearPlannerData,
+  GearPlannerItem
+} from '../gearPlanner.types.ts'
 
 const effectLabel = ({ name, modifier, bonus }: GearPlannerAugment['effectsAdded'][number]): string =>
   `${name}${modifier == null ? '' : ' ' + String(modifier)}${bonus == null || bonus === '' ? '' : ' (' + String(bonus) + ')'}`
@@ -44,7 +49,9 @@ interface AugmentSlotSelectorProps {
   augments: readonly GearPlannerAugment[]
   conflicts: GearPlannerEffectConflictResolution
   conflictSources: readonly GearPlannerEffectSource[]
-  setup?: Pick<GearPlannerSetup, 'character' | 'equipment' | 'maximumLevel'>
+  setup?: GearPlannerSetup
+  data?: GearPlannerData
+  essenceData?: import('../../essenceCrafting/essenceCrafting.types').EssenceCraftingData
   selected: GearPlannerAugment | null
   onChange: (augment: GearPlannerAugment | null) => void
 }
@@ -60,6 +67,8 @@ const AugmentSlotSelector = ({
   conflicts,
   conflictSources,
   setup,
+  data,
+  essenceData,
   selected,
   onChange
 }: AugmentSlotSelectorProps) => {
@@ -99,6 +108,10 @@ const AugmentSlotSelector = ({
   const selectedOverLevel = selected !== null && selected.minLevel > hostLevel
   const socketLabel = augmentSlot.name ?? augmentSlot.augmentType
 
+  const recommend = useMemo(
+    () => setup && data && essenceData && createSocketRecommendation(item, slotIndex, setup, data, essenceData),
+    [item, slotIndex, setup, data, essenceData]
+  )
   const byId = useMemo(() => new Map(compatible.map((a) => [gearPlannerAugmentIdentity(a), a])), [compatible])
   function renderEffect(effect: GearPlannerAugment['effectsAdded'][number], label: string) {
     const sources = sourcesByEffect.get(normalizeEffectName(effect.name))
@@ -188,13 +201,14 @@ const AugmentSlotSelector = ({
           hostLevel={hostLevel}
           recommend={
             setup &&
+            recommend &&
             ((options) => {
               const maxLevel = Math.min(hostLevel, setup.maximumLevel)
               const candidates = options.flatMap(({ value }) => {
                 const augment = byId.get(value)
                 return augment && augment.minLevel <= maxLevel ? [augment] : []
               })
-              return recommendSocketAugment(candidates, item, slotIndex, setup, conflictSources, selected)
+              return recommend(candidates)
             })
           }
           onChange={(v) => {

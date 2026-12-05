@@ -1300,6 +1300,35 @@ describe('GearPlannerPage', () => {
     expect(resultOrder()).toEqual(ranked)
   })
 
+  it('recommends a Constitution augment for the actual imported HP gain', async () => {
+    const socket = item('socket', 'Head', 'Bulwark Helm', 8, [], [], [{ augmentType: 'Blue' }])
+    const effectsAdded = [{ name: 'Constitution', bonus: 'Enhancement', modifier: 1 }]
+    const source = { name: 'Diamond of Constitution +1', augmentType: 'Colorless', minLevel: 1, effectsAdded }
+    const setup = createGearPlannerSetup('a', 'Fighter')
+    setup.character.focusStats = ['Maximum Hit Points']
+    setup.importedCharacter = {
+      name: 'Fighter',
+      classes: 'Fighter 8',
+      sourceId: 1,
+      skipped: 0,
+      level: 8,
+      modifiers: [
+        { stat: 'Constitution', source: 'Base', value: 9 },
+        { stat: 'Maximum Hit Points', source: 'Base HP', value: 119 }
+      ],
+      abilityModifiers: [{ stat: 'Maximum Hit Points', ability: 'Constitution', times: 8 }]
+    }
+    setup.equipment.Head = socket
+    localStorage.setItem(
+      GEAR_PLANNER_STORAGE_KEY,
+      JSON.stringify(createGearPlannerExport({ setups: [setup], activeSetupId: 'a' }))
+    )
+    await renderReadyPage(dataWithItems([socket], [{ ...source, source }]))
+    fireEvent.click(within(screen.getByTestId('augment-slot-socket-0')).getByRole('combobox'))
+    expect(
+      within(screen.getByRole('dialog', { name: 'Blue' })).getByText('+8 Maximum Hit Points for your loadout')
+    ).toBeTruthy()
+  })
   it('projects compatible augment gains in browse results and applies them only on request', async () => {
     const jump = (modifier: number, bonus: string) => ({ name: 'Skill: Jump', modifier, bonus })
     const augment = (

@@ -13,10 +13,11 @@ import {
 import type {
   GearPlannerAugment,
   GearPlannerAugmentSlot,
+  GearPlannerData,
   GearPlannerEffect,
   GearPlannerItem
 } from './gearPlanner.types'
-import { statValue } from './loadoutComparison'
+import { loadoutSnapshot, statValue } from './loadoutComparison'
 import {
   equipGearPlannerItem,
   hasOtherGearPlannerMinorArtifact,
@@ -212,36 +213,51 @@ function firstFocusChange(before: readonly (ReturnType<typeof statValue> | undef
   }
 }
 
-export function recommendSocketAugment(
-  augments: readonly GearPlannerAugment[],
+export function createSocketRecommendation(
   item: GearPlannerItem,
-  slotIndex: number,
-  setup: Pick<GearPlannerSetup, 'character' | 'equipment'>,
-  effects: readonly GearPlannerEffectSource[],
-  selected: GearPlannerAugment | null
+  index: number,
+  setup: GearPlannerSetup,
+  data: GearPlannerData,
+  essence: EssenceCraftingData
 ) {
   const names = setup.character.focusStats ?? []
-  if (!names.length) return { detail: 'Set Focus Stats in Character Setup to get augment recommendations.' }
-  const { catalog, retained, values, bestAugment, labels } = augmentScoring(augments, names, effects)
-  const isSocket = (source: GearPlannerEffectSource) =>
-    source.itemId === item.id && source.augmentSlotIndex === slotIndex
-  const baseline = retained.filter((source) => !isSocket(source))
-  const baselineValues = values(baseline)
-  const current = values(retained)
-  const best = bestAugment(catalog, baseline, baselineValues, item, setup.equipment, current)
-  const selectedId = selected && gearPlannerAugmentIdentity(selected)
-  const canKeep = selectedId && catalog.some(({ augment }) => gearPlannerAugmentIdentity(augment) === selectedId)
-  const change = best
-    ? firstFocusChange(current, best.values)
-    : canKeep
-      ? firstFocusChange(baselineValues, current)
-      : undefined
-  if (change && change.delta > 0) {
-    const gain = formatAmount(change.delta, change.unit, true, change.rounding) + ' ' + labels[change.index]
-    if (best) return { value: gearPlannerAugmentIdentity(best.augment), detail: `${gain} for your loadout` }
-    if (selectedId) return { value: selectedId, detail: `Keep equipped · ${gain} for your loadout` }
+  const slots = getEffectiveGearPlannerAugmentSlots(item, setup.reforging[item.id], data.reforging)
+  const cache = new Map<GearPlannerAugment | null, (ReturnType<typeof statValue> | undefined)[]>()
+  function scores(augment: GearPlannerAugment | null) {
+    const cached = cache.get(augment)
+    if (cached) return cached
+    const selection = setGearPlannerSlottedAugment(setup, item.id, index, augment, slots)
+    const snapshot = loadoutSnapshot({ ...setup, ...selection }, slotOwner(item.slot), data, essence, undefined, false)
+    const stats = new Map([...snapshot.Stats].map(([label, value]) => [recommendationStatKey(label), value]))
+    const values = names.map((name) => stats.get(recommendationStatKey(name)))
+    cache.set(augment, values)
+    return values
   }
-  return { detail: 'No Focus Stat gains among these results.' }
+  return (augments: readonly GearPlannerAugment[]) => {
+    if (!names.length) return { detail: 'Set Focus Stats in Character Setup to get augment recommendations.' }
+    const selected = setup.slottedAugments[item.id]?.[index] ?? null
+    const current = scores(selected)
+    let best = selected,
+      highest = current
+    for (const augment of augments) {
+      const next = scores(augment)
+      if ((firstFocusChange(highest, next)?.delta ?? 0) > 0) {
+        best = augment
+        highest = next
+      }
+    }
+    if (best && augments.some((a) => gearPlannerAugmentIdentity(a) === gearPlannerAugmentIdentity(best))) {
+      const change = firstFocusChange(best === selected ? scores(null) : current, highest)
+      if (change && change.delta > 0) {
+        const gain = formatAmount(change.delta, change.unit, true, change.rounding) + ' ' + names[change.index]
+        return {
+          value: gearPlannerAugmentIdentity(best),
+          detail: (best === selected ? 'Keep equipped · ' : '') + gain + ' for your loadout'
+        }
+      }
+    }
+    return { detail: 'No Focus Stat gains among these results.' }
+  }
 }
 
 export function createAugmentRecommender(
