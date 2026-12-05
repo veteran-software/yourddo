@@ -36,6 +36,7 @@ export function SheetDefenses({
     [snapshot]
   )
   const labels = [
+    'Maximum Hit Points',
     'Maximum Spell Points',
     'Maximum Ki',
     'Armor Class',
@@ -44,7 +45,7 @@ export function SheetDefenses({
     'Save: Reflex',
     'Save: Will'
   ]
-  if (totals.has('Temporary Spell Points')) labels.splice(1, 0, 'Temporary Spell Points')
+  if (totals.has('Temporary Spell Points')) labels.splice(2, 0, 'Temporary Spell Points')
   function displayedTotal(name: string) {
     const stat = totals.get(name)
     if (stat?.groups.some((g) => g.entries.some((e) => e.effect.modifier === 'Unknown'))) return 'Unknown'

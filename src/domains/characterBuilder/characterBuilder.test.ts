@@ -1,3 +1,7 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MantineProvider } from '@mantine/core'
+import { SheetDefenses } from './SheetDefenses'
 import { combinedLoadoutEffects, isImportedCharacter } from '../gearPlanner/importedCharacter'
 import { createEmptyGearPlannerEquipment } from '../gearPlanner/planner'
 import { aggregateEffectSummary, collectEquippedEffects } from '../gearPlanner/effects'
@@ -482,6 +486,19 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     check([], [])
     b.levels[0].decisions.push({ kind: 'toggle', id: 1879049404, active: true })
     expect(power(calculate(b, data, 1, true), 'Melee Power')).toEqual([])
+  })
+  it('shows final Maximum Hit Points and offers its calculation on the character sheet', () => {
+    const b = build(Array<number>(4).fill(fighter))
+    b.abilities.Constitution = 9
+    const sheet = calculate(b, data, 4)
+    expect(sheet.classHP.subtotal).toBe(70)
+    const html = renderToStaticMarkup(
+      createElement(MantineProvider, {
+        children: createElement(SheetDefenses, { build: b, sheet, data, update: vi.fn() })
+      })
+    )
+    expect(html).toMatch(/Maximum Hit Points<\/span>.*?<b>66<\/b>/)
+    expect(html).toContain('aria-label="Show calculation for Maximum Hit Points"')
   })
   it('trains all three Reaper trees from level 4 using a shared RP budget and Reaper-only bonuses', async () => {
     const trees = [...data.treeIndex.values()].filter((tree) => tree.kind === 'reaper')
