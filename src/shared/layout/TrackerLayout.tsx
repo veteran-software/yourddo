@@ -23,7 +23,7 @@ const TrackerLayout = ({ title, description, summary, controls, actions, childre
           {controls !== undefined && <Box>{controls}</Box>}
         </div>
       )}
-      <Box component='main' w='100%' miw={0}>
+      <Box w='100%' miw={0}>
         {children}
       </Box>
     </Stack>

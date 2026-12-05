@@ -17,9 +17,11 @@ interface LayoutProps {
 const renderLayout = ({ children = <div>Main content</div>, ...props }: LayoutProps = {}) =>
   render(
     <MantineProvider env='test'>
-      <TrackerLayout title='Tracker title' {...props}>
-        {children}
-      </TrackerLayout>
+      <main>
+        <TrackerLayout title='Tracker title' {...props}>
+          {children}
+        </TrackerLayout>
+      </main>
     </MantineProvider>
   )
 
@@ -48,7 +50,7 @@ describe('TrackerLayout', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Tracker title' })).toBeTruthy()
   })
 
-  it('renders children inside the main content region', () => {
+  it('renders tracker content inside the single main landmark supplied by the app shell', () => {
     renderLayout()
 
     const main = screen.getByRole('main')
