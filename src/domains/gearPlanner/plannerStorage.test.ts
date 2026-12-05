@@ -1047,13 +1047,17 @@ it('merges stale-tab additions and renames, and preserves a conflicting setup', 
   const a = gearPlannerSessionSave(original, false, disk),
     b = gearPlannerSessionSave(original, false, disk)
   const added = addGearPlannerSetup(original, 'extra')
-  expect(await a(added)).toBe(true)
+  expect(await a.save(added)).toBe(true)
   const renamed = { ...original, setups: original.setups.map((s) => ({ ...s, name: 'New name' })) }
-  expect(await b(renamed)).toBe(true)
+  expect(await b.save(renamed)).toBe(true)
   const saved = () => loadGearPlannerState(data([]), disk).state.setups.map((s) => s.name)
   expect(saved()).toEqual(['New name', 'New Setup 2'])
+  expect(b.backup(renamed).setups.map((s) => s.name)).toEqual(saved())
+  const pending = { ...renamed, setups: renamed.setups.map((s) => ({ ...s, name: 'Unsaved edit' })) }
+  expect(b.backup(pending).setups.map((s) => s.name)).toEqual(['Unsaved edit', 'New Setup 2'])
+  expect(saved()).toEqual(['New name', 'New Setup 2'])
   await expect(async () =>
-    a({ ...added, setups: added.setups.map((s) => (s.id === 'default' ? { ...s, name: 'Stale name' } : s)) })
+    a.save({ ...added, setups: added.setups.map((s) => (s.id === 'default' ? { ...s, name: 'Stale name' } : s)) })
   ).rejects.toThrow(/Another tab/)
   expect(saved()).toEqual(['New name', 'New Setup 2'])
 })

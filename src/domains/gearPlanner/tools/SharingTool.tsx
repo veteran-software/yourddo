@@ -7,7 +7,7 @@ import type { GearPlannerEffectSource } from '../effects'
 import type { GearOwner } from '../character'
 import type { GearPlannerData } from '../gearPlanner.types'
 import {
-  createGearPlannerExport,
+  type PersistedGearPlannerStateV1,
   GEAR_PLANNER_EXPORT_FILENAME,
   importGearPlannerState,
   type GearPlannerRestoreIssue
@@ -34,6 +34,7 @@ export function ImportDetails({ issues }: Readonly<{ issues?: readonly GearPlann
 
 export default function SharingTool({
   state,
+  backup,
   effects,
   ownerSets,
   data,
@@ -41,6 +42,7 @@ export default function SharingTool({
   onRestore
 }: Readonly<{
   state: GearPlannerSetupsState
+  backup: () => PersistedGearPlannerStateV1
   effects: readonly GearPlannerEffectSource[]
   ownerSets: Partial<Record<GearOwner, GearPlannerSetState>>
   data: GearPlannerData
@@ -62,7 +64,7 @@ export default function SharingTool({
         jsonExport={{
           filename: GEAR_PLANNER_EXPORT_FILENAME,
           hint: 'Back up all of your setups in one file.',
-          text: () => JSON.stringify(createGearPlannerExport(state), null, 2)
+          text: () => JSON.stringify(backup(), null, 2)
         }}
         jsonImport={{
           label: 'Paste Gear Planner JSON',

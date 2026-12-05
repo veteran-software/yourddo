@@ -180,7 +180,12 @@ import {
   gearPlannerReforgingRecipeForStage,
   gearPlannerReforgingStages
 } from './reforging.ts'
-import { type GearPlannerRestoreIssue, loadGearPlannerState, gearPlannerSessionSave } from './plannerStorage.ts'
+import {
+  createGearPlannerExport,
+  type GearPlannerRestoreIssue,
+  loadGearPlannerState,
+  gearPlannerSessionSave
+} from './plannerStorage.ts'
 import { type GearPlannerSetMembership, collectActiveSetEffectSources, resolveGearPlannerSetState } from './sets.ts'
 import {
   activeGearPlannerSetup,
@@ -1631,6 +1636,7 @@ const GearPlannerWorkspace = () => {
             content: (
               <SharingTool
                 state={plannerState}
+                backup={() => sessionSave.current?.backup(plannerState) ?? createGearPlannerExport(plannerState)}
                 effects={allEffects}
                 ownerSets={ownerSets}
                 data={dataState.data}
@@ -1779,7 +1785,7 @@ const GearPlannerWorkspace = () => {
     async (state) => {
       let saved = false
       try {
-        saved = !!(await sessionSave.current?.(state)) && history.saveEntries()
+        saved = !!(await sessionSave.current?.save(state)) && history.saveEntries()
       } catch (error) {
         setFeedback({ kind: 'error', message: error instanceof Error ? error.message : 'Could not save setup.' })
       }

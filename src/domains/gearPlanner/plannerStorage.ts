@@ -1154,34 +1154,44 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
   } catch {
     /* A failed read will be reported on save. */
   }
-  return function save(state: GearPlannerSetupsState) {
+  function reconcile(next: PersistedGearPlannerStateV1, forSave: boolean) {
+    const remote = readStored()
+    const merged = byId(remote ?? base)
+    const before = byId(base),
+      after = byId(next)
+    const changed = [...new Set([...before.keys(), ...after.keys()])].filter(
+      (id) => JSON.stringify(before.get(id)) !== JSON.stringify(after.get(id))
+    )
+    for (const id of changed) {
+      const current = merged.get(id),
+        local = after.get(id)
+      if (
+        forSave &&
+        JSON.stringify(current) !== JSON.stringify(expected.get(id)) &&
+        JSON.stringify(current) !== JSON.stringify(local)
+      )
+        throw new Error('Another tab changed this setup. Download a backup of your edits before reloading.')
+      if (local) merged.set(id, local)
+      else merged.delete(id)
+    }
+    const setups = [...merged.values()]
+    const activeSetupId = merged.has(next.activeSetupId) ? next.activeSetupId : setups[0]?.id
+    return { payload: { ...next, setups, activeSetupId: activeSetupId ?? next.activeSetupId }, changed, after, remote }
+  }
+  function backup(state: GearPlannerSetupsState) {
+    const local = createGearPlannerExport(state)
+    try {
+      return reconcile(local, false).payload
+    } catch {
+      return local
+    }
+  }
+  function save(state: GearPlannerSetupsState) {
     if (!storage) return false
     const commit = () => {
       const next = serializeGearPlannerState(state)
-      const remote = readStored()
-      const merged = byId(remote ?? base)
-      const before = byId(base),
-        after = byId(next)
-      const changed = [...new Set([...before.keys(), ...after.keys()])].filter(
-        (id) => JSON.stringify(before.get(id)) !== JSON.stringify(after.get(id))
-      )
-      for (const id of changed) {
-        const current = merged.get(id),
-          local = after.get(id)
-        if (
-          JSON.stringify(current) !== JSON.stringify(expected.get(id)) &&
-          JSON.stringify(current) !== JSON.stringify(local)
-        )
-          throw new Error('Another tab changed this setup. Download a backup of your edits before reloading.')
-        if (local) merged.set(id, local)
-        else merged.delete(id)
-      }
-      const setups = [...merged.values()]
-      const activeSetupId = merged.has(next.activeSetupId) ? next.activeSetupId : setups[0]?.id
-      if (
-        !activeSetupId ||
-        !writeBrowserSave(storage, { ...next, setups, activeSetupId }, legacy || !!remote?.legacySaveImported)
-      )
+      const { payload, changed, after, remote } = reconcile(next, true)
+      if (!payload.setups.length || !writeBrowserSave(storage, payload, legacy || !!remote?.legacySaveImported))
         return false
       for (const id of changed) {
         const local = after.get(id)
@@ -1193,6 +1203,7 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
     }
     return globalThis.navigator?.locks ? navigator.locks.request(GEAR_PLANNER_STORAGE_KEY, commit) : commit()
   }
+  return { save, backup }
 }
 
 export const createGearPlannerExport = (state: GearPlannerSetupsState): PersistedGearPlannerStateV1 => ({
