@@ -107,7 +107,7 @@ function ContinueLink({ tool, setup }: Readonly<{ tool: { path: string; label: s
     <Anchor className={styles.continueLink} component={Link} to={tool.path}>
       <span>
         Continue {tool.label}
-        {setup && (
+        {tool.path === '/gear-planner' && setup && (
           <Text component='span' display='block' size='sm' c='dimmed'>
             {setup}
           </Text>
@@ -122,8 +122,9 @@ export default function HomePage() {
   const [recent, setRecent] = useState(() => readShelf(recentsKey))
   useEffect(() => {
     function refresh(event: StorageEvent) {
-      if (event.storageArea === localStorage && (event.key === pinsKey || event.key === null))
-        setPins(readShelf(pinsKey))
+      if (event.storageArea !== localStorage) return
+      if (event.key === pinsKey || event.key === null) setPins(readShelf(pinsKey))
+      if (event.key === recentsKey || event.key === null) setRecent(readShelf(recentsKey))
     }
     window.addEventListener('storage', refresh)
     return () => {

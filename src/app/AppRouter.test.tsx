@@ -415,3 +415,20 @@ it('records a trailing-slash visit using the existing canonical recent tool entr
   expect(await screen.findByRole('heading', { name: 'Saga Tracker domain' })).toBeTruthy()
   expect(readShelf(recentsKey)).toEqual(['/saga-tracker||My sagas', '/the-shroud'])
 })
+
+it('refreshes Continue and Recently Used when a different tab visits a tool or clears history', async () => {
+  localStorage.setItem(recentsKey, JSON.stringify(['/saga-tracker']))
+  renderRoute('/')
+  expect((await screen.findAllByRole('link', { name: 'Continue Saga Tracker' }))[0].getAttribute('href')).toBe('/saga-tracker')
+  localStorage.setItem(recentsKey, JSON.stringify(['/nearly-finished']))
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: recentsKey, storageArea: localStorage }))
+  })
+  expect(screen.queryByRole('link', { name: 'Continue Saga Tracker' })).toBeNull()
+  expect(screen.getAllByRole('link', { name: /Continue Nearly Finished/ })[0].getAttribute('href')).toBe('/nearly-finished')
+  localStorage.clear()
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: localStorage }))
+  })
+  expect(screen.queryByRole('link', { name: /Continue Nearly Finished/ })).toBeNull()
+})
