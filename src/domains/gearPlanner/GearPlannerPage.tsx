@@ -1789,7 +1789,7 @@ const GearPlannerWorkspace = () => {
     async (state) => {
       let saved = false
       try {
-        saved = !!(await sessionSave.current?.save(state)) && history.saveEntries()
+        saved = !!(await sessionSave.current?.save(state)) && (await history.saveEntries())
       } catch (error) {
         setFeedback({ kind: 'error', message: error instanceof Error ? error.message : 'Could not save setup.' })
       }
