@@ -3,7 +3,7 @@ import { Alert, Modal, Badge, Button, Group, Paper, Stack, Text } from '@mantine
 import { destinyLevelProblem, destinyUnlockCount, treeProblem } from './sheet'
 import type { Index } from './catalog'
 import { Amount } from './controls'
-import { reaperUnlockLevel, maxUniversalTrees, type Build } from './model'
+import { trainedCharacterLevel, reaperUnlockLevel, maxUniversalTrees, type Build } from './model'
 import { TreePanel, type TreeControls } from './TreePanel'
 import styles from './builder.module.css'
 
@@ -86,7 +86,7 @@ function TreeBudget({
           }}
         />
         <Text size='xs' c='dimmed'>
-          {s.level < reaperUnlockLevel
+          {trainedCharacterLevel(s) < reaperUnlockLevel
             ? 'Reaper Points unlock at level ' + String(reaperUnlockLevel) + '.'
             : 'One pool shared by all three trees.'}
         </Text>

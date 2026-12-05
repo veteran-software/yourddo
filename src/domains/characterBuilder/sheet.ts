@@ -172,7 +172,7 @@ export function treeProblem(
   data: Catalog,
   refundingTree?: number | null
 ) {
-  if (tree.kind === 'reaper' && s.level < reaperUnlockLevel)
+  if (tree.kind === 'reaper' && trainedCharacterLevel(s) < reaperUnlockLevel)
     return 'Reaper Points unlock at level ' + String(reaperUnlockLevel)
   if (tree.kind === 'universal' && refundingTree === undefined && !s.universalTrees.has(tree.id))
     return 'Select ' + tree.name + ' as one of your three universal trees'
@@ -694,7 +694,7 @@ function initializeSheet(b: Build, data: Catalog, race: Race | undefined, iconic
 
 function applyAbilityTomes(s: Sheet, ownedTomes: Record<string, number>) {
   for (const ability of abilities) {
-    const bonus = effectiveTome(ownedTomes[ability], s.level)
+    const bonus = effectiveTome(ownedTomes[ability], trainedCharacterLevel(s))
     s.stats[ability] += bonus - (s.tomes.get(ability) ?? 0)
     s.tomes.set(ability, bonus)
   }
@@ -721,8 +721,7 @@ function applyPastLives(s: Sheet, b: Build, data: Catalog) {
   return lives
 }
 
-function grantLevelBenefits(s: Sheet, b: Build, data: Catalog, lives: ReturnType<typeof pastLifeProgress>) {
-  if (s.level === reaperUnlockLevel) s.pools['Reaper Points'] = b.reaperPoints
+function grantLevelBenefits(s: Sheet, data: Catalog, lives: ReturnType<typeof pastLifeProgress>) {
   if (s.level === 1 && lives.rows.Racial.length > 0 && lives.racial === lives.rows.Racial.length)
     grant(s, racialCompletionist, data)
   if (s.level === 3 && lives.heroicTotal > 0 && lives.heroicFamilies === lives.heroicTotal)
@@ -827,7 +826,8 @@ function setSkillBudget(
         : bonus,
     ownedTomes.Intelligence
   )
-  const tomeIncrease = s.level === 1 ? 0 : effectiveTome(intelligenceTome, s.level) - (s.tomes.get('Intelligence') ?? 0)
+  const tomeIncrease =
+    s.level === 1 ? 0 : effectiveTome(intelligenceTome, trainedCharacterLevel(s)) - (s.tomes.get('Intelligence') ?? 0)
   const intelligence = s.stats.Intelligence + intelligenceIncrease + tomeIncrease
   const skillBase = cls?.baseSkillPointsPerLevel
 
@@ -1228,6 +1228,7 @@ function prepareLevel(
     )
   }
   const trained = trainHeroicClass(s, b, data, cls, row, classLevel, lastPlanned)
+  if (trained && s.trainedClassByLevel.size === reaperUnlockLevel) s.pools['Reaper Points'] = b.reaperPoints
   const completedHeroic = s.level > 20 && s.trainedClassByLevel.size === 20
   if (completedHeroic) grantEpicLevel(s, data)
   // The planner allocates the full AP award earned during each trained heroic level.
@@ -1266,11 +1267,12 @@ function reaperHitPoints(s: Sheet, data: Catalog, inReaper: boolean) {
     addStat(s, reaperLabel, hp, feature.name, true, treeName)
   }
   if (purchaseHP) {
+    const level = trainedCharacterLevel(s)
     const cap = data.reaperRules?.hitPointsFromPurchases.combinedCapsByCharacterLevel.find(
-      (row) => s.level >= row.minimumLevel && (row.maximumLevel === undefined || s.level <= row.maximumLevel)
+      (row) => level >= row.minimumLevel && (row.maximumLevel === undefined || level <= row.maximumLevel)
     )?.maxHitPoints
     if (cap !== undefined && purchaseHP > cap)
-      addStat(s, reaperLabel, cap - purchaseHP, 'Reaper HP cap at level ' + String(s.level), true)
+      addStat(s, reaperLabel, cap - purchaseHP, 'Reaper HP cap at level ' + String(level), true)
   }
 }
 
@@ -1282,7 +1284,7 @@ function applySkillTomes(s: Sheet, b: Build, data: Catalog) {
       s.coverage.add('Unknown skill tome ' + key)
       continue
     }
-    const bonus = effectiveTome(Math.min(owned, maxSkillTome), s.level)
+    const bonus = effectiveTome(Math.min(owned, maxSkillTome), trainedCharacterLevel(s))
     if (bonus > 0) {
       s.skillTomes.set(id, bonus)
       addStat(s, skill.name, bonus, 'Skill tome', true)
@@ -1330,10 +1332,10 @@ export function calculate(
   const character = { s, b, data, race, iconic }
   for (const [i, l] of levels.entries()) {
     s.level = i + 1
-    grantLevelBenefits(s, b, data, lives)
-    if (i > 0) applyAbilityTomes(s, ownedTomes)
+    grantLevelBenefits(s, data, lives)
     const showTraining = listTraining && s.level === levels.length
     const ctx = prepareLevel(character, l, lastPlanned, showTraining, ownedTomes)
+    if (i > 0) applyAbilityTomes(s, ownedTomes)
     const learnedBefore = s.learned.length
     const awards = featAwards(ctx)
     replayDecisions(l, ctx, awards, ownedTomes, verifiedOnly)

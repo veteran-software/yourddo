@@ -508,6 +508,24 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
       rank(dire, 1),
       rank(dire, 1, 2)
     ]
+    const incomplete = { ...b, levels: b.levels.map((l, i) => (i > 0 && i < 4 ? { ...l, classId: null } : l)) }
+    const untrained = calculate(incomplete, data, 4, true)
+    expect(untrained.spent.size).toBe(0)
+    expect(untrained.pools['Reaper Points']).toBe(0)
+    expect(untrained.issues.some((issue) => issue.reason.includes('level 4'))).toBe(true)
+    incomplete.levels.push(newLevel(fighter))
+    expect(calculate(incomplete, data, 7, true).pools['Reaper Points']).toBe(10)
+    const tomeBuild = {
+      ...newBuild(),
+      tomes: { Strength: 8 },
+      skillTomes: { [data.skills.keys().next().value ?? -1]: 8 }
+    }
+    for (let i = 0; i < 4; i++) tomeBuild.levels[i] = newLevel(fighter)
+    for (const level of [4, 22]) {
+      const sheet = calculate(tomeBuild, data, level, true)
+      expect(sheet.tomes.get('Strength')).toBe(3)
+      expect([...sheet.skillTomes.values()]).toEqual([3])
+    }
     const s = calculate(b, data, 4)
     expect(s.issues).toEqual([])
     expect(s.pools['Reaper Points']).toBe(0)
