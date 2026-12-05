@@ -45,7 +45,7 @@ function FiligreeDetails({ filigree }: Readonly<{ filigree: GearPlannerFiligree 
           {set}
         </Text>
       )}
-      <TroveOwnership name={filigree.name} filigree />
+      <TroveOwnership name={filigree.name} />
     </Stack>
   )
 }
@@ -85,7 +85,7 @@ const FiligreeSlotSelector = ({
   const visible =
     opened && !activeFiligree
       ? catalog.filter(
-          ({ name }) => name.toLocaleLowerCase().includes(query) && (!ownedOnly || ownsTroveItem(inventory, name, true))
+          ({ name }) => name.toLocaleLowerCase().includes(query) && (!ownedOnly || ownsTroveItem(inventory, name))
         )
       : []
 

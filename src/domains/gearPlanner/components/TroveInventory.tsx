@@ -83,15 +83,13 @@ export function TroveProvider({ children }: Readonly<{ children: ReactNode }>) {
 
 export function TroveOwnership({
   name,
-  filigree = false,
   inOption = false
 }: Readonly<{
   name: string
-  filigree?: boolean
   inOption?: boolean
 }>) {
   const { inventory } = useTroveInventory()
-  const owners = getTroveOwners(inventory, name, filigree)
+  const owners = getTroveOwners(inventory, name)
   if (!owners) return null
   const badge = (
     <Badge component='span' size='xs' variant='light' color='teal' radius='sm'>

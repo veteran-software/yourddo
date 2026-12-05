@@ -57,13 +57,12 @@ export function serializeTroveInventory(inventory: TroveInventory, importedAt: s
   return JSON.stringify({ items, importedAt })
 }
 
-export function getTroveOwners(inventory: TroveInventory, name: string, filigree = false) {
-  const key = itemKey(name)
-  return inventory.get(key) ?? (filigree ? inventory.get(key.replace(/ \(rare\)$/, '')) : undefined)
+export function getTroveOwners(inventory: TroveInventory, name: string) {
+  return inventory.get(itemKey(name))
 }
 
-export function ownsTroveItem(inventory: TroveInventory, name: string, filigree = false) {
-  return getTroveOwners(inventory, name, filigree) !== undefined
+export function ownsTroveItem(inventory: TroveInventory, name: string) {
+  return getTroveOwners(inventory, name) !== undefined
 }
 
 export function addTroveOwner(inventory: Map<string, string[]>, name: string, owner: string) {
