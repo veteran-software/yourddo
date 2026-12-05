@@ -1,15 +1,19 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 export const unsavedPlannerMessage =
   'Changes could not be saved in this browser. Retry saving or download a backup before leaving.'
 
-export function usePlannerAutosave<T>(value: T | null, save: (value: T) => boolean) {
+export function usePlannerAutosave<T>(value: T | null, save: (value: T) => boolean | Promise<boolean>) {
   const [saveFailed, setSaveFailed] = useState(false)
-  const persist = useEffectEvent((snapshot: T) => {
-    setSaveFailed(!save(snapshot))
-  })
+  const request = useRef(0)
+  async function persist(snapshot: T) {
+    const id = ++request.current
+    const saved = await save(snapshot)
+    if (request.current === id) setSaveFailed(!saved)
+  }
+  const autosave = useEffectEvent(persist)
   useEffect(() => {
-    if (value !== null) persist(value)
+    if (value !== null) void autosave(value)
   }, [value])
 
   useEffect(() => {
@@ -44,7 +48,7 @@ export function usePlannerAutosave<T>(value: T | null, save: (value: T) => boole
   return {
     saveFailed,
     retrySave: () => {
-      if (value !== null) setSaveFailed(!save(value))
+      if (value !== null) void persist(value)
     }
   }
 }

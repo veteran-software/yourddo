@@ -26,6 +26,7 @@ import {
 import type { GearPlannerCharacterSlot } from './planner.ts'
 import {
   createGearPlannerExport,
+  gearPlannerSessionSave,
   GEAR_PLANNER_PERSISTED_VERSION,
   GEAR_PLANNER_STORAGE_KEY,
   type GearPlannerStorage,
@@ -1038,4 +1039,21 @@ describe('Gear Planner production persistence', () => {
       )
     }
   )
+})
+
+it('merges stale-tab additions and renames, and preserves a conflicting setup', async () => {
+  const disk = storage(),
+    original = createDefaultGearPlannerState()
+  const a = gearPlannerSessionSave(original, false, disk),
+    b = gearPlannerSessionSave(original, false, disk)
+  const added = addGearPlannerSetup(original, 'extra')
+  expect(await a(added)).toBe(true)
+  const renamed = { ...original, setups: original.setups.map((s) => ({ ...s, name: 'New name' })) }
+  expect(await b(renamed)).toBe(true)
+  const saved = () => loadGearPlannerState(data([]), disk).state.setups.map((s) => s.name)
+  expect(saved()).toEqual(['New name', 'New Setup 2'])
+  await expect(async () =>
+    a({ ...added, setups: added.setups.map((s) => (s.id === 'default' ? { ...s, name: 'Stale name' } : s)) })
+  ).rejects.toThrow(/Another tab/)
+  expect(saved()).toEqual(['New name', 'New Setup 2'])
 })

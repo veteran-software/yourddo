@@ -220,7 +220,9 @@ describe('GearPlannerPage', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Clear setup…' }))
     confirm = await screen.findByRole('dialog', { name: 'Clear setup?' })
     fireEvent.click(within(confirm).getByRole('button', { name: 'Clear setup' }))
-    expect(localStorage.getItem('yourddo:gear-planner:edit-history:v1')).toBeNull()
+    await waitFor(() => {
+      expect(localStorage.getItem('yourddo:gear-planner:edit-history:v1')).toBeNull()
+    })
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo plan edit' }).disabled).toBe(true)
   })
 

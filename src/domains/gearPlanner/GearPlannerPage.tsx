@@ -180,7 +180,7 @@ import {
   gearPlannerReforgingRecipeForStage,
   gearPlannerReforgingStages
 } from './reforging.ts'
-import { type GearPlannerRestoreIssue, loadGearPlannerState, saveGearPlannerState } from './plannerStorage.ts'
+import { type GearPlannerRestoreIssue, loadGearPlannerState, gearPlannerSessionSave } from './plannerStorage.ts'
 import { type GearPlannerSetMembership, collectActiveSetEffectSources, resolveGearPlannerSetState } from './sets.ts'
 import {
   activeGearPlannerSetup,
@@ -1258,7 +1258,7 @@ const GearPlannerWorkspace = () => {
     setMode('equipped')
     requestAnimationFrame(() => slotListRef.current?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus())
   }
-  const legacySaveImported = useRef(false)
+  const sessionSave = useRef<ReturnType<typeof gearPlannerSessionSave>>(undefined)
   const [persistenceEnabled, setPersistenceEnabled] = useState(false)
   const [renameOpen, setRenameOpen] = useState(false)
   const [renameValue, setRenameValue] = useState('')
@@ -1688,7 +1688,7 @@ const GearPlannerWorkspace = () => {
         }
         setRequestedSlot(characterSlotLayout.find((s) => activeGearPlannerSetup(restored.state).equipment[s]) ?? 'Eyes')
         resetPlanner(restored.state)
-        legacySaveImported.current = restored.legacySaveImported === true
+        sessionSave.current = gearPlannerSessionSave(restored.state, restored.legacySaveImported === true)
         setPersistenceEnabled(false)
         if (restored.issues.length && !restored.carryover) {
           setFeedback({
@@ -1776,8 +1776,13 @@ const GearPlannerWorkspace = () => {
 
   const autosave = usePlannerAutosave(
     dataState.status === 'ready' && persistenceEnabled ? plannerState : null,
-    (state) => {
-      const saved = saveGearPlannerState(state, undefined, legacySaveImported.current) && history.saveEntries()
+    async (state) => {
+      let saved = false
+      try {
+        saved = !!(await sessionSave.current?.(state)) && history.saveEntries()
+      } catch (error) {
+        setFeedback({ kind: 'error', message: error instanceof Error ? error.message : 'Could not save setup.' })
+      }
       if (saved && appliedTroveRows.current) {
         clearPendingEquipped(appliedTroveRows.current)
         appliedTroveRows.current = null

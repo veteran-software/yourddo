@@ -1140,6 +1140,61 @@ export const saveGearPlannerState = (
   return writeBrowserSave(storage, serializeGearPlannerState(state), legacySaveImported)
 }
 
+// Apply only edits made in this tab. An overlapping edit stays in memory for backup.
+export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: boolean, storage = browserStorage()) {
+  let base = serializeGearPlannerState(initial)
+  function readStored() {
+    const raw = storage?.getItem(GEAR_PLANNER_STORAGE_KEY)
+    return raw ? (JSON.parse(raw) as PersistedGearPlannerStateV1 & { legacySaveImported?: boolean }) : undefined
+  }
+  const byId = (state: PersistedGearPlannerStateV1) => new Map(state.setups.map((s) => [s.id, s]))
+  let expected = byId(base)
+  try {
+    expected = byId(readStored() ?? base)
+  } catch {
+    /* A failed read will be reported on save. */
+  }
+  return function save(state: GearPlannerSetupsState) {
+    if (!storage) return false
+    const commit = () => {
+      const next = serializeGearPlannerState(state)
+      const remote = readStored()
+      const merged = byId(remote ?? base)
+      const before = byId(base),
+        after = byId(next)
+      const changed = [...new Set([...before.keys(), ...after.keys()])].filter(
+        (id) => JSON.stringify(before.get(id)) !== JSON.stringify(after.get(id))
+      )
+      for (const id of changed) {
+        const current = merged.get(id),
+          local = after.get(id)
+        if (
+          JSON.stringify(current) !== JSON.stringify(expected.get(id)) &&
+          JSON.stringify(current) !== JSON.stringify(local)
+        )
+          throw new Error('Another tab changed this setup. Download a backup of your edits before reloading.')
+        if (local) merged.set(id, local)
+        else merged.delete(id)
+      }
+      const setups = [...merged.values()]
+      const activeSetupId = merged.has(next.activeSetupId) ? next.activeSetupId : setups[0]?.id
+      if (
+        !activeSetupId ||
+        !writeBrowserSave(storage, { ...next, setups, activeSetupId }, legacy || !!remote?.legacySaveImported)
+      )
+        return false
+      for (const id of changed) {
+        const local = after.get(id)
+        if (local) expected.set(id, local)
+        else expected.delete(id)
+      }
+      base = next
+      return true
+    }
+    return globalThis.navigator?.locks ? navigator.locks.request(GEAR_PLANNER_STORAGE_KEY, commit) : commit()
+  }
+}
+
 export const createGearPlannerExport = (state: GearPlannerSetupsState): PersistedGearPlannerStateV1 => ({
   ...serializeGearPlannerState(state),
   exportedAt: new Date().toISOString()
