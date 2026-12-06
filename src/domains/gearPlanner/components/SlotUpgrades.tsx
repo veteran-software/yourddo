@@ -147,7 +147,7 @@ export default function SlotUpgrades({
                     </Group>
                     <Text fw={700}>{row.item.source.name}</Text>
                     {row.focus.some((entry) => entry.delta) && <Text size='sm'>{focusSummary(row.focus)}</Text>}
-                    <TroveOwnership name={row.item.source.name} />
+                    <TroveOwnership name={row.item} />
                     {gain.length > 0 && (
                       <Text component='div' size='sm'>
                         <ChangeSummary entries={gain} label='Gains' />

@@ -1,14 +1,18 @@
 import { enabledOwners, ownerSlots } from './character'
 import type { GearPlannerSetup } from './setups'
-import { legacyTroveCharacter, TroveSnapshot, type TroveHolding, type TroveInventory } from './trove'
+import { legacyTroveCharacter, troveLevelMatch, TroveSnapshot, type TroveHolding, type TroveInventory } from './trove'
+
+import type { GearPlannerItem } from './gearPlanner.types'
 
 interface Need {
+  item?: GearPlannerItem
   name: string
   uses: string[]
   filigree: boolean
 }
 export type FarmStatus = 'Farm' | 'Collect' | 'Owned' | 'Check'
 export interface FarmTask {
+  minimumLevel?: number
   name: string
   uses: string[]
   status: FarmStatus
@@ -19,20 +23,20 @@ export interface FarmTask {
 
 function equippedNeeds(setup: GearPlannerSetup) {
   const needs = new Map<string, Need>()
-  function add(name: string, use: string, filigree = false) {
-    const key = name.trim().toLowerCase()
+  function add(name: string, use: string, filigree = false, item?: GearPlannerItem) {
+    const key = JSON.stringify([name.trim().toLowerCase(), item?.minimumLevel])
     const existing = needs.get(key)
     if (existing) {
       existing.uses.push(use)
       return
     }
-    needs.set(key, { name, uses: [use], filigree })
+    needs.set(key, { name, uses: [use], filigree, item })
   }
   for (const owner of enabledOwners(setup.character.classes))
     for (const slot of ownerSlots[owner]) {
       const item = setup.equipment[slot]
       if (!item) continue
-      add(item.source.name, slot)
+      add(item.source.name, slot, false, item)
       for (const aug of Object.values(setup.slottedAugments[item.id] ?? {})) add(aug.name, slot + ' · Augment')
       for (const fil of Object.values(setup.slottedFiligrees[item.id] ?? {})) add(fil.name, slot + ' · Filigree', true)
     }
@@ -47,8 +51,8 @@ export function farmingList(
 ) {
   const tasks: FarmTask[] = []
   const target = character.trim().toLowerCase()
-  for (const [key, need] of equippedNeeds(setup)) {
-    if (!names || names.has(need.name.toLowerCase())) tasks.push(...farmingTasks(key, need, inventory, target))
+  for (const need of equippedNeeds(setup).values()) {
+    if (!names || names.has(need.name.toLowerCase())) tasks.push(...farmingTasks(need.name.trim().toLowerCase(), need, inventory, target))
   }
   return tasks
 }
@@ -63,7 +67,7 @@ function farmingTasks(key: string, need: Need, inventory: TroveInventory, target
     if (previous) {
       previous.quantity += quantity
       previous.uses.push(...uses)
-    } else tasks.push({ ...need, uses, status, group, quantity, notes })
+    } else tasks.push({ name: need.name, minimumLevel: need.item?.hasLevelVariants ? need.item.minimumLevel : undefined, uses, status, group, quantity, notes })
     remaining -= quantity
   }
   const owners = inventory.get(key)
@@ -79,9 +83,14 @@ function farmingTasks(key: string, need: Need, inventory: TroveInventory, target
     }))
   const blocked: string[] = []
   function allocateStock(copies: readonly TroveHolding[]) {
-    const available = copies.map((h) => ({ h, status: troveHoldingAvailability(h, target) }))
+    const available = copies.flatMap((h) => {
+      const level = troveLevelMatch(h, need.item)
+      if (level === 'different') return []
+      const status = troveHoldingAvailability(h, target)
+      return [{ h, level, status: level === 'unknown' && status !== 'bound' ? 'Check' : status }]
+    })
     for (const status of ['Owned', 'Collect', 'Check', 'bound'] as const) {
-      for (const { h, status: kind } of available) {
+      for (const { h, status: kind, level } of available) {
         if (!remaining || kind !== status) continue
         if (status === 'bound') {
           blocked.push(h.location + ' · Character-bound')
@@ -91,7 +100,7 @@ function farmingTasks(key: string, need: Need, inventory: TroveInventory, target
           status,
           h.location || 'Location unavailable',
           Math.min(remaining, h.quantity),
-          status === 'Check' ? ['Verify owner or binding in Trove.'] : []
+          level === 'unknown' ? ['Verify the minimum level in Trove.'] : status === 'Check' ? ['Verify owner or binding in Trove.'] : []
         )
       }
     }

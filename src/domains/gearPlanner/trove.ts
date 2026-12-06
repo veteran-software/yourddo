@@ -1,13 +1,21 @@
+import type { GearPlannerItem } from './gearPlanner.types'
+
 export const troveStorageKey = 'yourddo:gear-planner:trove-items'
 const itemKey = (name: string) => name.trim().toLowerCase()
 
 export type TroveInventory = ReadonlyMap<string, readonly string[]>
 
 export interface TroveHolding {
+  minimumLevel?: number
   location: string
   character: string
   quantity: number
   binding: 'character' | 'transferable' | 'unknown'
+}
+
+export function troveMinimumLevel(level: unknown) {
+  const numeric = typeof level === 'number' || typeof level === 'string' ? Number(level) : 0
+  return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : undefined
 }
 
 function bindingRestriction(binding: unknown): TroveHolding['binding'] {
@@ -20,7 +28,7 @@ export class TroveSnapshot extends Map<string, string[]> {
   readonly displayNames = new Map<string, string>()
   readonly holdings = new Map<string, TroveHolding[]>()
 
-  record(name: string, location: string, character: unknown, quantity: number, binding: unknown) {
+  record(name: string, location: string, character: unknown, quantity: number, binding: unknown, minimumLevel?: number) {
     const key = itemKey(name)
     addTroveOwner(this, key, location)
     if (key && !this.displayNames.has(key)) this.displayNames.set(key, name.trim())
@@ -28,9 +36,9 @@ export class TroveSnapshot extends Map<string, string[]> {
     const shared = location.startsWith('Shared Bank') || location.startsWith('Shared Crafting Bank')
     const owner = !shared && typeof character === 'string' && !/^[-—–]$/.test(character.trim()) ? character.trim() : ''
     const restriction = bindingRestriction(binding)
-    const match = entries.find((h) => h.location === location && h.character === owner && h.binding === restriction)
+    const match = entries.find((h) => h.location === location && h.character === owner && h.binding === restriction && h.minimumLevel === minimumLevel)
     if (match) match.quantity += quantity
-    else entries.push({ location, character: owner, quantity, binding: restriction })
+    else entries.push({ location, character: owner, quantity, binding: restriction, minimumLevel })
     this.holdings.set(key, entries)
   }
 }
@@ -62,11 +70,26 @@ export function serializeTroveInventory(inventory: TroveInventory, importedAt: s
   return JSON.stringify({ items, importedAt })
 }
 
-export function getTroveOwners(inventory: TroveInventory, name: string) {
-  return inventory.get(itemKey(name))
+export function troveLevelMatch(holding: TroveHolding, item?: GearPlannerItem) {
+  if (!item) return 'match'
+  if (holding.minimumLevel === undefined) return item.hasLevelVariants ? 'unknown' : 'match'
+  return holding.minimumLevel === item.minimumLevel ? 'match' : 'different'
 }
 
-export function ownsTroveItem(inventory: TroveInventory, name: string) {
+export function getTroveOwners(inventory: TroveInventory, entry: string | GearPlannerItem) {
+  const key = itemKey(typeof entry === 'string' ? entry : entry.source.name)
+  if (typeof entry !== 'string') {
+    const holdings = inventory instanceof TroveSnapshot && inventory.holdings.get(key)
+    if (holdings) {
+      const matches = holdings.filter((h) => troveLevelMatch(h, entry) === 'match')
+      return matches.length ? [...new Set(matches.map((h) => h.location).filter(Boolean))] : undefined
+    }
+    if (entry.hasLevelVariants) return undefined
+  }
+  return inventory.get(key)
+}
+
+export function ownsTroveItem(inventory: TroveInventory, name: string | GearPlannerItem) {
   return getTroveOwners(inventory, name) !== undefined
 }
 
@@ -103,6 +126,7 @@ function isHolding(h: unknown): h is TroveHolding {
     isRecord(h) &&
     typeof h.location === 'string' &&
     typeof h.character === 'string' &&
+    (h.minimumLevel === undefined || (typeof h.minimumLevel === 'number' && Number.isSafeInteger(h.minimumLevel) && h.minimumLevel > 0)) &&
     typeof h.quantity === 'number' &&
     Number.isSafeInteger(h.quantity) &&
     h.quantity > 0 &&
@@ -210,7 +234,8 @@ export async function parseTroveCsv(text: string): Promise<TroveInventory> {
         troveOwner(row.Character, row.Location.trim(), row.Tab?.trim() ? ['Tab ' + row.Tab.trim()] : []),
         row.Character,
         quantity,
-        row.Binding
+        row.Binding,
+        troveMinimumLevel(row.MinimumLevel ?? row.MinLevel)
       )
     }
   }

@@ -105,7 +105,7 @@ function GearFarmingList({
   const tasks = useMemo(() => farmingList(setup, inventory, character), [setup, inventory, character])
   const completed = useMemo(() => new Set(checked.map(withoutFarmLocation)), [checked])
   const taskKey = (t: (typeof tasks)[number]) =>
-    JSON.stringify([character.trim().toLowerCase(), t.name, t.status, t.group, t.quantity, t.uses])
+    JSON.stringify([character.trim().toLowerCase(), t.name, t.status, t.group, t.quantity, t.uses, ...(t.minimumLevel === undefined ? [] : [t.minimumLevel])])
   function markTask(key: string, complete: boolean) {
     setChecked((values) =>
       complete
@@ -185,6 +185,7 @@ function GearFarmingList({
                           ) : (
                             <strong>{t.name}</strong>
                           )}
+                          {t.minimumLevel !== undefined && <small>ML {t.minimumLevel}</small>}
                           {t.quantity > 1 && <b> ×{t.quantity}</b>}
                           <small>{[...new Set(t.uses)].join(' · ')}</small>
                           {t.notes.map((note) => (

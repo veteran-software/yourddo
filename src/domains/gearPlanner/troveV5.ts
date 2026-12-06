@@ -1,4 +1,4 @@
-import { TroveSnapshot, troveOwner } from './trove.ts'
+import { TroveSnapshot, troveMinimumLevel, troveOwner } from './trove.ts'
 
 interface TroveSlottedAugment {
   name: string
@@ -141,21 +141,20 @@ function collectItems(
     // Equipped and other single items can omit Quantity.
     if (Quantity !== undefined && Quantity <= 0) continue
     const where = location === 'Inventory' && Container === 'Equipped' ? 'Equipped' : location
+    const minimumLevel = troveMinimumLevel(item.MinimumLevel ?? item.MinLevel)
     if (where === 'Equipped' && equipped) {
-      const { EquipsTo, MinimumLevel, MinLevel } = item
-      const level = MinimumLevel ?? MinLevel
-      const minimumLevel = typeof level === 'number' || typeof level === 'string' ? Number(level) : 0
+      const { EquipsTo } = item
       const slots = Array.isArray(EquipsTo) ? EquipsTo : [EquipsTo]
       equipped.push({
         character: typeof owner === 'string' && !/^[-—–]$/.test(owner.trim()) ? owner.trim() : '',
         name: Name.trim(),
         slots: slots.filter((slot): slot is string => typeof slot === 'string' && slot.trim() !== ''),
-        ...(Number.isSafeInteger(minimumLevel) && minimumLevel > 0 && { minimumLevel }),
+        ...(minimumLevel !== undefined && { minimumLevel }),
         ...equippedModifications(Name, item)
       })
     }
     const details = itemDetails(where, item, typeof bankDetails === 'function' ? bankDetails(item) : bankDetails)
-    inventory.record(Name, troveOwner(owner, where, details), owner, Quantity ?? 1, Binding)
+    inventory.record(Name, troveOwner(owner, where, details), owner, Quantity ?? 1, Binding, minimumLevel)
   }
 }
 

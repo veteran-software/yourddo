@@ -407,7 +407,7 @@ const EquipmentEditor = ({
             </Text>
           )}
           <ItemSetLinks names={sets} onOpen={openSet} />
-          <TroveOwnership name={item.source.name} />
+          <TroveOwnership name={item} />
         </Stack>
       </Group>
       <Group gap='xs'>
@@ -1120,7 +1120,7 @@ const ItemBrowser = ({
                           </Text>
                         ))
                       )}
-                      <TroveOwnership name={item.source.name} />
+                      <TroveOwnership name={item} />
                     </Stack>
                     <Group gap={4} wrap='nowrap'>
                       <Button

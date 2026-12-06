@@ -468,7 +468,7 @@ export const filterGearPlannerCandidates = (
           effects.some((e) => matchesGearEffect(e, search, filters.bonusType, Boolean(filters.exactEffect)))) &&
         (!filters.ownedOnly ||
           Boolean(item.essenceCrafting) ||
-          (filters.inventory && ownsTroveItem(filters.inventory, item.source.name))) &&
+          (filters.inventory && ownsTroveItem(filters.inventory, item))) &&
         !filters.isConflicting?.(item)
       )
     })
@@ -478,8 +478,8 @@ export const filterGearPlannerCandidates = (
       if (syntheticDifference !== 0) return syntheticDifference
       if (filters.inventory?.size) {
         const owned =
-          Number(ownsTroveItem(filters.inventory, b.item.source.name)) -
-          Number(ownsTroveItem(filters.inventory, a.item.source.name))
+          Number(ownsTroveItem(filters.inventory, b.item)) -
+          Number(ownsTroveItem(filters.inventory, a.item))
         if (owned) return owned
       }
       if (a.item.minimumLevel !== b.item.minimumLevel) return b.item.minimumLevel - a.item.minimumLevel

@@ -102,7 +102,7 @@ export function TroveOwnership({
   name,
   inOption = false
 }: Readonly<{
-  name: string
+  name: string | import('../gearPlanner.types').GearPlannerItem
   inOption?: boolean
 }>) {
   const { inventory } = useTroveInventory()

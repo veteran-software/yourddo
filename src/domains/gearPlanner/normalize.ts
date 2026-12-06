@@ -140,6 +140,10 @@ export const normalizeGearPlannerSources = (
     }
   }
   const items = allGearPlannerSlots.flatMap((slot) => itemsBySlot[slot])
+  for (const variants of Map.groupBy(items, (item) => item.source.name.trim().toLowerCase()).values()) {
+    if (variants.some((item) => item.minimumLevel !== variants[0].minimumLevel))
+      for (const item of variants) item.hasLevelVariants = true
+  }
   return {
     sourceDatasets,
     items,
