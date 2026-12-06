@@ -13,7 +13,7 @@ import {
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { castingChoiceNames, resolveCasting, type Catalog, type Feature, type Named } from './catalog'
 import { abilities, type Build, type Decision, type Level, type Slot } from './model'
-import { featChoiceDetails, skillScore, skillTraining, type Sheet } from './sheet'
+import { remainingSpellChoices, featChoiceDetails, skillScore, skillTraining, type Sheet } from './sheet'
 import { Picker } from './controls'
 import { BuilderInfoModal } from './BuilderInfoModal'
 import { BuilderTooltip } from './BuilderTooltip'
@@ -433,11 +433,11 @@ function Spells({
     .flatMap(([n, refs]) => {
       const tier = Number(n)
       const slots = book?.slotsByClassLevel?.[row]?.[tier]
-      const limit = book?.knownSpellsByClassLevel?.[row]?.[tier]
+      const remaining = remainingSpellChoices(s, book, row, tier)
       if (
         slots === undefined ||
         slots < 0 ||
-        (limit !== undefined && learned.filter((spell) => spell.spellLevel === tier).length >= limit)
+        remaining === 0
       )
         return []
       const spells = refs.flatMap((ref) => {

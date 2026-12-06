@@ -115,6 +115,7 @@ function initial(b: Build, pointBuy: PointBuy, universalTrees: Set<number>) {
     sources: new Map<number, { feature: Feature; count: number; treeName?: string; treeRank?: number }>(),
     skills: new Map<number, number>(),
     skillPointsSpent: new Map<number, number>(),
+    learnedAtLevelStart: 0,
     learned: [] as { classId: number; spellId: number; castingId: number; spellLevel: number }[],
     granted: new Map<number, GrantedSpell[]>(),
     descriptionSLAs: new Map<number, TreeSpellSource & { description: string }>(),
@@ -988,6 +989,14 @@ function trainSkill(d: Extract<Decision, { kind: 'skill' }>, ctx: LevelContext) 
   s.skillPointsSpent.set(d.id, training.pointsSpent + d.points)
 }
 
+export function remainingSpellChoices(s: Sheet, book: Book | undefined, row: number, tier: number) {
+  const known = book?.knownSpellsByClassLevel?.[row]?.[tier]
+  if (known === undefined) return undefined
+  const previous = Math.max(0, book?.knownSpellsByClassLevel?.[row - 1]?.[tier] ?? 0)
+  const spent = s.learned.slice(s.learnedAtLevelStart).filter(spell => spell.spellLevel === tier).length
+  return Math.max(0, known - previous - spent)
+}
+
 function learnSpell(d: Extract<Decision, { kind: 'spell' }>, ctx: LevelContext, pending: Pending) {
   const { s, data, trained, cls, book, classLevel } = ctx
   const spell = resolveCasting(data, d)
@@ -1003,12 +1012,11 @@ function learnSpell(d: Extract<Decision, { kind: 'spell' }>, ctx: LevelContext, 
     return 'Spell level ' + String(tier) + ' unavailable at ' + cls.name + ' ' + String(classLevel)
   if (s.granted.has(d.castingId)) return 'Casting already granted'
   if (s.learned.some((v) => v.classId === cls.id && v.castingId === d.castingId)) return 'Casting already learned'
-  const known = book.knownSpellsByClassLevel?.[classLevel - 1]?.[tier]
-  if (known === undefined) {
+  const remaining = remainingSpellChoices(s, book, classLevel - 1, tier)
+  if (remaining === undefined) {
     const err = pending('Missing published learned spells award for this level')
     if (err) return err
-  } else if (s.learned.filter((v) => v.classId === cls.id && v.spellLevel === tier).length >= known)
-    return 'Known-spell limit ' + String(known)
+  } else if (!remaining) return 'No more choices for this spell level at ' + cls.name + ' ' + String(classLevel)
   s.learned.push({ spellId: d.spellId, castingId: d.castingId, classId: cls.id, spellLevel: tier })
 }
 
@@ -1175,14 +1183,12 @@ function missingFeatLabel(slots: Slot[]) {
   return 'Choose feats (' + labels.join(', ') + ')'
 }
 
-function canLearnMoreSpells({ trained, book, s, cls, data, classLevel }: LevelContext, learnedBefore: number) {
+function canLearnMoreSpells({ trained, book, s, cls, data, classLevel }: LevelContext) {
   if (!trained || !book?.knownSpellsByClassLevel) return false
   const known = book.knownSpellsByClassLevel[classLevel - 1] ?? []
-  const previous = book.knownSpellsByClassLevel[classLevel - 2] ?? []
-  const newSpells = s.learned.slice(learnedBefore)
   return known.some(
-    (count, tier) =>
-      count - Math.max(0, previous[tier] ?? 0) > newSpells.filter((spell) => spell.spellLevel === tier).length &&
+    (_, tier) =>
+      (remainingSpellChoices(s, book, classLevel - 1, tier) ?? 0) > 0 &&
       (book.slotsByClassLevel?.[classLevel - 1]?.[tier] ?? -1) >= 0 &&
       book.spellsByLevel[tier]?.some(
         (ref) =>
@@ -1193,7 +1199,7 @@ function canLearnMoreSpells({ trained, book, s, cls, data, classLevel }: LevelCo
   )
 }
 
-function recordIncompleteLevel(ctx: LevelContext, awards: FeatAwards, unfilledFeats: Slot[], learnedBefore: number) {
+function recordIncompleteLevel(ctx: LevelContext, awards: FeatAwards, unfilledFeats: Slot[]) {
   const { s, cls, race, data, trained, completedHeroic } = ctx
   const { remaining } = awards
   const missing: string[] = []
@@ -1211,7 +1217,7 @@ function recordIncompleteLevel(ctx: LevelContext, awards: FeatAwards, unfilledFe
     })
   )
     missing.push('Spend remaining skill points')
-  if (canLearnMoreSpells(ctx, learnedBefore)) missing.push('Choose spells')
+  if (canLearnMoreSpells(ctx)) missing.push('Choose spells')
   if (missing.length) s.incompleteLevels.set(s.level, missing)
 }
 
@@ -1344,13 +1350,13 @@ export function calculate(
     const showTraining = listTraining && s.level === levels.length
     const ctx = prepareLevel(character, l, lastPlanned, showTraining, ownedTomes, lives)
     if (i > 0) applyAbilityTomes(s, ownedTomes)
-    const learnedBefore = s.learned.length
+    s.learnedAtLevelStart = s.learned.length
     const awards = featAwards(ctx)
     replayDecisions(l, ctx, awards, ownedTomes, verifiedOnly)
     if (showTraining) s.abilityAvailable = awards.remaining['Ability increases'] === 1
     if (showTraining || levelProgress) {
       const slots = availableFeatSlots(ctx, awards, featCatalog, showTraining)
-      if (levelProgress) recordIncompleteLevel(ctx, awards, slots, learnedBefore)
+      if (levelProgress) recordIncompleteLevel(ctx, awards, slots)
     }
     if (i === 0) applyAbilityTomes(s, ownedTomes)
   }

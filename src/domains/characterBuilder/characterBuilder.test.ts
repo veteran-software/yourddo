@@ -1249,6 +1249,20 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(progress().get(2)).not.toContain('Choose spells')
   })
 
+  it('cannot bank Sorcerer 1 spell choices for Sorcerer 2', () => {
+    const b = build([sorcerer, sorcerer])
+    const book = data.books.get(data.classes.get(sorcerer)!.spellcasting!.spellbookFile!)!
+    const granted = calculate(b, data, 2).granted
+    const choices = book.spellsByLevel[1].filter(ref => !granted.has(ref.castingId)).slice(0, 3)
+    b.levels[1].decisions = choices.map(ref => ({ kind: 'spell', ...ref }))
+    const sheet = calculate(b, data, 2, true, false, { levelProgress: true })
+    expect(sheet.learned).toHaveLength(1)
+    expect(sheet.issues.filter(i => i.reason.includes('No more choices'))).toHaveLength(2)
+    expect(sheet.incompleteLevels.get(1)).toContain('Choose spells')
+    b.levels[0].decisions = b.levels[1].decisions.splice(0, 2)
+    expect(calculate(b, data, 2, true).learned).toHaveLength(3)
+  })
+
   it('starts a Dark Bargainer as one Warlock with its linked race and spellbook', () => {
     const b = build([wizard])
     b.iconicId = 1879297150
@@ -2306,7 +2320,7 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     const shadow = 1879263441
     data.trees.set(shadow, await data.loadTree(shadow))
     const b = epic()
-    b.levels[9].decisions.push({ kind: 'spell', spellId: 1879072302, castingId: 1879212504 })
+    b.levels[6].decisions.push({ kind: 'spell', spellId: 1879072302, castingId: 1879212504 })
     b.levels.push(newLevel(), newLevel(), newLevel())
     b.levels[22].decisions.push(
       { kind: 'slotTree', tree: shadow },
