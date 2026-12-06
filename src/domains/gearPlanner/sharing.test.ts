@@ -22,7 +22,7 @@ const data = normalizeGearPlannerSources(
 )
 const id = 'Head|Arcsteel Brim|15|helmet.json'
 const meta = { name: '[Raid] *tank*', minLevel: 10, maxLevel: 36 }
-const mythicBoost = { name: 'Mythic Defense', modifier: 2, bonus: 'Mythic' }
+const mythicBoost = { name: 'Mythic Defense', modifier: 3, bonus: 'Mythic' }
 const oldSetup = {
   ...meta,
   id: 'old',
@@ -47,9 +47,35 @@ describe('Gear Planner sharing', () => {
     const setup = activeGearPlannerSetup(state)
     expect(issues).toEqual([])
     expect(setup.equipment.Head?.source).toBe(helm)
-    expect(setup.equipment.Head?.crafts).toMatchObject([{ system: 'mythic', id: '2' }])
+    expect(setup.equipment.Head?.crafts).toMatchObject([{ system: 'mythic', id: '3' }])
     expect(setup.slottedAugments[data.itemsBySlot.Head[0].id]?.[0]).toBe(topaz)
     expect(setup.minimumLevel).toBe(10)
+  })
+
+  it('restores the recorded family on a legacy Mroranon helm with two different +1 rolls', () => {
+    const item = { ...helm, name: 'Helm of the Mroranon', pageTitle: 'Helm of the Mroranon' }
+    const catalog = normalizeGearPlannerSources([{ fileName: 'helmet.json', records: [item] }], [])
+    for (const [label, expectedFamily] of [
+      ['Mythic Goggle Boost +1', 'Goggle'],
+      ['Melee Power', 'Goggle'],
+      ['Mythic Head Boost +1', 'Head'],
+      ['Mythic Defense', 'Head'],
+      ['Mythic Shield Boost +1', undefined]
+    ] as const) {
+      const raw = {
+        ...meta, id: 'old', slots: { Head: { ...item, id } },
+        slottedMythicBoost: { [id]: { name: label, modifier: 1, bonus: 'Mythic' } }
+      }
+      const { state, issues } = importGearPlannerState(JSON.stringify([raw]), catalog)
+      const crafts = activeGearPlannerSetup(state).equipment.Head?.crafts
+      if (expectedFamily) {
+        expect(issues).toEqual([])
+        expect(crafts?.[0]?.mythicName).toBe('Mythic ' + expectedFamily + ' Boost +1')
+      } else {
+        expect(issues).toHaveLength(1)
+        expect(crafts).toBeUndefined()
+      }
+    }
   })
 
   it('reports ambiguous and unsupported legacy selections by setup', () => {
@@ -142,7 +168,7 @@ describe('Gear Planner sharing', () => {
     for (const output of [discord, forum]) {
       expect(output).not.toContain('—')
       expect(output).toContain('Arcsteel Brim (ML 15)')
-      expect(output).toContain('Mythic Boost +2')
+      expect(output).toContain('Mythic Boost +3')
       expect(output).toContain('Augment 1: Topaz')
       expect(output).toContain('Wisdom')
       expect(output).not.toContain('Retired enchantment')

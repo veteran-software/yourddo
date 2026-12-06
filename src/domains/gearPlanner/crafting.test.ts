@@ -47,12 +47,18 @@ describe('gear planner item crafting', () => {
       state = setGearPlannerSetupCraft(state, 'Neck', item.id, system, choice, data.crafting)
     }
     select('stormreaver', 'applied')
-    select('mythic', '2')
+    select('mythic', '3')
     state = equipGearPlannerSetupItem(state, 'Neck', item)
     const save = createGearPlannerExport(state)
     expect(save.setups[0].selectedCrafts).toHaveLength(2)
     const loaded = importGearPlannerState(JSON.stringify(save), data)
     expect(loaded.issues).toEqual([])
+    const retired = { ...save.setups[0], selectedCrafts: save.setups[0].selectedCrafts?.map((choice) =>
+      choice.system === 'mythic' ? { ...choice, choiceId: '2' } : choice
+    ) }
+    const recovered = importGearPlannerState(JSON.stringify({ ...save, setups: [retired] }), data)
+    expect(recovered.issues.map((issue) => issue.kind)).toEqual(['invalid-craft'])
+    expect(recovered.state.setups[0].equipment.Neck?.crafts?.map((craft) => craft.system)).toEqual(['stormreaver'])
     const bonuses = collectEquippedEffects(loaded.state.setups[0].equipment).map((e) => e.effect.name)
     expect(bonuses).toEqual(['New bonus', 'Physical Resistance Rating', 'Magical Resistance Rating'])
     select('stormreaver', null)

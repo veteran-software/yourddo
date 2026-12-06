@@ -1,7 +1,9 @@
+import { mythicEffectNames } from './mythicCrafting'
 import { TroveSnapshot, troveMinimumLevel, troveOwner } from './trove.ts'
 
 interface TroveSlottedAugment {
   name: string
+  description?: string
   socket?: string
 }
 
@@ -10,6 +12,7 @@ export interface TroveEquippedItem {
   character: string
   name: string
   slots: string[]
+  gameItemId?: number
   minimumLevel?: number
   upgrades?: readonly string[]
   effectNames?: readonly string[]
@@ -24,12 +27,18 @@ export const emptyTroveEquipped: readonly TroveEquippedItem[] = []
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
 
+function gameRecordId(value: unknown): number | undefined {
+  const id = typeof value === 'string' && /^(?:0x[0-9a-f]+|[0-9]+)$/i.test(value.trim()) ? Number(value) : value
+  return typeof id === 'number' && Number.isInteger(id) && id > 0 && id <= 0xffffffff ? id : undefined
+}
+
 function isSlottedAugment(value: unknown): value is TroveSlottedAugment {
   return (
     typeof value === 'object' &&
     value !== null &&
     'name' in value &&
     isText(value.name) &&
+    (!('description' in value) || isText(value.description)) &&
     (!('socket' in value) || isText(value.socket))
   )
 }
@@ -47,6 +56,7 @@ function isEquippedItem(value: unknown): value is TroveEquippedItem {
     'slots' in value &&
     Array.isArray(value.slots) &&
     value.slots.every((slot: unknown) => typeof slot === 'string') &&
+    (!('gameItemId' in value) || (typeof value.gameItemId === 'number' && gameRecordId(value.gameItemId) !== undefined)) &&
     (!('effectNames' in value) || (Array.isArray(value.effectNames) && value.effectNames.every(isText))) &&
     (!('upgrades' in value) || (Array.isArray(value.upgrades) && value.upgrades.every(isText))) &&
     (!('slottedAugments' in value) ||
@@ -80,7 +90,11 @@ function equippedModifications(name: string, { Effects, AugmentSlots }: Readonly
   const version = /\(([^()]*\bUpgraded|Unsuppressed)\)\s*$/i.exec(name)?.[1]
   if (version) upgrades.add(version)
   const effectNames = (Array.isArray(Effects) ? Effects : [])
-    .map((effect) => optionalRecord(effect).Name)
+    .map((effect) => {
+      const row = optionalRecord(effect)
+      const id = gameRecordId(row.EffectId ?? row.effectId ?? row.Id ?? effect)
+      return (id === undefined ? undefined : mythicEffectNames.get(id)) ?? row.Name
+    })
     .filter(isText)
     .map((label) => label.trim())
   for (const label of effectNames) {
@@ -89,11 +103,11 @@ function equippedModifications(name: string, { Effects, AugmentSlots }: Readonly
   const slottedAugments: TroveSlottedAugment[] = (Array.isArray(AugmentSlots) ? AugmentSlots : []).flatMap(
     (value: unknown) => {
       const slot = optionalRecord(value)
-      const augment = optionalRecord(slot.Effect).Name
+      const { Name: augment, Description: description } = optionalRecord(slot.Effect)
       if (!isText(augment)) return []
       const colorSlot = isText(slot.Color) ? slot.Color + ' Augment Slot' : undefined
       const socket = isText(slot.Name) ? slot.Name : colorSlot
-      return [{ name: augment.trim(), ...(socket && { socket: socket.trim() }) }]
+      return [{ name: augment.trim(), ...(socket && { socket: socket.trim() }), ...(isText(description) && { description: description.trim() }) }]
     }
   )
   return {
@@ -146,11 +160,14 @@ function collectItems(
     const minimumLevel = troveMinimumLevel(item.MinimumLevel ?? item.MinLevel)
     const modifications = equippedModifications(Name, item)
     if (where === 'Equipped' && equipped) {
+      // Trove ItemId identifies the instance. WeenieId identifies its game record.
+      const gameItemId = gameRecordId(item.WeenieId)
       const { EquipsTo } = item
       const slots = Array.isArray(EquipsTo) ? EquipsTo : [EquipsTo]
       equipped.push({
         character: typeof owner === 'string' && !/^[-—–]$/.test(owner.trim()) ? owner.trim() : '',
         name: Name.trim(),
+        ...(gameItemId !== undefined && { gameItemId }),
         slots: slots.filter((slot): slot is string => typeof slot === 'string' && slot.trim() !== ''),
         ...(minimumLevel !== undefined && { minimumLevel }),
         ...modifications

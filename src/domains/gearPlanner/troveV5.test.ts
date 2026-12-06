@@ -267,6 +267,33 @@ it('fills interchangeable sockets in order and flags ambiguous gems or socket ki
     .toEqual(['Hero · Test Ring · Review slotted augment Arrowbound Topaz'])
 })
 
+it('uses Trove descriptions only to disambiguate compatible augment variants', async () => {
+  const name = 'Sapphire of Good Luck +1'
+  const variants = [4, 12].map(minLevel => ({
+    name, minLevel, augmentType: 'Blue', effectsAdded: [], source: { description: 'Variant at level ' + String(minLevel) }
+  }))
+  const data = normalizeGearPlannerSources([{ fileName: 'necklace.json', records: [{
+    name: 'Pendant', type: 'Necklace', minLevel: 7, enchantments: [{ name: 'Wisdom' }],
+    augments: [{ augmentType: 'Blue', name: 'Blue Augment Slot' }]
+  }] }], variants)
+  async function importGem(description?: string) {
+    const { equipped } = await importTroveV5([snapshot('hero-inventory.json', { Name: 'Hero', Inventory: [{
+      Name: 'Pendant', Container: 'Equipped', AugmentSlots: [{ Color: 'Blue', Effect: { Name: name, Description: description } }]
+    }] })])
+    return resolveTroveLoadouts(readPendingTroveEquipped(JSON.stringify(equipped)), data)
+  }
+  for (const gem of variants) {
+    const result = await importGem(gem.source.description.toUpperCase())
+    expect(result.issues).toEqual([])
+    expect(Object.values(result.loadouts[0].slottedAugments)[0][0]).toBe(gem)
+  }
+  for (const description of [undefined, 'Unrecognized description']) {
+    const result = await importGem(description)
+    expect(result.issues).toEqual(['Hero · Pendant · Review slotted augment ' + name])
+    expect(result.loadouts[0].slottedAugments).toEqual({})
+  }
+})
+
 it('isolates same-name saved loadouts across servers and reuses only a matching server on reimport', () => {
   const data = normalizeGearPlannerSources([{ fileName: 'ring.json', records: [
     { name: 'Ring', type: 'Ring', minLevel: 1, enchantments: [{ name: 'Strength' }] }

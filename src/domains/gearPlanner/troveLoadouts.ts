@@ -58,13 +58,17 @@ function applyTroveCrafts(
 ) {
   const baseEffects = new Set(base.source.enchantments?.map(({ name }) => nameKey(name)))
   const extraEffects = new Set(row.effectNames?.map(nameKey).filter((label) => !baseEffects.has(label)))
-  const understood = new Set<string>()
+  const fixedBoost = base.source.enchantments?.find((effect) => effect.mythicName)?.mythicName
+  const understood = new Set(row.upgrades?.filter((kind) => fixedBoost && nameKey(kind) === nameKey(fixedBoost)))
   let item = base
   for (const group of gearCraftGroups(item, data.crafting)) {
     const candidates = group.choices.flatMap((choice) => {
       const label = nameKey(choice.label)
       const heard = (row.upgrades ?? []).find((kind) => {
-        if (group.system === 'mythic') return /^Mythic\b/i.test(kind) && choice.label === /\+\d+$/.exec(kind)?.[0]
+        if (group.system === 'mythic' && choice.mythicName) {
+          const fullName = nameKey(choice.mythicName)
+          return nameKey(kind) === fullName || nameKey(kind) === fullName.replace(/^mythic .+ boost /, 'mythic boost ')
+        }
         return nameKey(kind) === label && !baseEffects.has(label)
       })
       // A full recipe label can identify an upgrade when the item's own effects differ from its catalog base.
@@ -94,16 +98,21 @@ function applyTroveModifications(
   const item = applyTroveCrafts(base, row, data, report)
   let next = item === base ? selection : { ...selection, equipment: { ...selection.equipment, [item.slot]: item } }
   const sockets = getEffectiveGearPlannerAugmentSlots(item, undefined, data.reforging)
-  for (const { name, socket } of row.slottedAugments ?? []) {
+  for (const { name, socket, description } of row.slottedAugments ?? []) {
     const augments = data.augments.filter((augment) => nameKey(augment.name) === nameKey(name))
     const position = socket && slotKey(socket.replace(/augment slot$/i, '').trim())
-    const matches = sockets.flatMap((slot, index) => {
+    const compatible = sockets.flatMap((slot, index) => {
       if (next.slottedAugments[item.id]?.[index]) return []
       if (position && slotKey(slot.name ?? '') !== slotKey(socket) && slotKey(slot.augmentType) !== position) return []
       return augments
         .filter((augment) => isCompatibleGearPlannerAugment(slot, augment))
         .map((augment) => ({ augment, index }))
     })
+    // Some named augments share a socket color and bonus but have different minimum levels.
+    const matches = description && new Set(compatible.map(m => m.augment)).size > 1
+      ? compatible.filter(({ augment }) => typeof augment.source.description === 'string' &&
+          nameKey(augment.source.description) === nameKey(description))
+      : compatible
     const first = matches[0]
     const socketKind = (index: number) => {
       const slot = sockets[index]
@@ -175,8 +184,15 @@ export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], dat
         report(name, 'Trove reports ML ' + String(minimumLevel) + '. Available catalog levels: ' + levels.join(', '))
         return []
       }
-      const ids = matchingVariantIds(catalogVariants(levelMatches), row.effectNames)
-      const candidates = levelMatches.filter(item => ids.includes(catalogIdentity(item)))
+      const recordMatches = row.gameItemId === undefined || !levelMatches.some((item) => item.source.catalogId !== undefined)
+        ? levelMatches
+        : levelMatches.filter(({ source }) => source.catalogId === row.gameItemId || source.baseItemId === row.gameItemId)
+      if (levelMatches.length && !recordMatches.length) {
+        report(name, 'Game item record does not match the catalog')
+        return []
+      }
+      const ids = matchingVariantIds(catalogVariants(recordMatches), row.effectNames)
+      const candidates = recordMatches.filter(item => ids.includes(catalogIdentity(item)))
       if (new Set(candidates.map(catalogIdentity)).size !== 1) {
         report(
           name,

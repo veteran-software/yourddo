@@ -10,7 +10,12 @@ export function catalogIdentity(item: GearPlannerItem) {
 }
 
 export function catalogVariants(items: readonly GearPlannerItem[]) {
-  return Object.fromEntries(items.map(item => [catalogIdentity(item), item.source.enchantments?.map(e => nameKey(e.name)) ?? []]))
+  return Object.fromEntries(items.map((item) => {
+    const names = item.source.enchantments?.flatMap((effect) =>
+      effect.mythicName ? [nameKey(effect.name), nameKey(effect.mythicName)] : [nameKey(effect.name)]
+    )
+    return [catalogIdentity(item), names ?? []]
+  }))
 }
 
 export function matchingVariantIds(variants: Readonly<Record<string, string[]>>, reported: readonly string[] = []) {

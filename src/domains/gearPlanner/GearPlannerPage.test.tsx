@@ -825,7 +825,7 @@ describe('GearPlannerPage', () => {
             Container: 'Equipped',
             EquipsTo: ['Head'],
             MinimumLevel: 20,
-            Effects: [{ Name: 'Mythic Head Boost +2' }],
+            Effects: [{ Name: 'Mythic Head Boost +1' }],
             AugmentSlots: [{ Name: 'Green Augment Slot', Effect: { Name: 'Topaz of Electric Resistance 10' } }]
           },
           { Name: 'Quiet Ring', Container: 'Equipped', EquipsTo: ['Finger2'] },
@@ -873,7 +873,7 @@ describe('GearPlannerPage', () => {
     const details = picker.getByText('Upgrades and augments')
     fireEvent.click(details)
     expect(details.closest('details')?.open).toBe(true)
-    expect(picker.getByText('Mythic Head Boost +2')).toBeTruthy()
+    expect(picker.getByText('Mythic Head Boost +1')).toBeTruthy()
     expect(picker.getByText('Green Augment Slot · Topaz of Electric Resistance 10')).toBeTruthy()
     expect(picker.getByRole<HTMLButtonElement>('button', { name: 'Create setups' }).disabled).toBe(true)
     fireEvent.click(picker.getByRole('checkbox', { name: 'Robin' }))
