@@ -41,6 +41,7 @@ import {
 import { collectActiveSetEffectSources, resolveGearPlannerSetState } from './sets.ts'
 import {
   addGearPlannerSetup,
+  deleteGearPlannerSetup,
   createDefaultGearPlannerState,
   equipGearPlannerSetupItem,
   type GearPlannerSetupsState,
@@ -1185,4 +1186,17 @@ it('uses the edited Essence crafting level for milestones before and after resto
     setup.slottedAugments = { [equipped.id]: { 0: { ...augment('Diamond'), minLevel: 12 } } }
     expect(milestoneItemLevel(setup, equipped)).toBe(12)
   }
+})
+
+it('exports the visible setup when opposite tab deletions would leave an empty backup', async () => {
+  const disk = storage()
+  const initial = addGearPlannerSetup(createDefaultGearPlannerState(), 'second')
+  saveGearPlannerState(initial, disk)
+  const a = gearPlannerSessionSave(initial, false, disk)
+  const b = gearPlannerSessionSave(initial, false, disk)
+  const local = deleteGearPlannerSetup(initial, 'second')
+  expect(await a.save(deleteGearPlannerSetup(initial, 'default'))).toBe(true)
+  expect(await b.save(local)).toBe(false)
+  expect(importGearPlannerState(JSON.stringify(b.backup(local)), data([])).state).toEqual(local)
+  expect(loadGearPlannerState(data([]), disk).state.activeSetupId).toBe('second')
 })

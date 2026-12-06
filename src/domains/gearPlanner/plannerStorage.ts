@@ -1224,7 +1224,8 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
   function backup(state: GearPlannerSetupsState) {
     const local = createGearPlannerExport(state)
     try {
-      return reconcile(local, false).payload
+      const { payload } = reconcile(local, false)
+      return payload.setups.length ? payload : local
     } catch {
       return local
     }
