@@ -422,7 +422,7 @@ export function requirementName(id: number, data: Catalog, tree?: Tree) {
       }
     }
   }
-  return 'Unidentified ability'
+  return 'a prerequisite ability whose name is missing from the catalog'
 }
 
 export function decisionLabel(d: Decision, data: Catalog) {

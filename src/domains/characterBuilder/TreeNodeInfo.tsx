@@ -23,11 +23,11 @@ function treeRequirements(data: Catalog, tree: Tree, node: TreeNode, rank: numbe
 function trainingRequirements(data: Catalog, p: Feature['prerequisites']) {
   const requirements: string[] = []
   if (p?.characterLevel) requirements.push('Character level ' + String(p.characterLevel))
-  if (p?.classId) requirements.push(data.classes.get(p.classId)?.name ?? 'Unidentified class')
+  if (p?.classId) requirements.push(data.classes.get(p.classId)?.name ?? 'Qualifying class')
   if (p?.classLevels?.length)
     requirements.push(
       p.classLevels
-        .map((c) => (data.classes.get(c.classId)?.name ?? 'Unidentified class') + ' ' + String(c.level))
+        .map((c) => (data.classes.get(c.classId)?.name ?? 'Qualifying class') + ' ' + String(c.level))
         .join(' or ')
     )
   if (p?.atCreationOnly) requirements.push('Character creation')
@@ -36,7 +36,7 @@ function trainingRequirements(data: Catalog, p: Feature['prerequisites']) {
   if (p?.baseAttackBonus) requirements.push('Base attack bonus ' + String(p.baseAttackBonus))
   const species = (ids: number[]) =>
     ids
-      .map((id) => [...data.races.values()].find((r) => r.speciesId === id)?.name ?? 'Unidentified species')
+      .map((id) => [...data.races.values()].find((r) => r.speciesId === id)?.name ?? 'A race specified by this feature')
       .join(' or ')
   if (p?.requiredSpeciesIds?.length) requirements.push(species(p.requiredSpeciesIds))
   if (p?.excludedSpeciesIds?.length) requirements.push('Excludes ' + species(p.excludedSpeciesIds))

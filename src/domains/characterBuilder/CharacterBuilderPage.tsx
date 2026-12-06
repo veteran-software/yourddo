@@ -350,7 +350,7 @@ export default function CharacterBuilderPage() {
         const node = data.trees.get(d.tree)?.nodes.find((n) => n.location === d.location)
         return (
           'Refund ' +
-          (node?.name ?? String(d.choice)) +
+          (node?.name ?? 'the dependent enhancement') +
           ' rank ' +
           String(d.rank) +
           ' at level ' +

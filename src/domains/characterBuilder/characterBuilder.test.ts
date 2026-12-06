@@ -1701,6 +1701,10 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     const gate = data.treeIndex.get(1879183296)
     if (!gate) throw Error('Missing racial Arcane Archer')
     const s = calculate(b, data, 1)
+    expect(treeProblem({ ...gate, unlockedByRankIds: [987654321] }, s, b, b.raceId, data)).toMatch(/^Requires enhancement [^0-9]+$/)
+    const focus = data.feats.get(1879052461)!
+    expect(treeProblem({ ...gate, unlockedByRankIds: [focus.id] }, s, b, b.raceId, data)).toContain(focus.name)
+    expect(treeProblem({ ...gate, classIds: [987654321] }, s, b, b.raceId, data)).toBe('Requires a qualifying class')
     s.ownedChoices.add(1879152322)
     expect(treeProblem(gate, s, b, b.raceId, data)).toBeUndefined()
   })

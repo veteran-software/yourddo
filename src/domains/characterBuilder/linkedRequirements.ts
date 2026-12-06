@@ -6,7 +6,7 @@ export function linkedRequirements(tree: Tree, node: TreeNode, rank: number) {
     const matched = tree.id === 1879212775 && node.location === 7 && location === 2
     return {
       location,
-      name: parent?.name ?? 'Tree location ' + String(location),
+      name: parent?.name ?? 'Prerequisite in ' + tree.name,
       // Only Defense → Bastion has a confirmed upstream rank for each purchase.
       rank: matched ? rank : 1,
       unverifiedRank: tree.kind !== 'reaper' && !matched && (parent?.ranks.length ?? 0) > 1 && rank > 1

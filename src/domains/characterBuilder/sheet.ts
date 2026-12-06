@@ -195,15 +195,15 @@ export function treeProblem(
       id !== refundingTree &&
       (tree.excludedTreeIds?.includes(id) === true || data.trees.get(id)?.excludedTreeIds?.includes(tree.id))
   )
-  if (conflict !== undefined) return 'Conflicts with ' + (data.treeIndex.get(conflict)?.name ?? String(conflict))
+  if (conflict !== undefined) return 'Conflicts with ' + (data.treeIndex.get(conflict)?.name ?? 'another purchased tree')
 }
 function treeOwnershipProblem(tree: Index, s: Sheet, raceId: number | undefined, data: Catalog) {
   if (tree.classIds?.length && !tree.classIds.some((id) => s.classes.has(id)))
-    return 'Requires ' + tree.classIds.map((id) => data.classes.get(id)?.name ?? id).join(' or ')
+    return 'Requires ' + tree.classIds.map((id) => data.classes.get(id)?.name ?? 'a qualifying class').join(' or ')
   if (tree.raceIds?.length && !tree.raceIds.includes(raceId ?? -1))
-    return 'Requires ' + tree.raceIds.map((id) => data.races.get(id)?.name ?? id).join(' or ')
+    return 'Requires ' + tree.raceIds.map((id) => data.races.get(id)?.name ?? 'a qualifying race').join(' or ')
   if (tree.unlockedByRankIds?.length && !tree.unlockedByRankIds.some((id) => s.ownedChoices.has(id)))
-    return 'Requires enhancement ' + tree.unlockedByRankIds.join(' or ')
+    return 'Requires enhancement ' + tree.unlockedByRankIds.map(id => requirementName(id, data)).join(' or ')
 }
 
 function ownedWeaponProficiency(f: Feature | undefined, s: Sheet, data: Catalog) {
@@ -265,13 +265,13 @@ function classRequirement(p: Requirements, s: Sheet, data: Catalog, eligibleClas
     return 0
   }
   if (p.classId && !classLevels(p.classId))
-    return 'Requires ' + (data.classes.get(p.classId)?.name ?? String(p.classId))
+    return 'Requires ' + (data.classes.get(p.classId)?.name ?? 'a qualifying class')
   const requiredLevels = p.classLevels
   if (requiredLevels?.length && !requiredLevels.some((c) => classLevels(c.classId) >= c.level)) {
     const levels = (actual: boolean) =>
       requiredLevels.map(
         (c) =>
-          (data.classes.get(c.classId)?.name ?? String(c.classId)) +
+          (data.classes.get(c.classId)?.name ?? 'a qualifying class') +
           ' ' +
           String(actual ? classLevels(c.classId) : c.level)
       )
@@ -299,7 +299,7 @@ function trainingRequirement(p: Requirements, s: Sheet, data: Catalog) {
 function speciesRequirement(p: Requirements, species: number | undefined, data: Catalog) {
   const raceNames = (ids: number[]) =>
     ids
-      .map((id) => [...data.races.values()].find((r) => r.speciesId === id)?.name ?? 'species ' + String(id))
+      .map((id) => [...data.races.values()].find((r) => r.speciesId === id)?.name ?? 'a race specified by this feature')
       .join(' or ')
   if (p.requiredSpeciesIds?.length && !p.requiredSpeciesIds.includes(species ?? -1))
     return 'Requires ' + raceNames(p.requiredSpeciesIds)
@@ -533,7 +533,7 @@ function classProblem(cls: Class, alignment: string, s: Sheet, data: Catalog) {
     (id) => (data.classes.get(id)?.baseClassId ?? id) === (cls.baseClassId ?? cls.id)
   )
   if (sameBase !== undefined)
-    return cls.name + ' shares a class family with ' + (data.classes.get(sameBase)?.name ?? String(sameBase))
+    return cls.name + ' shares a class family with ' + (data.classes.get(sameBase)?.name ?? 'another trained class')
   if (s.classes.size >= 3) return cls.name + ' would be a fourth heroic class'
   const grants = cls.classLevels?.find((row) => row.level === 1)?.grantedFeats ?? []
   for (const id of s.feats.keys()) {
@@ -543,7 +543,7 @@ function classProblem(cls: Class, alignment: string, s: Sheet, data: Catalog) {
         owned?.prerequisites?.excludedFeatIds?.includes(f.id) === true ||
         data.feats.get(f.id)?.prerequisites?.excludedFeatIds?.includes(id)
     )
-    if (conflict) return cls.name + ' grants ' + conflict.name + ', which conflicts with ' + (owned?.name ?? String(id))
+    if (conflict) return cls.name + ' grants ' + conflict.name + ', which conflicts with ' + (owned?.name ?? 'an owned feat')
   }
 }
 function tierFiveCategory(tree: Index) {
@@ -979,7 +979,7 @@ function trainSkill(d: Extract<Decision, { kind: 'skill' }>, ctx: LevelContext) 
   if (!training)
     return (
       'Requires ' +
-      (skill.requiresAnyOwnedOrTrainingClassId ?? []).map((id) => data.classes.get(id)?.name ?? id).join(' or ')
+      (skill.requiresAnyOwnedOrTrainingClassId ?? []).map((id) => data.classes.get(id)?.name ?? 'a qualifying class').join(' or ')
     )
   const ranks = training.ranks + d.points * training.gain
   if (ranks > training.cap) return 'Exceeds rank cap ' + String(training.cap)
