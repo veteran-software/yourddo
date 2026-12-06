@@ -160,7 +160,7 @@ export function readEssencePlanBackup(data: EssenceCraftingData, text: string) {
       return [id, { ...item, augmentSlots }]
     })
   )
-  const restored = hydrateEssencePlan(data, { ...plan, itemsBySlotId })
+  const restored = hydrateEssencePlan(data, { ...plan, itemsBySlotId }, true)
   const normalized = createEssencePlanBackup(data, restored, backup.recipeBinding)
   // Verify every exported field survived hydration, including augment selections.
   if (!matchesBackup(normalized.plan, plan)) throw invalid()

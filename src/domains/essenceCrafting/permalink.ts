@@ -417,7 +417,7 @@ export const decodeEssenceCraftingPermalink = async (
         ? decodeV4Payload(data, payload)
         : await decodeLegacyV3Payload(data, payload)
     if (!decoded) return { ok: false, reason: 'malformed-payload' }
-    const plan = hydrateEssencePlan(data, decoded)
+    const plan = hydrateEssencePlan(data, decoded, true)
     const removedShardSelections = getRemovedShardSelections(data, decoded, plan)
     return {
       ok: true,

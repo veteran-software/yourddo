@@ -342,7 +342,11 @@ function readEquipmentSlotIds(value: unknown): Set<EquipmentSlotId> {
   return ids
 }
 
-export const hydrateEssencePlan = (data: EssenceCraftingData, externalState: unknown): EssencePlanState => {
+export const hydrateEssencePlan = (
+  data: EssenceCraftingData,
+  externalState: unknown,
+  rejectConflicts = false
+): EssencePlanState => {
   if (!isRecord(externalState)) return createEmptyEssencePlan(data)
   const masterMinimumLevel =
     typeof externalState.masterMinimumLevel === 'number' &&
@@ -351,12 +355,18 @@ export const hydrateEssencePlan = (data: EssenceCraftingData, externalState: unk
       : data.rules.supportedItemLevels.minimum
   const requestedActiveIds = readEquipmentSlotIds(externalState.activeSlotIds)
   const petClasses = readPetClasses(externalState.petClasses)
-  const activeSlotIds = getAvailableEquipmentSlots(petClasses)
-    .map(({ id }) => id)
-    .filter((id) => requestedActiveIds.has(id))
+  const activeSlotIds: EquipmentSlotId[] = []
   const rawItems = isRecord(externalState.itemsBySlotId) ? externalState.itemsBySlotId : {}
   const itemsBySlotId: EssencePlanState['itemsBySlotId'] = {}
-  for (const equipmentSlotId of activeSlotIds) {
+  const partial = { masterMinimumLevel, activeSlotIds, itemsBySlotId, collapsedSlotIds: [] }
+  for (const { id: equipmentSlotId, label } of getAvailableEquipmentSlots(petClasses)) {
+    if (!requestedActiveIds.has(equipmentSlotId)) continue
+    if (rejectConflicts) {
+      const blockers = getEquipmentBlockers(partial, { type: 'activate-equipment-slot', equipmentSlotId })
+      if (blockers.length)
+        throw new Error(label + ' cannot be equipped alongside ' + describeEquipmentBlockers(partial, blockers) + '.')
+    }
+    activeSlotIds.push(equipmentSlotId)
     itemsBySlotId[equipmentSlotId] = sanitizeHydratedItem(
       data,
       equipmentSlotId,
