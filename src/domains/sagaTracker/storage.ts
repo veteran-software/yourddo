@@ -242,6 +242,12 @@ function mergeEdits<T>(before: Record<string, T>, after: Record<string, T>, stor
   return Object.fromEntries(merged)
 }
 
+function sameRun(left: SagaTrackerProgress, right: SagaTrackerProgress, id: string) {
+  return left.sagaStatus[id]?.turnedIn === right.sagaStatus[id]?.turnedIn &&
+    left.sagaStatus[id]?.runStartedAt === right.sagaStatus[id]?.runStartedAt &&
+    left.turnedInAt[id] === right.turnedInAt[id]
+}
+
 export function saveProgress(
   sagas: readonly SagaDefinition[],
   progress: SagaTrackerProgress,
@@ -249,6 +255,7 @@ export function saveProgress(
   edit?: {
     before: SagaTrackerProgress
     quests: readonly QuestDefinition[]
+    onRunConflict?: (id: string, stored: SagaStatus | undefined, cutoff: number | undefined) => void
     onQuestConflict?: (id: string, stored: number | undefined) => void
   }
 ) {
@@ -273,12 +280,12 @@ export function saveProgress(
     for (const { id } of sagas) {
       const previous = before.sagaStatus[id]
       const next = progress.sagaStatus[id]
-      const runEdited =
-        previous?.turnedIn !== next?.turnedIn ||
-        previous?.runStartedAt !== next?.runStartedAt ||
-        before.turnedInAt[id] !== progress.turnedInAt[id]
-      if (runEdited) sagaStatus[id] = next
-      const cutoff = (runEdited ? progress : latest).turnedInAt[id]
+      const runEdited = !sameRun(before, progress, id)
+      const conflict = runEdited && !sameRun(before, latest, id) && !sameRun(progress, latest, id)
+      if (conflict) edit.onRunConflict?.(id, latest.sagaStatus[id], latest.turnedInAt[id])
+      const useLocalRun = runEdited && !conflict
+      if (useLocalRun) sagaStatus[id] = next
+      const cutoff = (useLocalRun ? progress : latest).turnedInAt[id]
       if (cutoff !== undefined) turnedInAt[id] = cutoff
       const completed = grouped[id].length
         ? getSagaCompletionState(id, grouped[id], questDoneAt, turnedInAt) === 'complete'

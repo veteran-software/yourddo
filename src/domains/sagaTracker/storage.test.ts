@@ -236,3 +236,25 @@ it.each([
     ])
   )
 })
+
+it('keeps a new run when another tab unchecks the previous turn-in', async () => {
+  const disk = driver({
+    [SAGA_ITEMS_KEY]: [{ id: 'known', completed: false, turnedIn: false, runStartedAt: 300 }],
+    [QUEST_DONE_AT_KEY]: { 'known-quest': 100 },
+    [TURNED_IN_AT_KEY]: { known: 300 }
+  })
+  const before = {
+    sagaStatus: { known: { completed: false, turnedIn: true } },
+    questDoneAt: { 'known-quest': 100 }, turnedInAt: { known: 200 }
+  }
+  const stored = { completed: false, turnedIn: false, runStartedAt: 300 }
+  const conflict = vi.fn()
+  await saveProgress(sagas, {
+    ...before, sagaStatus: { known: { completed: true, turnedIn: false } }, turnedInAt: { known: 0 }
+  }, disk, { before, quests, onRunConflict: conflict })
+  expect(conflict).toHaveBeenCalledWith('known', stored, 300)
+  expect(disk.setValues).toHaveBeenLastCalledWith(expect.arrayContaining([
+    [SAGA_ITEMS_KEY, expect.arrayContaining([{ id: 'known', ...stored }])],
+    [TURNED_IN_AT_KEY, { known: 300 }]
+  ]))
+})
