@@ -286,6 +286,28 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(totals().get('Blocking Armor Bonus')).toBe(2)
     expect((totals().get('Save: Reflex') ?? 0) - (standing.get('Save: Reflex') ?? 0)).toBe(5)
   }, 60000)
+  it('uses the stronger armor and shield bonuses while retaining other AC types', () => {
+    const b = build([fighter])
+    b.abilities.Dexterity = 10
+    const snapshot = snapshotCharacter(1, b, 1, data)
+    const equipment = createEmptyGearPlannerEquipment()
+    const ac = () => aggregateEffectSummary(combinedLoadoutEffects(
+      collectEquippedEffects(equipment), snapshot, equipment, 'Character'
+    )).find(s => s.name === 'Armor Class')
+    equipment.Wrists = { id: 'bracers', slot: 'Wrists', sourceFile: 'test', minimumLevel: 1,
+      source: { name: 'Black Widow Bracers', enchantments: [{ name: 'Armor Class', bonus: 'Armor', modifier: 4 }] } }
+    expect(ac()?.total).toBe(14)
+    equipment.Armor = { id: 'armor', slot: 'Armor', sourceFile: 'test', minimumLevel: 1,
+      source: { name: 'Armor of the Amok', type: 'Medium Armor', baseStats: { [snapshot.core.armorField]: 4 },
+        enchantments: [{ name: 'Enhancement Bonus', modifier: 3 }] } }
+    expect(ac()?.total).toBe(17)
+    expect(ac()?.groups.find(g => g.bonusType === 'armor')?.entries.filter(e => e.isEffective)).toHaveLength(1)
+    equipment['Off Hand'] = { id: 'shield', slot: 'Off Hand', sourceFile: 'test', minimumLevel: 1,
+      source: { name: 'Shield', type: 'Shield', baseStats: { [snapshot.core.shieldField]: 2 } } }
+    equipment.Head = { id: 'helm', slot: 'Head', sourceFile: 'test', minimumLevel: 1, source: { name: 'Helm',
+      enchantments: [{ name: 'Armor Class', bonus: 'Shield', modifier: 5 }, { name: 'Armor Class', bonus: 'Deflection', modifier: 1 }] } }
+    expect(ac()?.total).toBe(23)
+  })
   it('scales only effect SP, changes casting abilities with gear, and applies conversions in order', () => {
     const b = build([1879098830, fighter])
     b.abilities.Charisma = 12

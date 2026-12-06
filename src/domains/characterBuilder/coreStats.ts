@@ -467,7 +467,8 @@ function resolveArmor(
   mod: (ability: string) => number,
   bonus: Bonus,
   armor?: DefenseItem,
-  offhand?: DefenseItem
+  offhand?: DefenseItem,
+  typedAC: { armor?: number; shield?: number } = {}
 ) {
   const v = p.values
   const shield = offhand && /shield|buckler|orb/i.test(offhand.type ?? '') ? offhand : undefined
@@ -496,7 +497,8 @@ function resolveArmor(
   const centered = !p.uncentered && !shield && !p.bodyCap && (!armor || cloth || isDocent)
   const centeredAC = centered ? centeredArmor(p, mod) : 0
   const blocking = v.blocking + bonus('Blocking Armor Bonus')
-  const subtotal = v.baseAC + armorAC + shieldAC + dexAC + centeredAC + v.flatAC + bonus('Armor Class')
+  const overlap = Math.min(armorAC, typedAC.armor ?? 0) + Math.min(shieldAC, typedAC.shield ?? 0)
+  const subtotal = v.baseAC + armorAC + shieldAC + dexAC + centeredAC + v.flatAC + bonus('Armor Class') - overlap
   const blockingAC = p.blocking ? blocking : 0
   const armorClass = missing
     ? undefined
@@ -512,7 +514,8 @@ export function resolveCore(
   scores: Record<string, number>,
   bonus: Bonus,
   armor?: DefenseItem,
-  offhand?: DefenseItem
+  offhand?: DefenseItem,
+  typedAC: { armor?: number; shield?: number } = {}
 ) {
   const v = p.values
   const mod = (ability: string) => abilityModifier(scores[ability] ?? 10, v.divisor, v.offset)
@@ -530,5 +533,5 @@ export function resolveCore(
   if (hasKiPool(p))
     maximumKi = convert((v.classKi + abilityKi + v.featKi + v.effectKi + bonus('Maximum Ki')) * negativeFactor)
   else if (!p.mantleOnly) maximumKi = 0
-  return { maximumSP, maximumKi, abilitySP, abilityKi, effectSP, ...resolveArmor(p, mod, bonus, armor, offhand) }
+  return { maximumSP, maximumKi, abilitySP, abilityKi, effectSP, ...resolveArmor(p, mod, bonus, armor, offhand, typedAC) }
 }

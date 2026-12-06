@@ -145,12 +145,15 @@ function applyCoreStats(
       ? { ...item.source, enchantments: effects.map((e) => e.effect) }
       : item.source
   }
+  const acGroups = allTotals.find(s => s.normalizedName === 'armor class')?.groups
+  const typedAC = (type: string) => Math.max(0, acGroups?.find(g => g.bonusType === type)?.effectiveValue ?? 0)
   const result = resolveCore(
     profile,
     Object.fromEntries(abilities.map((a) => [a, total(a)])),
     gearBonus,
     defenseItem('Armor'),
-    defenseItem('Off Hand')
+    defenseItem('Off Hand'),
+    { armor: typedAC('armor'), shield: typedAC('shield') }
   )
   function finish(stat: string, value: number | undefined, source: string) {
     if (value === undefined) {
@@ -167,9 +170,10 @@ function applyCoreStats(
       })
     } else add({ stat, source, value: value - total(stat) })
   }
-  function component(stat: string, source: string, value: number) {
-    add({ stat, source, value })
-    totals.set(normalizeEffectName(stat), total(stat) + value)
+  function component(stat: string, source: string, value: number, bonus?: string) {
+    add({ stat, source, value, bonus })
+    const gain = bonus ? Math.max(0, value - typedAC(bonus.toLowerCase())) : value
+    totals.set(normalizeEffectName(stat), total(stat) + gain)
   }
   const spellStat = 'Maximum Spell Points'
   component(spellStat, 'Class spell point progression', profile.values.classSP)
@@ -189,8 +193,8 @@ function applyCoreStats(
   if (result.armorClass !== undefined) {
     component('Armor Class', 'Base Armor Class', profile.values.baseAC)
     component('Armor Class', 'Dexterity after caps', result.dexAC)
-    component('Armor Class', equipment.Armor?.source.name ?? 'Innate armor', result.armorAC)
-    component('Armor Class', equipment['Off Hand']?.source.name ?? 'Innate shield', result.shieldAC)
+    component('Armor Class', equipment.Armor?.source.name ?? 'Innate armor', result.armorAC, 'Armor')
+    component('Armor Class', equipment['Off Hand']?.source.name ?? 'Innate shield', result.shieldAC, 'Shield')
     component('Armor Class', 'Centered defenses', result.centeredAC)
     if (profile.blocking) component('Armor Class', 'Active blocking', result.blocking)
   }
