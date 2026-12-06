@@ -1,3 +1,4 @@
+import { getEssenceCraftedGearPlannerItems } from './essenceCrafting'
 import { combinedLoadoutEffects } from './importedCharacter'
 import { percentModifier } from './effectAmounts'
 import { comparisonRows, statValue } from './loadoutComparison'
@@ -84,6 +85,13 @@ describe('Gear Planner equipped effect sources', () => {
     const slots = { head: { 0: gem } }
     expect(collectEquippedEffects(equipped(head), slots)).toHaveLength(1)
     expect(collectEquippedEffects(equipped(head, bow), slots)).toEqual([])
+    for (const weapon of getEssenceCraftedGearPlannerItems('Main Hand', 1)) {
+      const loadout = equipped(head, weapon)
+      const isMelee = weapon.essenceCrafting?.kind === 'weapon-melee'
+      expect(collectEquippedEffects(loadout, slots)).toHaveLength(isMelee ? 1 : 0)
+      const rangedGem = { ...gem, effectsAdded: [{ name: 'Ranged DC', modifier: 2, attackForms: ['ranged'] }] }
+      expect(collectEquippedEffects(loadout, { head: { 0: rangedGem } })).toHaveLength(isMelee ? 0 : 1)
+    }
     expect(collectEquippedEffects(equipped(head), { head: { 0: { ...gem, slotTypes: ['Moon'] } } })).toEqual([])
   })
 
