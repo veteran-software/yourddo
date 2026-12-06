@@ -175,6 +175,15 @@ describe('Gear Planner setup serialization', () => {
     >
     const restored = restorePersistedGearPlannerState(parsePersistedGearPlannerState(exported), catalog).state.setups[0]
     expect(restored.importedCharacter).toEqual(snapshot)
+    const legacy = { ...snapshot, issues: [{ level: 1, selection: 'Unknown feat', reason: 'Invalid past life 987654321' }],
+      modifiers: [...snapshot.modifiers, { stat: 'Stat 268444444 (%)', value: 1, source: 'Saved feat' }]
+    }
+    const repaired = parsePersistedGearPlannerState({ ...exported, setups: [
+      { ...exported.setups[0], importedCharacter: legacy }
+    ] }).setups[0].importedCharacter
+    expect(repaired?.modifiers).toEqual(snapshot.modifiers)
+    expect(repaired?.issues?.[0].reason).toMatch(/Past Lives.*refresh/)
+    expect(JSON.stringify(repaired)).not.toMatch(/268444444|987654321|Unknown feat/)
     expect(read(restored).get('Constitution')?.amount).toBe(20)
     expect(read(restored).get('Maximum Hit Points')?.amount).toBe(217)
     expect(read(restored).get('Save: Fortitude')?.amount).toBe(5)

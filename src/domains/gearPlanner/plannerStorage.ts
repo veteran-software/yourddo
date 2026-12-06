@@ -436,6 +436,23 @@ const parseSelectedCrafts = (value: unknown, path: string) => {
   })
 }
 
+function restoreCharacterLabels(snapshot: ImportedCharacter): ImportedCharacter {
+  const issues = snapshot.issues?.map(saved => {
+    const issue = saved.selection && /\bUnknown (?:feat|spell|skill|tree selection|stance|destiny)\b/.test(saved.selection)
+      ? { ...saved, selection: undefined } : saved
+    if (/^Invalid past life \d+$/.test(issue.reason))
+      return { ...issue, reason: 'Review the saved selection in Past Lives, then refresh this character.' }
+    if (/^(?:Requires|Excludes|Conflicts with)\b.*\b\d{8,}\b/.test(issue.reason))
+      return { ...issue, reason: 'Review this prerequisite in the Character Builder, then refresh this character.' }
+    return issue
+  })
+  return {
+    ...snapshot,
+    issues,
+    modifiers: snapshot.modifiers.filter(modifier => !/^Stat (?:\d+|undefined)(?:$| \()/.test(modifier.stat))
+  }
+}
+
 const parseSetup = (
   value: unknown,
   index: number,
@@ -453,7 +470,7 @@ const parseSetup = (
   const maximumLevel = requiredLevel(record.maximumLevel, `${path}.maximumLevel`)
   if (minimumLevel > maximumLevel) throw new InvalidGearPlannerStateError(`${path} has an invalid level range`)
   return {
-    ...(importedCharacter && { importedCharacter }),
+    ...(importedCharacter && { importedCharacter: restoreCharacterLabels(importedCharacter) }),
     troveServer: typeof record.troveServer === 'string' ? record.troveServer : /^trove-equipped:\["([a-z]+)",/i.exec(id)?.[1],
     id,
     name,
