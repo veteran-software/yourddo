@@ -1,7 +1,10 @@
+import { getTroveOwners, serializeTroveInventory, readTroveInventory } from './trove'
+import { farmingList } from './farming'
+import { createGearPlannerSetup } from './setups'
 import { createDefaultGearPlannerState } from './setups'
 import { addTroveLoadouts, resolveTroveLoadouts } from './troveLoadouts'
 import { normalizeGearPlannerSources } from './normalize'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { replaceScannedEquipment, importTroveV5, readPendingTroveEquipped } from './troveV5'
 
 const snapshot = (name: string, data: unknown) => new File([JSON.stringify(data)], name)
@@ -188,10 +191,25 @@ it('uses reported enchantments to identify same-level variants and retains genui
   }))
   const data = normalizeGearPlannerSources([{ fileName: 'trinket.json', records }], [])
   async function resolve(effects: string[]) {
-    const { equipped } = await importTroveV5([snapshot('hero-inventory.json', { Name: 'Finch', Inventory: [{
+    const { equipped, inventory } = await importTroveV5([snapshot('hero-inventory.json', { Name: 'Finch', Inventory: [{
       Name: name, Container: 'Equipped', MinimumLevel: 20, EquipsTo: ['Trinket'],
       Effects: effects.map(Name => ({ Name }))
     }] })])
+    const saved = serializeTroveInventory(inventory, new Date().toISOString())
+    vi.stubGlobal('localStorage', { getItem: () => saved })
+    try {
+      const restored = readTroveInventory()
+      const [one, two] = data.itemsBySlot.Trinket
+      const known = effects.includes('skill: use magic device')
+      expect([one, two].map(item => Boolean(getTroveOwners(restored, item)))).toEqual([known, false])
+      const setup = createGearPlannerSetup('test', 'Variant')
+      expect([one, two].map(item => {
+        setup.equipment.Trinket = item
+        return farmingList(setup, restored, 'Finch')[0].status
+      })).toEqual(known ? ['Owned', 'Farm'] : ['Check', 'Check'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
     return resolveTroveLoadouts(equipped, data)
   }
   const match = await resolve(['True Seeing', 'skill: use magic device', 'Other bonus'])

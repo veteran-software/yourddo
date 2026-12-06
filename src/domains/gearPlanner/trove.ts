@@ -1,3 +1,4 @@
+import { catalogIdentity, matchingVariantIds } from './troveVariants'
 import type { GearPlannerItem } from './gearPlanner.types'
 
 export const troveStorageKey = 'yourddo:gear-planner:trove-items'
@@ -8,6 +9,7 @@ export type TroveInventory = ReadonlyMap<string, readonly string[]>
 export interface TroveHolding {
   minimumLevel?: number
   installedAugments?: string[]
+  effectNames?: string[]
   location: string
   character: string
   quantity: number
@@ -37,7 +39,8 @@ export class TroveSnapshot extends Map<string, string[]> {
     quantity: number,
     binding: unknown,
     minimumLevel?: number,
-    installedAugments?: string[]
+    installedAugments?: string[],
+    effectNames?: string[]
   ) {
     const key = itemKey(name)
     addTroveOwner(this, key, location)
@@ -52,10 +55,11 @@ export class TroveSnapshot extends Map<string, string[]> {
         h.character === owner &&
         h.binding === restriction &&
         h.minimumLevel === minimumLevel &&
+        JSON.stringify(h.effectNames) === JSON.stringify(effectNames) &&
         JSON.stringify(h.installedAugments) === JSON.stringify(installedAugments)
     )
     if (match) match.quantity += quantity
-    else entries.push({ location, character: owner, quantity, binding: restriction, minimumLevel, installedAugments })
+    else entries.push({ location, character: owner, quantity, binding: restriction, minimumLevel, installedAugments, effectNames })
     this.holdings.set(key, entries)
   }
 }
@@ -97,8 +101,12 @@ export function serializeTroveInventory(inventory: TroveInventory, importedAt: s
 
 export function troveLevelMatch(holding: TroveHolding, item?: GearPlannerItem) {
   if (!item) return 'match'
-  if (holding.minimumLevel === undefined) return item.hasLevelVariants ? 'unknown' : 'match'
-  return holding.minimumLevel === item.minimumLevel ? 'match' : 'different'
+  if (holding.minimumLevel === undefined && item.hasLevelVariants) return 'unknown'
+  if (holding.minimumLevel !== undefined && holding.minimumLevel !== item.minimumLevel) return 'different'
+  if (!item.sameLevelVariants) return 'match'
+  const candidates = matchingVariantIds(item.sameLevelVariants, holding.effectNames)
+  if (!candidates.includes(catalogIdentity(item))) return 'different'
+  return candidates.length === 1 ? 'match' : 'unknown'
 }
 
 export function getTroveOwners(inventory: TroveInventory, entry: string | GearPlannerItem) {
@@ -109,7 +117,7 @@ export function getTroveOwners(inventory: TroveInventory, entry: string | GearPl
       const matches = holdings.filter((h) => troveLevelMatch(h, entry) === 'match')
       return matches.length ? [...new Set(matches.map((h) => h.location).filter(Boolean))] : undefined
     }
-    if (entry.hasLevelVariants) return undefined
+    if (entry.hasLevelVariants || entry.sameLevelVariants) return undefined
   }
   return inventory.get(key)
 }
@@ -149,6 +157,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isHolding(h: unknown): h is TroveHolding {
   return (
     isRecord(h) &&
+    (h.effectNames === undefined || (Array.isArray(h.effectNames) && h.effectNames.every(name => typeof name === 'string'))) &&
     (h.installedAugments === undefined ||
       (Array.isArray(h.installedAugments) && h.installedAugments.every((name) => typeof name === 'string'))) &&
     typeof h.location === 'string' &&

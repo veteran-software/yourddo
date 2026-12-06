@@ -164,7 +164,8 @@ function collectItems(
       Quantity ?? 1,
       Binding,
       minimumLevel,
-      modifications.slottedAugments?.map((augment) => augment.name)
+      modifications.slottedAugments?.map((augment) => augment.name),
+      modifications.effectNames
     )
   }
 }

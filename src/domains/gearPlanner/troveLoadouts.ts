@@ -1,3 +1,4 @@
+import { catalogIdentity, catalogVariants, matchingVariantIds } from './troveVariants'
 import {
   gearPlannerCharacterSlots,
   type GearPlannerData,
@@ -38,25 +39,6 @@ const slots = new Map<string, GearPlannerSlot>([
   ['shield', 'Off Hand'],
   ['orb', 'Off Hand']
 ])
-
-function catalogIdentity(item: GearPlannerItem) {
-  const { catalogId, suppressedPowerRecipeId, pageTitle, name } = item.source
-  if (catalogId !== undefined) return 'item:' + String(catalogId)
-  if (suppressedPowerRecipeId !== undefined) return 'suppressed-power:' + String(suppressedPowerRecipeId)
-  return JSON.stringify([item.sourceFile, pageTitle ?? name, item.minimumLevel])
-}
-
-function matchReportedEffects(candidates: GearPlannerItem[], reported: readonly string[] = []) {
-  if (!reported.length || new Set(candidates.map(catalogIdentity)).size <= 1) return candidates
-  const variants = candidates.map(item => ({
-    item,
-    effects: new Set(item.source.enchantments?.map(effect => nameKey(effect.name)))
-  }))
-  // Ignore socket and upgrade effects that occur on none of the catalog bases.
-  const evidence = reported.map(nameKey).filter(effect => variants.some(variant => variant.effects.has(effect)))
-  const consistent = variants.filter(variant => evidence.every(effect => variant.effects.has(effect)))
-  return consistent.length ? consistent.map(variant => variant.item) : candidates
-}
 
 interface EquippedLoadout extends Pick<GearPlannerSelectionState, 'equipment' | 'slottedAugments'> {
   character: string
@@ -193,7 +175,8 @@ export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], dat
         report(name, 'Trove reports ML ' + String(minimumLevel) + '. Available catalog levels: ' + levels.join(', '))
         return []
       }
-      const candidates = matchReportedEffects(levelMatches, row.effectNames)
+      const ids = matchingVariantIds(catalogVariants(levelMatches), row.effectNames)
+      const candidates = levelMatches.filter(item => ids.includes(catalogIdentity(item)))
       if (new Set(candidates.map(catalogIdentity)).size !== 1) {
         report(
           name,

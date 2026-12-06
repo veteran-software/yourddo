@@ -1,3 +1,4 @@
+import { catalogIdentity } from './troveVariants'
 import { enabledOwners, ownerSlots } from './character'
 import type { GearPlannerSetup } from './setups'
 import { inventoryForServer, legacyTroveCharacter, troveLevelMatch, TroveSnapshot, type TroveHolding, type TroveInventory } from './trove'
@@ -145,7 +146,7 @@ function equippedNeeds(setup: GearPlannerSetup, inventory: TroveInventory, targe
   const installed: FarmTask[] = []
   const needs = new Map<string, Need>()
   function add(name: string, use: string, filigree = false, item?: GearPlannerItem) {
-    const key = JSON.stringify([name.trim().toLowerCase(), item?.minimumLevel])
+    const key = JSON.stringify([name.trim().toLowerCase(), item?.minimumLevel, item?.sameLevelVariants && catalogIdentity(item)])
     const existing = needs.get(key)
     if (existing) {
       existing.uses.push(use)
@@ -202,23 +203,22 @@ export function farmingList(
   for (const [name, group] of byName) {
     if (names && !names.has(name)) continue
     const holdings = inventory instanceof TroveSnapshot ? inventory.holdings.get(name) : undefined
-    const unknown = holdings?.filter((h) => h.minimumLevel === undefined)
+    const unknown = holdings?.filter(h => group.every(need => troveLevelMatch(h, need.item) === 'unknown'))
     if (
       group.length < 2 ||
-      !group.every((need) => need.item?.hasLevelVariants) ||
       !unknown?.some((h) => troveHoldingAvailability(h, target) !== 'bound')
     ) {
       for (const need of group) tasks.push(...farmingTasks(name, need, inventory, target, used, holdings))
       continue
     }
     // Match known versions first, then share the unverified stock among all remaining needs.
-    const known = holdings?.filter((h) => h.minimumLevel !== undefined)
+    const known = holdings?.filter(h => !unknown.includes(h))
     const exact = group.flatMap((need) => farmingTasks(name, need, inventory, target, used, known))
     tasks.push(...exact.filter((task) => task.status !== 'Farm'))
     const missing = exact.filter((task) => task.status === 'Farm')
     if (!missing.length) continue
     const versions = missing.flatMap((task) =>
-      task.uses.map((slot) => slot + ' (ML ' + String(task.minimumLevel) + ')')
+      task.uses.map((slot) => task.minimumLevel === undefined ? slot : slot + ' (ML ' + String(task.minimumLevel) + ')')
     )
     const pooled = farmingTasks(name, { ...group[0], uses: versions }, inventory, target, used, unknown)
     for (const task of pooled) {
@@ -251,7 +251,7 @@ function farmingTasks(
   need: Need,
   inventory: TroveInventory,
   target: string,
-  used: ReadonlyMap<TroveHolding, number>,
+  used: Map<TroveHolding, number>,
   holdings: TroveHolding[] | undefined
 ) {
   const tasks: FarmTask[] = []
@@ -301,12 +301,14 @@ function farmingTasks(
           blocked.push(h.location + ' · Character-bound')
           continue
         }
+        const allocated = Math.min(remaining, quantity)
+        used.set(h, (used.get(h) ?? 0) + allocated)
         task(
           status,
           h.location || 'Location unavailable',
-          Math.min(remaining, quantity),
+          allocated,
           level === 'unknown'
-            ? ['Verify the minimum level in Trove.']
+            ? [need.item?.sameLevelVariants ? 'Verify the item version in Trove.' : 'Verify the minimum level in Trove.']
             : status === 'Check'
               ? ['Verify owner or binding in Trove.']
               : []
