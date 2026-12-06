@@ -100,6 +100,7 @@ export function savedCharacters() {
 export function useBuildLibrary() {
   const [library, setLibrary] = useState<Library>(empty),
     [notice, setNotice] = useState('')
+  const [writeFailed, setWriteFailed] = useState(false)
   const [unreadableCount, setUnreadableCount] = useState(0)
   const [damagedRaw, setDamagedRaw] = useState<string | null>(null)
   function decode(raw: string | null) {
@@ -161,9 +162,11 @@ export function useBuildLibrary() {
       setUnreadableCount(unreadable.length)
       draft.current = next.library
       setLibrary(next.library)
+      setWriteFailed(false)
       setNotice(next.message || mergeNotice.current)
       mergeNotice.current = ''
     } catch {
+      setWriteFailed(true)
       setNotice(saveFailed)
     }
   }
@@ -181,6 +184,7 @@ export function useBuildLibrary() {
       setLibrary(next)
       setUnreadableCount(0)
       setDamagedRaw(null)
+      setWriteFailed(false)
       setNotice('Character library recovered.')
     }
     if (navigator.locks) await navigator.locks.request(key, replace)
@@ -190,6 +194,7 @@ export function useBuildLibrary() {
     // Keep the read, reconciliation and write in one cross-tab critical section.
     if (navigator.locks)
       void navigator.locks.request(key, persist).catch(() => {
+        setWriteFailed(true)
         setNotice(saveFailed)
       })
     else persist()
@@ -244,6 +249,6 @@ export function useBuildLibrary() {
     removeCharacter,
     notice,
     setNotice,
-    retrySave: notice === saveFailed ? retrySave : undefined
+    retrySave: writeFailed ? retrySave : undefined
   }
 }

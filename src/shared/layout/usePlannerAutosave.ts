@@ -16,17 +16,6 @@ export function usePlannerAutosave<T>(value: T | null, save: (value: T) => boole
     if (value !== null) void autosave(value)
   }, [value])
 
-  useEffect(() => {
-    if (!saveFailed) return
-    const beforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-    }
-    window.addEventListener('beforeunload', beforeUnload)
-    return () => {
-      window.removeEventListener('beforeunload', beforeUnload)
-    }
-  }, [saveFailed])
-
   return {
     saveFailed,
     retrySave: () => {

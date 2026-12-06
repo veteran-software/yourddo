@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import CharacterBuilderPage from './CharacterBuilderPage'
+import { savedCharacters } from './library'
 import { newBuild } from './model'
 import { FeaturePanels, ModifierPanel } from './SheetPanels'
 
@@ -287,4 +289,33 @@ it('recovers a damaged library only after confirming a valid imported character'
       characters: [{ build: { name: 'Restored Fighter' } }]
     })
   })
+})
+
+it('preserves a character after canceled navigation and releases the guard after retry', async () => {
+  const user = userEvent.setup()
+  localStorage.setItem(key, JSON.stringify({ ...newBuild(), name: 'Fighter', supremeTome: 8 }))
+  const router = createMemoryRouter([
+    { path: '/builder', element: <CharacterBuilderPage /> },
+    { path: '/', element: <p>Home</p> }
+  ], { initialEntries: ['/', '/builder'] })
+  render(<MantineProvider env='test'><RouterProvider router={router} /></MantineProvider>)
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('Storage full') })
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  try {
+    await user.click(screen.getByRole('button', { name: 'Reset build' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset build' }))
+    const retry = await screen.findByRole('button', { name: 'Retry save' })
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+    await act(() => router.navigate(-1))
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(router.state.location.pathname).toBe('/builder')
+    await user.click(retry)
+    expect(savedCharacters()[0].build.supremeTome).toBe(newBuild().supremeTome)
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+    await act(() => router.navigate(-1))
+    expect(router.state.location.pathname).toBe('/')
+  } finally {
+    write.mockRestore()
+    confirm.mockRestore()
+  }
 })

@@ -1,3 +1,4 @@
+import { PlannerNavigationGuard } from '../../shared/layout/PlannerEditActions'
 import { keyedEntries } from '../../shared/ui/keyedEntries'
 import {
   ActionIcon,
@@ -849,7 +850,8 @@ export default function CharacterBuilderPage() {
                 not be opened. The original data is still in this browser.
               </Alert>
             )}
-            {notice && (
+            {retrySave && <PlannerNavigationGuard />}
+            {(notice || retrySave) && (
               <Alert color='yellow'>
                 {notice}
                 {damagedRaw !== null && (
