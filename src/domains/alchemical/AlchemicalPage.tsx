@@ -17,7 +17,7 @@ import {
 } from '@mantine/core'
 import { IconChecklist, IconFlask, IconRestore, IconShare, IconSparkles } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import RecipeSelect from '../../shared/items/RecipeSelect'
 import IngredientStock from '../../shared/items/IngredientStock'
 import { createCraftingSelection } from '../../shared/layout/craftingSession'
@@ -71,8 +71,12 @@ function Costs({ costs, showStock = false }: { costs: AlchemicalCost[]; showStoc
   )
 }
 
+const familyBases = (data: AlchemicalData, family: Selection['family']) =>
+  data.bases.filter(item => item.family === family).sort((a, b) => a.name.localeCompare(b.name))
+
 function AlchemicalWorkspace({ data }: { data: AlchemicalData }) {
-  const { search } = useLocation()
+  const { search, hash } = useLocation()
+  const navigate = useNavigate()
   const [selection, setSelection] = useSelection()
   const [linkWarning, setLinkWarning] = useState<string>()
   const [appliedQuery, setAppliedQuery] = useState('')
@@ -83,9 +87,17 @@ function AlchemicalWorkspace({ data }: { data: AlchemicalData }) {
     if (linked?.selection) setSelection(linked.selection)
   }
   const [checklist, setChecklist] = useState('materials')
-  const bases = data.bases
-    .filter((item) => item.family === selection.family)
-    .sort((a, b) => a.name.localeCompare(b.name))
+  const bases = familyBases(data, selection.family)
+  function editSelection(next: Selection) {
+    setSelection(next)
+    const params = new URLSearchParams(search)
+    if (!['build', 'base', 'recipes'].some(key => params.has(key))) return
+    const choices = familyBases(data, next.family)
+    const item = choices.find(entry => entry.id === next.baseId) ?? choices[0]
+    if (!item) return
+    const { selected } = resolveAlchemicalPlan(data, item, next.recipes)
+    void navigate(alchemicalPlanPath(item.id, selected.map(recipe => recipe.id), search) + hash, { replace: true })
+  }
   const base = bases.find((item) => item.id === selection.baseId) ?? bases[0]
   const plan = base && resolveAlchemicalPlan(data, base, selection.recipes)
   function choose(stage: AlchemicalStage, id: string | null) {
@@ -94,7 +106,7 @@ function AlchemicalWorkspace({ data }: { data: AlchemicalData }) {
     const { selected } = resolveAlchemicalPlan(data, base, candidate)
     const recipes: Selection['recipes'] = {}
     for (const recipe of selected) recipes[recipe.stage] = recipe.id
-    setSelection({ ...selection, recipes })
+    editSelection({ ...selection, recipes })
   }
   const ids = plan?.selected.map((recipe) => recipe.id) ?? []
   const permalink = base ? new URL(alchemicalPlanPath(base.id, ids), window.location.origin).href : ''
@@ -135,7 +147,7 @@ function AlchemicalWorkspace({ data }: { data: AlchemicalData }) {
               jsonImport={{
                 label: 'Paste Alchemical JSON',
                 load: (text) => {
-                  setSelection(importAlchemicalPlan(text, data))
+                  editSelection(importAlchemicalPlan(text, data))
                   return 'Alchemical build loaded.'
                 }
               }}
@@ -184,7 +196,7 @@ function AlchemicalWorkspace({ data }: { data: AlchemicalData }) {
                         { value: 'legendary', label: 'Legendary' }
                       ]}
                       onChange={(family) => {
-                        setSelection({
+                        editSelection({
                           family: family === 'legendary' ? 'legendary' : 'original',
                           baseId: null,
                           recipes: {}
@@ -200,7 +212,7 @@ function AlchemicalWorkspace({ data }: { data: AlchemicalData }) {
                     data={bases.map((item) => ({ value: String(item.id), label: item.name }))}
                     nothingFoundMessage='No matching equipment'
                     onChange={(id) => {
-                      setSelection({ ...selection, baseId: Number(id), recipes: {} })
+                      editSelection({ ...selection, baseId: Number(id), recipes: {} })
                     }}
                   />
                   {base && (
@@ -224,7 +236,7 @@ function AlchemicalWorkspace({ data }: { data: AlchemicalData }) {
                           variant='subtle'
                           leftSection={<IconRestore size={14} />}
                           onClick={() => {
-                            setSelection({ ...selection, recipes: {} })
+                            editSelection({ ...selection, recipes: {} })
                           }}
                         >
                           Clear bindings

@@ -12,9 +12,13 @@ export interface Selection {
   recipes: AlchemicalSelection
 }
 
-export function alchemicalPlanPath(baseId: number, ids: readonly number[]) {
+export function alchemicalPlanPath(baseId: number, ids: readonly number[], search = '') {
   const build = btoa([baseId, ...ids].join(',')).replace(/=+$/, '')
-  return '/alchemical?build=1.' + build
+  const params = new URLSearchParams(search)
+  params.delete('base')
+  params.delete('recipes')
+  params.set('build', '1.' + build)
+  return '/alchemical?' + params.toString()
 }
 
 function restore(data: AlchemicalData, base: AlchemicalBase, ids: number[]) {
