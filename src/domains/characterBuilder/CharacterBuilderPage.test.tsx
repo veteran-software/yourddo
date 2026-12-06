@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { Picker } from './controls'
 import CharacterBuilderPage from './CharacterBuilderPage'
 import { savedCharacters } from './library'
 import { newBuild } from './model'
@@ -31,6 +32,19 @@ beforeEach(() => {
       disconnect = vi.fn()
     }
   )
+})
+
+it('distinguishes duplicate picker names by group while selecting their original records', async () => {
+  const user = userEvent.setup()
+  const pick = vi.fn()
+  render(<MantineProvider env='test'><Picker label='Class' id={null} onPick={pick} items={[
+    { group: 'Standard Classes', items: [{ id: 123456789, name: 'Twin' }] },
+    { group: 'Archetypes', items: [{ id: 987654321, name: 'Twin' }] }
+  ]} /></MantineProvider>)
+  await user.click(screen.getByRole('combobox', { name: 'Class' }))
+  expect(screen.getByRole('option', { name: 'Twin · Standard Classes' })).toBeTruthy()
+  await user.click(screen.getByRole('option', { name: 'Twin · Archetypes' }))
+  expect(pick).toHaveBeenCalledWith(987654321)
 })
 
 it('requires confirmation and resets only the active saved build in place', async () => {

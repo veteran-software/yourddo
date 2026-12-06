@@ -68,7 +68,7 @@ export function Creation({
               disabled={b.iconicId !== null}
               items={[...data.races.values()]
                 .filter((r) => b.iconicId !== null || !r.iconicClassId)
-                .map((r) => ({ ...r, iconId: r.maleIconId ?? r.femaleIconId }))}
+                .map((r) => ({ ...r, iconId: r.maleIconId ?? r.femaleIconId, variant: r.iconicClassId ? data.classes.get(r.iconicClassId)?.name : 'Standard race' }))}
               onPick={(raceId) => {
                 update({ raceId })
               }}
