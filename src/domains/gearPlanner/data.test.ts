@@ -1,3 +1,4 @@
+import { referenceSets } from '../setReference/sets'
 import { catalogWeaponTypes, changeClasses, characterAllowsItem, classNames, defaultCharacter } from './character'
 import { describe, expect, it, vi } from 'vitest'
 import * as datasets from '../../shared/data/loadDataset'
@@ -651,6 +652,11 @@ describe('Gear Planner production CDN validation', () => {
     })
     try {
       const [data, rings] = await Promise.all([loadGearPlannerData(), loadIncrediblePotentialData()])
+      const might = referenceSets(data).find(set => set.name === "Slave Lord's Might")
+      for (const name of ["Executioner's Helm", 'Hardened Hide Helm']) {
+        const member = might?.members.find(piece => piece.name === name && piece.level === 8)
+        expect(member?.sources).toContain('Head · Slave Lords set')
+      }
       verifyHeroismUpgrades(data)
       const dinosaur = await loadDinosaurBoneData()
       expect(dinosaur.items.some(({ setBonus }) => setBonus?.length)).toBe(true)

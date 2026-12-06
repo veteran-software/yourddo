@@ -35,9 +35,8 @@ export function candidateSetDetails(item: GearPlannerItem, data?: Partial<Pick<G
       : []
   const choices = craftGroups.flatMap((group) => group.sets)
   // The Gem's rolls already correct the four mislabeled Legendary desert sets.
-  if (gem) return { sets: [...new Set(choices)], craftGroups }
-  const memberships = (setBonus ?? []).map((set) => set.name)
-  return { sets: [...new Set([...memberships, ...choices])], craftGroups }
+  const baseSets = gem ? [] : (setBonus ?? [])
+  return { sets: [...new Set([...baseSets.map(set => set.name), ...choices])], baseSets, craftGroups }
 }
 
 export function createCandidateComparison(sources: readonly GearPlannerEffectSource[]) {
