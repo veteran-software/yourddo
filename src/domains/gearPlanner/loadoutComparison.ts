@@ -30,6 +30,7 @@ interface Value {
   label?: string
   item?: GearPlannerItem
   text: string
+  requiresTraining?: boolean
   amount?: number
   unit?: string
   rounding?: 'round' | 'trunc'
@@ -37,7 +38,7 @@ interface Value {
 type Entries = Map<string, Value>
 
 export function statValue(effect: GearPlannerEffectSummary, signed = false): Value {
-  if (effect.requiresTraining) return { text: 'Requires training' }
+  if (effect.requiresTraining) return { text: 'Requires training', requiresTraining: true }
   const active = effect.groups.flatMap((g) => g.entries.filter((e) => e.isEffective).map((e) => e.effect))
   const modifiers = active.map((e) => String(e.modifier ?? '').trim())
   const units = new Set(
@@ -239,6 +240,10 @@ export function comparisonRows(before: Entries, after: Entries) {
         delta = formatAmount(difference, b?.unit ?? a?.unit, true)
         if (difference > 0) direction = 'gain'
         else if (difference < 0) direction = 'loss'
+      }
+      if ((a?.requiresTraining && !b) || (b?.requiresTraining && !a)) {
+        delta = '—'
+        direction = 'unavailable'
       }
       const showLevel = a?.item && b?.item && a.text === b.text && a.item.minimumLevel !== b.item.minimumLevel
       return {

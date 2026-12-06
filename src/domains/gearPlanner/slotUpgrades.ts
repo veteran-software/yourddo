@@ -33,7 +33,7 @@ export interface SlotReplacement {
 // Measure only the contribution that disappears when this slot is emptied.
 // For example, losing +12 with an overlapping +11 costs one point.
 function incumbentContributions(before: Snapshot, empty: Snapshot) {
-  return comparisonRows(empty.Stats, before.Stats).filter((row) => row.changed)
+  return comparisonRows(empty.Stats, before.Stats).filter((row) => row.changed && row.direction !== 'unavailable')
 }
 
 function retainedShare(contributions: Changes, before: Snapshot, empty: Snapshot, after: Snapshot) {
@@ -91,7 +91,7 @@ export function* findSlotReplacements(
     if (next === setup) return
     const augments = recommend(item)
     const after = snapshot(applyRecommendedAugments({ ...setup, ...next }, item, data.reforging, augments))
-    const changes = comparisonRows(before.Stats, after.Stats).filter((row) => row.changed)
+    const changes = comparisonRows(before.Stats, after.Stats).filter((row) => row.changed && row.direction !== 'unavailable')
     // A new numeric penalty can appear as an added row. Use its signed delta.
     const isGain = (row: Changes[number]) => row.delta.startsWith('+') || row.delta === 'Gained'
     const gains = changes.filter(isGain)

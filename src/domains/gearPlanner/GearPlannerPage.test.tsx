@@ -1638,6 +1638,23 @@ describe('GearPlannerPage', () => {
     ).toEqual([0, 1])
   })
 
+  it('scores only usable skill changes when finding replacements', () => {
+    const key = item('key', 'Trinket', 'Skeleton Key', 7, [{ name: 'Skill: Open Lock', modifier: 7 }])
+    const gem = item('gem', 'Trinket', 'Gem', 7, [{ name: 'Jump', modifier: 3 }])
+    const setup = createGearPlannerSetup('a', 'Fighter')
+    setup.importedCharacter = { name: 'Fighter', classes: 'Fighter 7', level: 7, skipped: 0, modifiers: [], abilityModifiers: [], untrainedSkills: ['Skill: Open Lock'] }
+    const catalog = dataWithItems([key, gem])
+    const rows = () => [...findSlotReplacements(setup, 'Trinket', catalog, essenceData)].filter(r => r !== undefined)
+    expect(rows().map(r => r.item.id)).toEqual(['gem'])
+    setup.equipment.Trinket = key
+    expect(rows()).toMatchObject([{ group: 'Straight upgrade', losses: [], comparable: false }])
+    const stats = loadoutSnapshot(setup, 'Character', catalog, essenceData).Stats
+    expect(comparisonRows(new Map(), stats)).toContainEqual(expect.objectContaining({ after: 'Requires training', delta: '—' }))
+    setup.equipment.Trinket = null
+    setup.importedCharacter.untrainedSkills = []
+    expect(rows().map(r => r.item.id)).toEqual(['key', 'gem'])
+  })
+
   it('compares same-slot replacements against overlapping bonuses and preserves unique effect losses', () => {
     const stat = (name: string, modifier: number) => ({ name, modifier, bonus: 'Enhancement' })
     const host = item('gloves', 'Hands', 'Original gloves', 10, [stat('Strength', 12), { name: 'Ghostly' }])
