@@ -368,6 +368,24 @@ describe('SagaTrackerPage', () => {
     expect(screen.getAllByRole('checkbox', { name: /^Mark quest / })).toHaveLength(2)
   })
 
+  it.each([true, false])('respects a reset decision during import (confirmed %s)', async (confirmed) => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('Heroic Adventure')
+    const pending = Promise.withResolvers<string>()
+    fireEvent.change(screen.getByLabelText('Import Saga Tracker backup'), {
+      target: { files: [{ text: () => pending.promise }] }
+    })
+    await user.click(screen.getByRole('button', { name: 'Reset Progress' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: confirmed ? 'Reset Progress' : 'Cancel' }))
+    await act(async () => {
+      pending.resolve(JSON.stringify({ version: 2, items: [], questDoneAt: { alpha: 20, beta: 20 }, turnedInAt: {} }))
+      await pending.promise
+    })
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' }).checked).toBe(!confirmed)
+    expect(screen.getByText(confirmed ? /progress was reset/ : /backup imported/)).toBeTruthy()
+  })
+
   it('imports a valid backup and rejects malformed data without applying it', async () => {
     renderPage()
     await screen.findByText('Heroic Adventure')

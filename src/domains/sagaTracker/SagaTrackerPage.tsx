@@ -463,6 +463,8 @@ const SagaTrackerPage = () => {
               onClick={() => {
                 if (data) {
                   replaceProgress.current = true
+                  ++importRequest.current
+                  if (importInputRef.current) importInputRef.current.value = ''
                   const reset = resetProgress(data.sagas)
                   setSagaStatus(reset.sagaStatus)
                   setQuestDoneAt(reset.questDoneAt)
