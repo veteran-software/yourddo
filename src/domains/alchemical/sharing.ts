@@ -1,3 +1,4 @@
+import { encodeCraftingChoices, decodeCraftingChoices } from '../../shared/serialization/craftingLink'
 import {
   alchemicalStages,
   resolveAlchemicalPlan,
@@ -13,11 +14,10 @@ export interface Selection {
 }
 
 export function alchemicalPlanPath(baseId: number, ids: readonly number[], search = '') {
-  const build = btoa([baseId, ...ids].join(',')).replace(/=+$/, '')
   const params = new URLSearchParams(search)
   params.delete('base')
   params.delete('recipes')
-  params.set('build', '1.' + build)
+  params.set('build', encodeCraftingChoices(baseId, ids))
   return '/alchemical?' + params.toString()
 }
 
@@ -54,17 +54,10 @@ export function linkedSelection(
   let ids = legacyIds ? legacyIds.split(',').map(Number) : []
   const build = params.get('build')
   if (build !== null) {
-    const token = /^1\.([A-Za-z0-9]+)$/.exec(build)?.[1]
-    if (!token) return invalid
-    try {
-      const decoded = atob(token)
-      if (!/^\d+(,\d+)*$/.test(decoded)) return invalid
-      const [base, ...recipes] = decoded.split(',')
-      baseId = base
-      ids = recipes.map(Number)
-    } catch {
-      return invalid
-    }
+    const decoded = decodeCraftingChoices(build)
+    if (!decoded) return invalid
+    baseId = String(decoded.base)
+    ids = decoded.recipes
   }
   if (ids.length > alchemicalStages.length || !ids.every(Number.isSafeInteger)) return invalid
   const base = data.bases.find((entry) => String(entry.id) === baseId)

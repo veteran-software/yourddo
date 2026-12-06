@@ -71,7 +71,8 @@ function ThunderWorkspace({ data }: Readonly<{ data: ThunderData }>) {
   function editSelection(next: { baseId: number; recipes: ThunderSelection }) {
     setSelection(next)
     const linkedBase = data.bases.get(next.baseId)
-    if (!linkedBase || !new URLSearchParams(search).has('base')) return
+    const params = new URLSearchParams(search)
+    if (!linkedBase || !(params.has('base') || params.has('build'))) return
     const recipes = resolveThunderPlan(linkedBase, next.recipes).selected.map(recipe => recipe.id)
     void navigate(thunderPlanPath(next.baseId, recipes, search) + hash, { replace: true })
   }
