@@ -9,7 +9,7 @@ import {
   recommendationStats
 } from './augmentRecommendations'
 import { skillObjective } from './statObjectives'
-import { equipGearPlannerItem, type GearPlannerCandidate, type GearPlannerEquipment } from './planner'
+import { conflictsWithExclusiveItem, hasOtherGearPlannerMinorArtifact, equipGearPlannerItem, type GearPlannerCandidate, type GearPlannerEquipment } from './planner'
 import { combinedLoadoutEffects } from './importedCharacter'
 import { slotOwner } from './character'
 import type { GearPlannerEffectSource } from './effects'
@@ -65,6 +65,11 @@ export function focusSummary(changes: FocusChange[]) {
 }
 
 const emptyRecommendations: readonly AugmentSelection[] = []
+
+export function eligibleFocusCandidates(candidates: readonly GearPlannerCandidate[], equipment: GearPlannerEquipment) {
+  return candidates.filter(({ item }) =>
+    !conflictsWithExclusiveItem(equipment, item) && !hasOtherGearPlannerMinorArtifact(equipment, item.slot, item))
+}
 
 export function createBrowserFocusRanker(
   names: readonly string[],

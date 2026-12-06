@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createAugmentRecommender } from './augmentRecommendations'
 import type { GearPlannerEffectSource } from './effects'
-import { createBrowserFocusRanker } from './focusStats'
+import { createBrowserFocusRanker, eligibleFocusCandidates } from './focusStats'
 import type { FocusRankingRequest, FocusRankingScore } from './focusRanking.worker'
 import type { GearPlannerAugment, GearPlannerItem } from './gearPlanner.types'
 import { createEmptyGearPlannerEquipment, type GearPlannerCandidate } from './planner'
@@ -20,7 +20,7 @@ function compactItem(item: GearPlannerItem): GearPlannerItem {
 }
 
 export function useBrowserFocusRank({
-  candidates,
+  candidates: allCandidates,
   focusFirst,
   setup,
   augments,
@@ -35,6 +35,8 @@ export function useBrowserFocusRank({
   effects: readonly GearPlannerEffectSource[]
 }) {
   const names = setup.character.focusStats
+  const candidates = useMemo(() => focusFirst && names?.length
+    ? eligibleFocusCandidates(allCandidates, setup.equipment) : allCandidates, [allCandidates, focusFirst, names, setup.equipment])
   const ranker = useMemo(() => {
     let recommend: ReturnType<typeof createAugmentRecommender> | undefined
     return createBrowserFocusRanker(

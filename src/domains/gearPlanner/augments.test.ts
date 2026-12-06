@@ -1,5 +1,5 @@
 import { createAugmentRecommender } from './augmentRecommendations'
-import { createBrowserFocusRanker } from './focusStats'
+import { createBrowserFocusRanker, eligibleFocusCandidates } from './focusStats'
 import { createGearPlannerSetup } from './setups'
 import { emptyGearPlannerReforgingData } from './reforging'
 import { describe, expect, it } from 'vitest'
@@ -15,7 +15,7 @@ import {
   type GearPlannerItem,
   gearPlannerSlots
 } from './gearPlanner.types.ts'
-import { createEmptyGearPlannerEquipment } from './planner.ts'
+import { createEmptyGearPlannerEquipment, prepareGearPlannerCandidates } from './planner.ts'
 
 const slot = (augmentType: string): GearPlannerAugmentSlot => ({ augmentType })
 
@@ -144,4 +144,15 @@ it('ranks legal augments by the actual derived HP gain and respects stacking and
   expect(createBrowserFocusRanker(names, recommend, setup, []).score(plain).matches).toEqual([])
   setup.importedCharacter = undefined
   expect(createAugmentRecommender(setup, emptyGearPlannerReforgingData, [con], names, [])(item)).toEqual([])
+})
+
+it('only ranks equippable focus candidates while allowing replacements in the occupied slot', () => {
+  const helm: GearPlannerItem = { id: 'helm', slot: 'Head', minimumLevel: 1, sourceFile: '', source: { name: 'Crown', artifactType: 'Minor Artifact' } }
+  const ring: GearPlannerItem = { ...helm, id: 'ring', slot: 'First Finger', source: { name: 'Ring', exclusive: true, catalogId: 42 } }
+  const other: GearPlannerItem = { ...ring, id: 'second', slot: 'Second Finger' }
+  const artifact: GearPlannerItem = { ...helm, id: 'neck', slot: 'Neck' }
+  const candidates = prepareGearPlannerCandidates([helm, ring, other, artifact])
+  const equipment = { ...createEmptyGearPlannerEquipment(), Head: helm, 'First Finger': ring }
+  expect(eligibleFocusCandidates(candidates, equipment).map(c => c.item)).toEqual(candidates.filter(c => c.item === helm || c.item === ring).map(c => c.item))
+  expect(eligibleFocusCandidates(candidates, createEmptyGearPlannerEquipment())).toEqual(candidates)
 })
