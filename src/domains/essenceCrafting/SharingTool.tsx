@@ -1,5 +1,6 @@
 import { Button, Group, Modal, Text } from '@mantine/core'
 import { useState } from 'react'
+import { splitMessages } from '../../shared/serialization/forumText'
 import SharingPanel from '../../shared/layout/SharingPanel'
 import { buildEssenceCraftingPermalinkUrl, encodeEssenceCraftingPermalink } from './permalink'
 import type { EssenceBinding, EssenceCraftingData } from './essenceCrafting.types.ts'
@@ -23,11 +24,14 @@ interface SharingToolProps {
 
 export default function SharingTool({ binding, data, plan, planMaterials, onRestore }: Readonly<SharingToolProps>) {
   const [pending, setPending] = useState<ReturnType<typeof readEssencePlanBackup> | null>(null)
+  const discord = formatEssencePlanDiscordMarkdown(data, plan, binding, planMaterials)
   return (
     <>
       <SharingPanel
         permalink={buildEssenceCraftingPermalinkUrl(encodeEssenceCraftingPermalink(data, plan, binding))}
-        discord={formatEssencePlanDiscordMarkdown(data, plan, binding, planMaterials)}
+        discord={discord}
+        discordMessages={splitMessages(discord.split('\n\n'), 2000)}
+        downloads={{ discord: 'essence-crafting.md', forum: 'essence-crafting.bbcode.txt' }}
         forum={formatEssencePlanBbCode(data, plan, binding, planMaterials)}
         jsonExport={{
           filename: ESSENCE_PLAN_BACKUP_FILENAME,

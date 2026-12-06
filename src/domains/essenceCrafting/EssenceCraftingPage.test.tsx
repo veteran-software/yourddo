@@ -15,7 +15,7 @@ import {
   saveEssenceCraftingPlan,
   loadEssenceCraftingPlan
 } from './plannerStorage.ts'
-import { formatEssencePlanJsonBackup, readEssencePlanBackup } from './planExport.ts'
+import { formatEssencePlanDiscordMarkdown, formatEssencePlanJsonBackup, readEssencePlanBackup } from './planExport.ts'
 import { hydrateEssencePlan } from './plannerTransitions.ts'
 import { createEssenceCraftingTestPayload } from './test-fixture.ts'
 
@@ -704,6 +704,29 @@ describe('EssenceCraftingPage', () => {
 
     const recipes = await openRecipes(user)
     expect(within(recipes).getByRole<HTMLInputElement>('radio', { name: 'Unbound' }).checked).toBe(true)
+  })
+
+  it('copies a long Discord plan in complete, size-limited messages', async () => {
+    const payload = createEssenceCraftingTestPayload()
+    payload.ingredients[0].displayName = 'Magic Item Essence '.repeat(60).trim()
+    const data = validateEssenceCraftingDataset(payload)
+    vi.mocked(loadEssenceCraftingData).mockResolvedValue(data)
+    const user = userEvent.setup()
+    renderPage()
+    await activateSlot(user, 'Main Hand')
+    const tool = within(await openTool(user, 'Sharing'))
+    const select = tool.getByLabelText<HTMLSelectElement>('Discord message')
+    expect(select.options.length).toBeGreaterThan(1)
+    const messages = []
+    for (const option of select.options) {
+      await user.selectOptions(select, option)
+      await user.click(tool.getByRole('button', { name: 'Copy Discord message ' + String(option.index + 1) }))
+      const message = await navigator.clipboard.readText()
+      expect(message.length).toBeLessThanOrEqual(2000)
+      messages.push(message)
+    }
+    const plan = hydrateEssencePlan(data, { activeSlotIds: ['main-hand'] })
+    expect(messages.join('\n\n')).toBe(formatEssencePlanDiscordMarkdown(data, plan, 'bound'))
   })
 
   it('persists changes to recipe binding across reloads without editing equipment', async () => {
