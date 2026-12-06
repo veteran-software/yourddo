@@ -7,7 +7,7 @@ import type { EssenceCraftingData } from '../../essenceCrafting/essenceCrafting.
 import type { GearPlannerReforgingData } from '../reforging'
 import type { TroveInventory } from '../trove'
 import CraftingChecklist from './CraftingChecklist'
-import { farmingList, type FarmStatus } from '../farming'
+import { farmingList, farmTaskKey, type FarmStatus } from '../farming'
 import type { GearPlannerSetup } from '../setups'
 import { troveCharacterNames } from '../trove'
 import { useTroveInventory } from '../troveContext'
@@ -105,8 +105,6 @@ function GearFarmingList({
   const [view, setView] = useState<'To do' | 'All items'>('To do')
   const tasks = useMemo(() => farmingList(setup, inventory, character), [setup, inventory, character])
   const completed = useMemo(() => new Set(checked.map(withoutFarmLocation)), [checked])
-  const taskKey = (t: (typeof tasks)[number]) =>
-    JSON.stringify([character.trim().toLowerCase(), t.name, t.status, t.group, t.quantity, t.uses, ...(t.minimumLevel === undefined ? [] : [t.minimumLevel])])
   function markTask(key: string, complete: boolean) {
     setChecked((values) =>
       complete
@@ -114,7 +112,7 @@ function GearFarmingList({
         : values.filter((value) => withoutFarmLocation(value) !== key)
     )
   }
-  const done = (t: (typeof tasks)[number]) => t.status === 'Owned' || completed.has(taskKey(t))
+  const done = (t: (typeof tasks)[number]) => t.status === 'Owned' || completed.has(farmTaskKey(t, character))
   const total = (status: FarmStatus) =>
     tasks.filter((t) => t.status === status && !done(t)).reduce((n, t) => n + t.quantity, 0)
   const pending = tasks.filter((t) => !done(t)).length
@@ -163,14 +161,14 @@ function GearFarmingList({
                   {group && <h5>{group}</h5>}
                   <ul>
                     {rows.map((t) => (
-                      <li key={taskKey(t)}>
+                      <li key={farmTaskKey(t, character)}>
                         {status !== 'Owned' && (
                           <Checkbox
                             size='xs'
                             aria-label={'Mark ' + t.name + ' complete' + (group ? ' in ' + group : '')}
                             checked={done(t)}
                             onChange={(e) => {
-                              markTask(taskKey(t), e.currentTarget.checked)
+                              markTask(farmTaskKey(t, character), e.currentTarget.checked)
                             }}
                           />
                         )}

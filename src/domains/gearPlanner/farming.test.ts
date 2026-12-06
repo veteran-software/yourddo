@@ -3,7 +3,7 @@ import { filterGearPlannerCandidates, prepareGearPlannerCandidates } from './pla
 import { importTroveV5 } from './troveV5'
 import { expect, it } from 'vitest'
 import { createGearPlannerSetup } from './setups'
-import { farmingList } from './farming'
+import { farmingList, farmTaskKey } from './farming'
 import { parseTroveCsv, TroveSnapshot } from './trove'
 import type { GearPlannerSlot } from './gearPlanner.types'
 
@@ -207,4 +207,20 @@ it('reserves a single loose ruby across different host items', () => {
   inv.record('Other Ring', 'Shared Bank', '', 1, 'BtA', 1, ['Ruby'])
   inv.record('Ruby', 'Shared Bank', '', 1, 'BtA')
   expect(farmingList(setup, inv, 'Hero').some(task => task.status === 'Farm')).toBe(false)
+})
+
+it('keeps manual farming completion tied to the same-level version that was checked', () => {
+  const name = "Epic Treasure Hunter's Spyglass"
+  const records = ['Repair', 'Use Magic Device'].map((effect, index) => ({
+    name, catalogId: index + 1, minLevel: 20, type: 'Trinket', enchantments: [{ name: effect }]
+  }))
+  const items = normalizeGearPlannerSources([{ fileName: 'trinket.json', records }], []).itemsBySlot.Trinket
+  const setup = createGearPlannerSetup('test', 'Spyglass')
+  const key = (index: number) => {
+    setup.equipment.Trinket = items[index]
+    return farmTaskKey(farmingList(setup, new Map(), 'Hero')[0], 'Hero')
+  }
+  const completed = new Set([key(0)])
+  expect(completed.has(key(1))).toBe(false)
+  expect(completed.has(key(0))).toBe(true)
 })

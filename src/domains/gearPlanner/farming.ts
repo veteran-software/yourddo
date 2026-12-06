@@ -13,6 +13,7 @@ interface Need {
 }
 export type FarmStatus = 'Farm' | 'Collect' | 'Owned' | 'Check'
 export interface FarmTask {
+  variantKey?: string
   minimumLevel?: number
   name: string
   uses: string[]
@@ -20,6 +21,13 @@ export interface FarmTask {
   group: string
   quantity: number
   notes: string[]
+}
+
+export function farmTaskKey(task: FarmTask, character: string) {
+  const parts: unknown[] = [character.trim().toLowerCase(), task.name, task.status, task.group, task.quantity, task.uses]
+  if (task.minimumLevel !== undefined) parts.push(task.minimumLevel)
+  if (task.variantKey) parts.push(task.variantKey)
+  return JSON.stringify(parts)
 }
 
 interface EquippedHost {
@@ -159,6 +167,7 @@ function equippedNeeds(setup: GearPlannerSetup, inventory: TroveInventory, targe
     if (host)
       installed.push({
         name: item.source.name,
+        variantKey: item.sameLevelVariants && catalogIdentity(item),
         minimumLevel: item.hasLevelVariants ? item.minimumLevel : undefined,
         status: host.status,
         group: host.holding.location,
@@ -221,7 +230,9 @@ export function farmingList(
       task.uses.map((slot) => task.minimumLevel === undefined ? slot : slot + ' (ML ' + String(task.minimumLevel) + ')')
     )
     const pooled = farmingTasks(name, { ...group[0], uses: versions }, inventory, target, used, unknown)
+    const variants = missing.map(task => task.variantKey)
     for (const task of pooled) {
+      task.variantKey = missing.length === 1 ? variants[0] : variants.some(Boolean) ? JSON.stringify(variants) : undefined
       task.minimumLevel = missing.length === 1 ? missing[0].minimumLevel : undefined
       task.uses = missing.length === 1 ? missing[0].uses : versions
       if (task.status === 'Farm') task.notes.push(...new Set(missing.flatMap((entry) => entry.notes)))
@@ -234,6 +245,7 @@ export function farmingList(
       (t) =>
         t.name === task.name &&
         t.minimumLevel === task.minimumLevel &&
+        t.variantKey === task.variantKey &&
         t.group === task.group &&
         t.status === task.status
     )
@@ -266,6 +278,7 @@ function farmingTasks(
     } else
       tasks.push({
         name: need.name,
+        variantKey: need.item?.sameLevelVariants && catalogIdentity(need.item),
         minimumLevel: need.item?.hasLevelVariants ? need.item.minimumLevel : undefined,
         uses,
         status,
