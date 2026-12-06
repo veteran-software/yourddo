@@ -7,6 +7,7 @@ import {
   aggregateEffectSummary,
   collectEquippedEffects,
   isSummingBonusType,
+  stackingGroup,
   matchesAugmentAttackForm,
   normalizeBonusType,
   normalizeEffectName,
@@ -141,12 +142,12 @@ export function loadoutSnapshot(
     return augment.effectsAdded.every((raw) => {
       if (!matchesAugmentAttackForm(raw, item, equipment)) return true
       const effect = objectiveFor(raw)
-      const bonus = normalizeBonusType(raw.bonus)
+      const bonus = stackingGroup(normalizeBonusType(raw.bonus), effectAmount(effect))
       if (isSummingBonusType(bonus)) return false
       const summary = summaries.find((entry) => entry.normalizedName === normalizeEffectName(effect.name))
       const group = summary?.groups.find(({ bonusType }) => bonusType === bonus)
       // A tie can contribute a new unit or label to the effective stat.
-      return group !== undefined && group.effectiveValue > effectAmount(effect)
+      return group !== undefined && (bonus.endsWith(' penalty') ? group.effectiveValue < effectAmount(effect) : group.effectiveValue > effectAmount(effect))
     })
   }
   return {

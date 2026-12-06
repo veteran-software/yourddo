@@ -114,18 +114,6 @@ function blockingGearEffects(
   }
   return activeGear
 }
-function normalizeTypedPenalties(sources: GearPlannerEffectSource[]) {
-  // The character calculator stacks the strongest typed penalty separately from the strongest bonus.
-  for (const [index, source] of sources.entries()) {
-    const type = source.normalizedBonusType === 'insightful' ? 'insight' : source.normalizedBonusType
-    if (
-      source.comparisonValue < 0 &&
-      !['no type', 'character', 'reaper', 'mythic'].includes(source.normalizedBonusType)
-    ) {
-      sources[index] = { ...source, normalizedBonusType: type + ' penalty', typedPenalty: true }
-    } else if (type !== source.normalizedBonusType) sources[index] = { ...source, normalizedBonusType: type }
-  }
-}
 function applyCoreStats(
   profile: CoreProfile,
   sources: GearPlannerEffectSource[],
@@ -245,7 +233,6 @@ export function combinedLoadoutEffects(
     })
   }
   for (const m of snapshot.modifiers) if (!m.mediumArmor || equipment.Armor?.source.type === 'Medium Armor') add(m)
-  normalizeTypedPenalties(sources)
   const scores = new Map(
     aggregateEffectSummary(sources.filter((s) => abilityNames.has(s.normalizedName))).map((s) => [
       s.normalizedName,

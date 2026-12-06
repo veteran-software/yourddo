@@ -1,3 +1,4 @@
+import { combinedLoadoutEffects } from './importedCharacter'
 import { percentModifier } from './effectAmounts'
 import { comparisonRows, statValue } from './loadoutComparison'
 import { describe, expect, it } from 'vitest'
@@ -124,6 +125,18 @@ describe('legacy effect normalization and parsing', () => {
 })
 
 describe('legacy effect summary and conflicts', () => {
+  it('applies the strongest typed penalty separately from the strongest bonus with or without an imported build', () => {
+    const gear = equipped(item('neck', 'Neck', 'Threat modifiers', [22, -20, -5].map(modifier => ({
+      name: 'Ranged Threat', bonus: 'Enhancement', modifier: String(modifier) + '%'
+    }))))
+    const sources = collectEquippedEffects(gear)
+    const character = { name: 'Wizard', classes: 'Wizard 1', level: 1, trainedLevel: 1, sourceId: 1, modifiers: [], abilityModifiers: [], skipped: 0 }
+    for (const build of [undefined, character]) {
+      expect(aggregateEffectSummary(combinedLoadoutEffects(sources, build, gear, 'Character'))[0].total).toBe(2)
+    }
+    expect(resolveEffectConflicts(sources).conflicts.map(group => group.entries.map(e => e.isEffective))).toEqual([[true, false]])
+  })
+
   it('stacks fractional percentages before display and compares the displayed totals', () => {
     const effect = { name: 'Melee Threat', ...percentModifier(15.8) }
     const head = item('head', gearPlannerSlots.head, 'Helm', [{ ...effect, bonus: 'Enhancement' }])
