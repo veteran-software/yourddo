@@ -8,7 +8,7 @@ export const TroveContext = createContext<{
   setOwnedOnly: (value: boolean) => void
   replace: (inventory: TroveInventory) => void
   pendingEquipped: readonly TroveEquippedItem[]
-  queueEquipped: (rows: readonly TroveEquippedItem[], scannedCharacters: ReadonlySet<string>) => void
+  queueEquipped: (rows: readonly TroveEquippedItem[], scannedCharacters: ReadonlySet<string>, server?: string) => void
   clearPendingEquipped: (rows: readonly TroveEquippedItem[]) => void
 }>({
   inventory: new Map(),

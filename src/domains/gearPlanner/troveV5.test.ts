@@ -178,3 +178,23 @@ it('skips conflicting equipped levels while accepting exact and unambiguous unle
   expect(legacy.issues).toEqual([])
   expect(legacy.loadouts[0].equipment['First Finger']?.minimumLevel).toBe(15)
 })
+
+it('keeps pending equipment for same-server partial imports and drops it on a server switch', async () => {
+  const scan = async (server: string, character: string) => {
+    const file = snapshot(character + '-inventory.json', {
+      Name: character, Inventory: [{ Name: 'Helm', Container: 'Equipped', EquipsTo: ['Head'] }]
+    })
+    Object.defineProperty(file, 'webkitRelativePath', { value: [server, character, file.name].join('/') })
+    return importTroveV5([file])
+  }
+  const finch = await scan('Shadowdale', 'Finch')
+  const bard = await scan('Shadowdale', 'Bard')
+  const robin = await scan('Cormyr', 'Robin')
+  const queued = replaceScannedEquipment([], finch.equipped, finch.scannedCharacters, finch.server)
+  const restored = readPendingTroveEquipped(JSON.stringify(queued))
+  expect(replaceScannedEquipment(restored, bard.equipped, bard.scannedCharacters, bard.server)
+    .map(row => row.character)).toEqual(['Finch', 'Bard'])
+  expect(replaceScannedEquipment(restored, robin.equipped, robin.scannedCharacters, robin.server))
+    .toEqual([{ ...robin.equipped[0], server: 'cormyr' }])
+  expect(replaceScannedEquipment(restored, [], new Set(), robin.server)).toEqual([])
+})

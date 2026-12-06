@@ -6,6 +6,7 @@ interface TroveSlottedAugment {
 }
 
 export interface TroveEquippedItem {
+  server?: string
   character: string
   name: string
   slots: string[]
@@ -37,6 +38,7 @@ function isEquippedItem(value: unknown): value is TroveEquippedItem {
   return (
     typeof value === 'object' &&
     value !== null &&
+    (!('server' in value) || isText(value.server)) &&
     'character' in value &&
     typeof value.character === 'string' &&
     'name' in value &&
@@ -245,14 +247,17 @@ export async function importTroveV5(files: readonly File[]) {
     }
   }
   await snapshots.reduce((previous, file) => previous.then(() => importSnapshot(file)), Promise.resolve())
-  return { inventory, equipped, scannedCharacters, fileCount: snapshots.length }
+  const [server] = servers
+  return { inventory, equipped, scannedCharacters, server, fileCount: snapshots.length }
 }
 
 export function replaceScannedEquipment(
   previous: readonly TroveEquippedItem[],
   rows: readonly TroveEquippedItem[],
-  scannedCharacters: ReadonlySet<string>
+  scannedCharacters: ReadonlySet<string>,
+  server?: string
 ) {
   const scanned = new Set([...scannedCharacters, ...rows.map((row) => row.character.toLowerCase())])
-  return [...previous.filter((row) => !scanned.has(row.character.toLowerCase())), ...rows]
+  const retained = previous.filter(row => row.server === server && !scanned.has(row.character.toLowerCase()))
+  return [...retained, ...(server ? rows.map(row => ({ ...row, server })) : rows)]
 }
