@@ -734,6 +734,27 @@ describe('GearPlannerPage', () => {
     expect(screen.queryByRole('list', { name: 'Drop locations' })).toBeNull()
   })
 
+  it('scopes restored ownership badges to the server in an older equipped setup', async () => {
+    const helm = item('helm', 'Head', 'Quiet Helm')
+    const stock = new TroveSnapshot()
+    stock.server = 'moonsea'
+    stock.record('Quiet Helm', 'Shared Bank', '', 1, 'BtA')
+    localStorage.setItem(troveStorageKey, serializeTroveInventory(stock, '2026-12-01T12:00:00Z'))
+    const state = createDefaultGearPlannerState()
+    const setup = createGearPlannerSetup('trove-equipped:["cormyr","finch"]:one', 'Cormyr Finch')
+    setup.equipment.Head = helm
+    const exported = createGearPlannerExport({ setups: [...state.setups, setup], activeSetupId: setup.id })
+    localStorage.setItem(GEAR_PLANNER_STORAGE_KEY, JSON.stringify(exported))
+    await renderReadyPage(dataWithItems([helm]))
+    expect(await screen.findByText(/Import Trove for cormyr to check ownership/i)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Find gear' }))
+    expect(screen.queryByText('Shared Bank')).toBeNull()
+    expect(readTroveInventory().server).toBe('moonsea')
+    fireEvent.click(screen.getByRole('tab', { name: /Default Setup/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Find gear' }))
+    expect(await screen.findByText('Shared Bank')).toBeTruthy()
+  })
+
   it('preserves Trove owners in inventory search, the equipped editor, and browser storage', async () => {
     await renderReadyPage(dataWithItems([item('helm', gearPlannerSlots.head, 'Quiet Helm')]))
     fireEvent.click(screen.getByRole('button', { name: 'Import Trove' }))
