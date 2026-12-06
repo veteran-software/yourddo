@@ -1,4 +1,5 @@
-import { resolveTroveLoadouts } from './troveLoadouts'
+import { createDefaultGearPlannerState } from './setups'
+import { addTroveLoadouts, resolveTroveLoadouts } from './troveLoadouts'
 import { normalizeGearPlannerSources } from './normalize'
 import { describe, expect, it } from 'vitest'
 import { replaceScannedEquipment, importTroveV5, readPendingTroveEquipped } from './troveV5'
@@ -222,4 +223,25 @@ it('fills interchangeable sockets in order and flags ambiguous gems or socket ki
   expect((await resolve(['Green', 'Yellow'])).issues).toHaveLength(2)
   expect((await resolve(['Green', 'Green'], 'Green', [...gems, { ...gems[0], minLevel: 10 }])).issues)
     .toEqual(['Hero · Test Ring · Review slotted augment Arrowbound Topaz'])
+})
+
+it('isolates same-name saved loadouts across servers and reuses only a matching server on reimport', () => {
+  const data = normalizeGearPlannerSources([{ fileName: 'ring.json', records: [
+    { name: 'Ring', type: 'Ring', minLevel: 1, enchantments: [{ name: 'Strength' }] }
+  ] }], [])
+  const row = { name: 'Ring', slots: ['First Finger'], character: 'Finch' }
+  const { loadouts } = resolveTroveLoadouts([row, { ...row, server: 'cormyr' }, { ...row, server: 'moonsea' }], data)
+  expect(loadouts).toHaveLength(3)
+  let state = createDefaultGearPlannerState()
+  const ids = loadouts.map((loadout, i) => {
+    state = addTroveLoadouts(state, [{ ...loadout, id: String(i) }])
+    return state.activeSetupId
+  })
+  expect(new Set(ids).size).toBe(3)
+  expect(state.setups.map(s => s.name)).toContain('Equipped · Finch · moonsea')
+  for (const [i, loadout] of loadouts.entries()) {
+    state = addTroveLoadouts(state, [{ ...loadout, id: 'fresh' }])
+    expect(state.activeSetupId).toBe(ids[i])
+    expect(state.setups).toHaveLength(4)
+  }
 })

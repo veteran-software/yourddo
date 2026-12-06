@@ -48,6 +48,12 @@ function catalogIdentity(item: GearPlannerItem) {
 
 interface EquippedLoadout extends Pick<GearPlannerSelectionState, 'equipment' | 'slottedAugments'> {
   character: string
+  server?: string
+}
+
+function characterKey({ character, server }: Pick<EquippedLoadout, 'character' | 'server'>) {
+  const name = nameKey(character)
+  return JSON.stringify(server ? [nameKey(server), name] : name)
 }
 
 function applyTroveCrafts(
@@ -153,8 +159,8 @@ export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], dat
   const loadouts: EquippedLoadout[] = []
   const issues: string[] = []
   let inferred = 0
-  for (const rows of Map.groupBy(equipped, ({ character }) => nameKey(character)).values()) {
-    const { character } = rows[0]
+  for (const rows of Map.groupBy(equipped, characterKey).values()) {
+    const { character, server } = rows[0]
     if (!character) {
       issues.push(...rows.map(({ name }) => name + ' · Character name unavailable'))
       continue
@@ -195,7 +201,7 @@ export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], dat
     const { selection, inferredSlots } = placeEquippedItems(matches, data, report)
     inferred += inferredSlots
     if (gearPlannerCharacterSlots.some((slot) => selection.equipment[slot])) {
-      loadouts.push({ character, equipment: selection.equipment, slottedAugments: selection.slottedAugments })
+      loadouts.push({ character, server, equipment: selection.equipment, slottedAugments: selection.slottedAugments })
     }
   }
   return { loadouts, issues, inferred }
@@ -207,8 +213,8 @@ export function addTroveLoadouts(
 ): GearPlannerSetupsState {
   const setups = [...state.setups]
   let activeSetupId: string | undefined
-  for (const { character, equipment, slottedAugments, id } of loadouts) {
-    const prefix = 'trove-equipped:' + JSON.stringify(nameKey(character)) + ':'
+  for (const { character, server, equipment, slottedAugments, id } of loadouts) {
+    const prefix = 'trove-equipped:' + characterKey({ character, server }) + ':'
     const existing = setups.find(
       (setup) =>
         setup.id.startsWith(prefix) &&
@@ -237,7 +243,8 @@ export function addTroveLoadouts(
       activeSetupId ??= existing.id
       continue
     }
-    const setup = createGearPlannerSetup(prefix + id, nextSetupName(setups, 'Equipped · ' + character))
+    const name = ['Equipped', character, server].filter(Boolean).join(' · ')
+    const setup = createGearPlannerSetup(prefix + id, nextSetupName(setups, name))
     setups.push({ ...setup, equipment, slottedAugments })
     activeSetupId ??= setup.id
   }
