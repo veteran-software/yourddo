@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadLgsData, parseLgsResources } from './data.ts'
 import { devices, files } from './lgsTestData.ts'
 import LegendaryGreenSteelPage from './LegendaryGreenSteelPage.tsx'
-import { encodeLgsPermalink } from './sharing.ts'
+import { emptyLgsPlan } from './logic'
+import { encodeLgsPermalink, formatLgsDiscordMarkdown, resolveLgsBuildView } from './sharing.ts'
 import { lgsWorkspaceToolDefinitions } from './workspaceTools.ts'
 
 const browserMocks = vi.hoisted(() => ({
@@ -104,6 +105,27 @@ describe('LegendaryGreenSteelPage', () => {
     await user.click(screen.getByRole('combobox', { name: 'Tier 1 upgrade' }))
     expect(await screen.findByRole('option', { name: /Air · Ethereal · Dominion/ })).toBeTruthy()
     expect(screen.queryByRole('option', { name: /Tier 1 Equipment/ })).toBeNull()
+  })
+
+  it('copies every part of a long Discord export within the per-message limit', async () => {
+    const catalog = { ...data, baseItems: data.baseItems.map(item => ({
+      ...item, discrepancies: Array.from({ length: 45 }, (_, i) => 'Published effect ' + String(i) + ' with a detailed description of this upgrade.')
+    })) }
+    vi.mocked(loadLgsData).mockResolvedValue(catalog)
+    const user = userEvent.setup()
+    renderPage()
+    await choose(user, 'Legendary Green Steel base item', /^Weapon Base$/)
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Discord message' })
+    expect(select.options.length).toBeGreaterThan(1)
+    for (const option of select.options) {
+      await user.selectOptions(select, option)
+      await user.click(screen.getByRole('button', { name: /^Copy Discord message/ }))
+    }
+    const parts = browserMocks.copyText.mock.calls.map(([text]) => text)
+    const expected = formatLgsDiscordMarkdown(resolveLgsBuildView({ ...emptyLgsPlan(), baseItemName: 'Weapon Base' }, catalog))
+    expect(parts.every(part => part.length > 0 && part.length <= 2000)).toBe(true)
+    expect(parts.join('\n').split(/\s+/)).toEqual(expected.split(/\s+/))
   })
 
   it('places the discrepancy heading and notes after a horizontal rule at the end of the tier list', async () => {

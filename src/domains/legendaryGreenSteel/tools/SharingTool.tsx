@@ -1,3 +1,4 @@
+import { splitMessages } from '../../../shared/serialization/forumText'
 import SharingPanel from '../../../shared/layout/SharingPanel'
 import type { LgsData, LgsPlan } from '../legendaryGreenSteel.types.ts'
 import {
@@ -13,10 +14,12 @@ import {
 
 const SharingTool = ({ plan, data, onImport }: { plan: LgsPlan; data: LgsData; onImport: (plan: LgsPlan) => void }) => {
   const view = resolveLgsBuildView(plan, data)
+  const discord = formatLgsDiscordMarkdown(view)
   return (
     <SharingPanel
       permalink={buildLgsPermalinkUrl(plan)}
-      discord={formatLgsDiscordMarkdown(view)}
+      discord={discord}
+      discordMessages={splitMessages(discord.split('\n\n'), 2000)}
       forum={formatLgsBbCode(view)}
       disableText={!view.baseItem}
       shareHint={!view.baseItem ? 'Select a base item before creating a human-readable export.' : undefined}
