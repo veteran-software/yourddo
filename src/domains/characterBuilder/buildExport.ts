@@ -1,3 +1,4 @@
+import { pastLifeProgress } from './pastLives'
 import { splitMessages } from '../../shared/serialization/forumText'
 import { treeCurrency, type Catalog, type TreeNode } from './catalog'
 import { trainedCharacterLevel, type Build, type Decision } from './model'
@@ -249,9 +250,10 @@ export function characterExport(build: Build, data: Catalog, sheet: Sheet) {
     const text = treeSection(id, bought, slotted.get(id), data, sheet)
     if (text) blocks.push(text)
   }
+  const { selectableIds } = pastLifeProgress(data, build.pastLives)
   const pastLives = [...Map.groupBy(build.pastLives, (id) => id)].flatMap(([id, copies]) => {
     const feat = data.feats.get(id)
-    return feat?.file.startsWith('feat/past-life/') && sheet.feats.has(id)
+    return feat && selectableIds.has(id) && sheet.feats.has(id)
       ? [feat.name + times(Math.min(copies.length, feat.maxAcquisitions ?? 1))] : []
   })
   if (pastLives.length) section('Past lives', [listLines(pastLives.toSorted((a, b) => a.localeCompare(b)))])

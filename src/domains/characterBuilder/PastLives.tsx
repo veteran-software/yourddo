@@ -23,7 +23,7 @@ export function PastLives({
     Math.floor(progress.epic / epicStep),
     data.feats.get(epicCompletionist)?.maxAcquisitions ?? Infinity
   )
-  const available = saved.filter(id => data.feats.get(id)?.file.startsWith('feat/past-life/'))
+  const available = saved.filter(id => progress.selectableIds.has(id))
   const status = {
     Heroic: `${String(progress.heroicFamilies)}/${String(progress.heroicTotal)} class families · Heroic Completionist at level 3`,
     Racial: `${String(progress.racial)}/${String(progress.rows.Racial.length)} races at 3 lives · ${String(progress.racial)} racial AP earned`,

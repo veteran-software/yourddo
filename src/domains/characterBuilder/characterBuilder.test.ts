@@ -2379,6 +2379,25 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(refunded.granted.has(1879162540)).toBe(false)
     expect(refunded.learned).toEqual(sheet.learned)
   })
+  it('rejects a trainable feat entered as a past life while retaining selectable passive lives', () => {
+    const b = build([fighter])
+    const active = 1879106174 // Acolyte of Divine Secrets
+    const passive = 1879103416 // Favored Soul
+    b.pastLives = [passive]
+    const baseline = calculate(b, data)
+    b.pastLives.push(active)
+    const imported = parseBuild(JSON.stringify(b))
+    const sheet = calculate(imported, data)
+    expect(sheet.issues.map(issue => issue.reason)).toContain('Remove the unavailable saved selection in Past Lives.')
+    expect(sheet.feats.has(active)).toBe(false)
+    expect(sheet.feats.get(passive)).toBe(1)
+    expect(sheet.totals.get('Diplomacy')).toBe(baseline.totals.get('Diplomacy'))
+    const { selectableIds } = pastLifeProgress(data, imported.pastLives)
+    expect(imported.pastLives.filter(id => selectableIds.has(id))).toEqual([passive])
+    const share = characterExport(imported, data, sheet)
+    for (const text of [share.discord, share.forum]) expect(text).not.toContain('Acolyte of Divine Secrets')
+  })
+
   it('explains retired creation selections and omits them from both share formats', () => {
     const b = build([fighter])
     b.skillTomes = { 987654321: 2 }
