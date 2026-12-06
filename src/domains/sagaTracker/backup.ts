@@ -80,7 +80,8 @@ export const parseBackup = (value: unknown, sagas: readonly SagaDefinition[], qu
   const matched =
     sagaRecords.filter((id) => sagaIds.has(canonicalSagaId(id))).length +
     questRecords.filter((id) => questIds.has(canonicalQuestId(id))).length
-  if (total && !matched)
+  if (!total) throw new InvalidSagaTrackerBackupError('The file contains no progress records. Your progress was kept.')
+  if (!matched)
     throw new InvalidSagaTrackerBackupError(
       '0 of ' + String(total) + ' records match the current catalog. Your progress was kept.'
     )

@@ -401,6 +401,10 @@ describe('SagaTrackerPage', () => {
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' }).checked).toBe(
       true
     )
+    const empty = { version: 2, items: [], questDoneAt: {}, turnedInAt: {} }
+    fireEvent.change(input, { target: { files: [{ text: () => Promise.resolve(JSON.stringify(empty)) }] } })
+    expect(await screen.findByText(/file contains no progress records/)).toBeTruthy()
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' }).checked).toBe(true)
     const malformedFile = { text: () => Promise.resolve('{broken') }
     fireEvent.change(input, { target: { files: [malformedFile] } })
     await waitFor(() => {
