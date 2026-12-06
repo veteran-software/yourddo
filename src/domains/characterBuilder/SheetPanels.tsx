@@ -439,19 +439,21 @@ export function SpellPanel({
     const counts = data.books.get(cls?.spellcasting?.spellbookFile ?? '')?.slotsByClassLevel?.[level - 1]
     return cls && counts?.length ? [{ cls, level, counts }] : []
   })
-  const learned = sheet.learned.map((ref) => {
+  const learned = sheet.learned.flatMap((ref) => {
     const spell = resolveCasting(data, ref) ?? data.spells.get(ref.spellId)
-    return {
+    if (!spell) return []
+    const cls = data.classes.get(ref.classId)
+    return [{
       key: `learned-${String(ref.classId)}-${String(ref.castingId)}`,
       group: ref.spellLevel,
-      name: spell?.name ?? 'Unknown spell',
-      icon: spell?.iconId,
+      name: spell.name,
+      icon: spell.iconId,
       choices: castingChoiceNames(data, spell),
-      source: 'Learned · ' + (data.classes.get(ref.classId)?.name ?? 'Unknown class')
-    }
+      source: cls ? 'Learned · ' + cls.name : 'Learned'
+    }]
   })
   const granted = [...sheet.granted].flatMap(([castingId, grants]) =>
-    grants.map(({ spellId, origin }) => {
+    grants.flatMap(({ spellId, origin }) => {
       const casting = resolveCasting(data, { spellId, castingId })
       const spell = casting ?? data.spells.get(spellId)
       const epic = origin?.tree.kind === 'epic-destiny'
@@ -460,14 +462,16 @@ export function SpellPanel({
       let source = 'Granted'
       if (epic) source += ' · ' + origin.tree.name
       else if (origin && origin.choice.name !== spell?.name) source += ' by ' + origin.choice.name
-      return {
+      const name = (epic ? origin?.choice.name : spell?.name) ?? origin?.choice.name
+      if (!name) return []
+      return [{
         key: `granted-${String(castingId)}-${String(spellId)}-${String(origin?.tree.id ?? '')}-${String(origin?.choice.id ?? '')}`,
         group,
-        name: (epic ? origin?.choice.name : spell?.name) ?? origin?.choice.name ?? 'Unknown spell',
+        name,
         icon: (epic ? origin?.choice.iconId : spell?.iconId) ?? origin?.choice.iconId ?? spell?.iconId,
         choices: castingChoiceNames(data, spell),
         source
-      }
+      }]
     })
   )
   const slas = [...sheet.descriptionSLAs.values()].map(({ tree, choice, description }) => ({

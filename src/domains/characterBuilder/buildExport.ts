@@ -56,7 +56,6 @@ function append<K, V>(groups: Map<K, V[]>, key: K, item: V) {
 function collectTraining(build: Build, data: Catalog, sheet: Sheet) {
   const iconic = data.classes.get(build.iconicId ?? -1)
   let end = 0
-  const skillName = (id: number) => data.skills.get(id)?.name ?? 'Unknown skill'
   const classes: { level: number; value: string }[] = []
   const skills: typeof classes = []
   const increases = new Map<string, number[]>()
@@ -64,7 +63,7 @@ function collectTraining(build: Build, data: Catalog, sheet: Sheet) {
   const featDetails = featChoiceDetails(data)
   const purchases = new Map<number, Purchase[]>()
   const slotted = new Map<number, number>()
-  function recordDecision(d: Decision, n: number, picks: Map<string, string[]>, spent: Map<number, number>) {
+  function recordDecision(d: Decision, n: number, picks: Map<string, string[]>, spent: Map<string, number>) {
     switch (d.kind) {
       case 'ability':
         append(increases, d.ability, n)
@@ -72,18 +71,23 @@ function collectTraining(build: Build, data: Catalog, sheet: Sheet) {
       case 'tome':
         append(picks, 'Tome', abilityName(d.ability) + ' +' + String(d.bonus))
         break
-      case 'skill':
-        spent.set(d.id, (spent.get(d.id) ?? 0) + d.points)
+      case 'skill': {
+        const skill = data.skills.get(d.id)
+        if (skill) spent.set(skill.name, (spent.get(skill.name) ?? 0) + d.points)
         break
+      }
       case 'feat': {
-        const name = data.feats.get(d.id)?.name ?? 'Unknown feat'
+        const name = data.feats.get(d.id)?.name
+        if (!name) break
         const detail = featDetails.get(d.id)
         append(picks, d.slot, detail ? name + ' (' + detail + ')' : name)
         break
       }
-      case 'spell':
-        append(picks, 'Spell', data.spells.get(d.spellId)?.name ?? 'Unknown spell')
+      case 'spell': {
+        const spell = data.spells.get(d.spellId)
+        if (spell) append(picks, 'Spell', spell.name)
         break
+      }
       case 'slotTree':
         slotted.set(d.tree, n)
         break
@@ -96,12 +100,13 @@ function collectTraining(build: Build, data: Catalog, sheet: Sheet) {
   for (const [i, level] of build.levels.entries()) {
     const n = i + 1
     const classId = sheet.trainedClassByLevel.get(n)
-    if (classId != null) {
+    const cls = classId == null ? undefined : data.classes.get(classId)
+    if (cls) {
       end = n
-      classes.push({ level: n, value: data.classes.get(classId)?.name ?? 'Unknown class' })
+      classes.push({ level: n, value: cls.name })
     }
     const invalid = new Set(issuesByLevel.get(n)?.map((issue) => issue.index))
-    const spent = new Map<number, number>()
+    const spent = new Map<string, number>()
     const picks = new Map<string, string[]>()
     for (const [j, d] of level.decisions.entries()) {
       if (d.kind === 'toggle' || invalid.has(j)) continue
@@ -113,7 +118,7 @@ function collectTraining(build: Build, data: Catalog, sheet: Sheet) {
       skills.push({
         level: n,
         value: listLines(
-          [...spent].map(([id, points]) => skillName(id) + ' ' + String(points)).sort((a, b) => a.localeCompare(b))
+          [...spent].map(([name, points]) => name + ' ' + String(points)).sort((a, b) => a.localeCompare(b))
         )
       })
   }
@@ -174,23 +179,25 @@ function setupRows(build: Build, data: Catalog, sheet: Sheet, training: ReturnTy
       .filter(([, n]) => n > 0)
       .map(([name, n]) => abilityName(name) + ' +' + String(n)),
     ...Object.entries(build.skillTomes)
-       .flatMap(([id, n]) => {
+      .flatMap(([id, n]) => {
         const skill = data.skills.get(Number(id))
         return n > 0 && skill ? [skill.name + ' +' + String(n)] : []
       }),
     ...(build.destinyTomes ? ['Destiny +' + String(build.destinyTomes)] : [])
   ]
   if (tomes.length) setup.push('Tomes: ' + listLines(tomes))
-  for (const [id, level] of slotted)
-    if (!purchases.has(id)) setup.push((data.treeIndex.get(id)?.name ?? 'Unknown tree') + ' · slot L' + String(level))
+  for (const [id, level] of slotted) {
+    const tree = data.treeIndex.get(id)
+    if (tree && !purchases.has(id)) setup.push(tree.name + ' · slot L' + String(level))
+  }
   return setup.filter(Boolean)
 }
 
-function rankRow(node: TreeNode | undefined, ranks: Purchase[]) {
+function rankRow(node: TreeNode, ranks: Purchase[]) {
   const steps: { name: string; count: number }[] = []
   for (const d of ranks) {
     const choice = node?.ranks.find((r) => r.rank === d.rank)?.choices.find((c) => c.id === d.choice)
-    const name = choice?.name ?? node?.name ?? 'Unknown ability'
+    const name = choice?.name ?? node.name
     const prev = steps.at(-1)
     if (prev?.name === name) prev.count++
     else steps.push({ name, count: 1 })
@@ -209,22 +216,21 @@ function rankRow(node: TreeNode | undefined, ranks: Purchase[]) {
 function treeSection(id: number, bought: Purchase[], slot: number | undefined, data: Catalog, sheet: Sheet) {
   const tree = data.trees.get(id)
   const index = data.treeIndex.get(id)
+  if (!tree || !index) return
   let kind = 'Enhancement'
   if (index?.kind === 'epic-destiny') kind = 'Destiny'
   if (index?.kind === 'reaper') kind = 'Reaper'
   const title = [
-    kind + ' · ' + (index?.name ?? 'Unknown tree'),
+    kind + ' · ' + index.name,
     index && String(sheet.spent.get(id) ?? 0) + ' ' + treeCurrency(index),
     slot && 'slot L' + String(slot)
   ]
     .filter(Boolean)
     .join(' · ')
-  const rows = [...Map.groupBy(bought, (d) => d.location)].map(([location, ranks]) =>
-    rankRow(
-      tree?.nodes.find((entry) => entry.location === location),
-      ranks
-    )
-  )
+  const rows = [...Map.groupBy(bought, (d) => d.location)].flatMap(([location, ranks]) => {
+    const node = tree.nodes.find(entry => entry.location === location)
+    return node ? [rankRow(node, ranks)] : []
+  })
   return [title, ...table(rows)].join('\n')
 }
 
@@ -239,7 +245,10 @@ export function characterExport(build: Build, data: Catalog, sheet: Sheet) {
   section('Level choices', table(choices))
   section('Skill points per level', table(levelRuns(skills)))
 
-  for (const [id, bought] of purchases) blocks.push(treeSection(id, bought, slotted.get(id), data, sheet))
+  for (const [id, bought] of purchases) {
+    const text = treeSection(id, bought, slotted.get(id), data, sheet)
+    if (text) blocks.push(text)
+  }
   const pastLives = [...Map.groupBy(build.pastLives, (id) => id)].flatMap(([id, copies]) => {
     const feat = data.feats.get(id)
     return feat?.file.startsWith('feat/past-life/') && sheet.feats.has(id)

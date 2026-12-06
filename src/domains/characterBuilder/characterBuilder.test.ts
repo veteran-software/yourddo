@@ -2383,9 +2383,11 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     const b = build([fighter])
     b.skillTomes = { 987654321: 2 }
     b.pastLives = [987654321]
+    b.levels[0].decisions.push({ kind: 'feat', slot: 'General', id: 987654321 })
     const sheet = calculate(b, data)
     expect(sheet.issues.map(i => i.reason)).toEqual(expect.arrayContaining([
-      'Remove the unavailable saved selection in Past Lives.', 'Remove the unavailable skill tome in Tomes.'
+      'Remove the unavailable saved selection in Past Lives.', 'Remove the unavailable skill tome in Tomes.',
+      'Choose a replacement feat at this level. The saved feat is missing from the catalog.'
     ]))
     const share = characterExport(b, data, sheet)
     for (const text of [share.discord, share.forum]) expect(text).not.toMatch(/987654321|unknown|past lives|tomes:/i)

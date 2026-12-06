@@ -177,7 +177,7 @@ function Feats({
         <Stack gap={6} role='group' aria-label='Selected feats'>
           {selected.map(({ decision, index }) => {
             const feat = data.feats.get(decision.id)
-            const name = feat?.name ?? 'Unknown feat'
+            const name = feat?.name ?? 'Saved feat selection'
             const issue = s.issues.find((entry) => entry.level === s.level && entry.index === index)
             return (
               <SelectedChoice
@@ -465,7 +465,7 @@ function Spells({
             return (
               <SelectedChoice
                 key={index}
-                name={spell?.name ?? 'Unknown spell'}
+                name={spell?.name ?? 'Saved spell selection'}
                 icon={spell?.iconId}
                 detail={learnedSpell ? spellLevelLabel(learnedSpell.spellLevel) : undefined}
                 issue={issue?.reason}

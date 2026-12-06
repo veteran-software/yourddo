@@ -1111,7 +1111,7 @@ function applyDecision(
       return trainSkill(d, ctx)
     case 'feat': {
       const f = data.feats.get(d.id)
-      if (!f) return 'Unknown feat'
+      if (!f) return 'Choose a replacement feat at this level. The saved feat is missing from the catalog.'
       const err = featProblem(f, d.slot, ctx, awards) ?? spendAward(d.slot, awards.remaining, pending)
       if (err) return err
       s.feats.set(f.id, (s.feats.get(f.id) ?? 0) + 1)
