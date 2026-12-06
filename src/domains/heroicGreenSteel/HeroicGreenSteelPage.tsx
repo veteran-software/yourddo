@@ -306,9 +306,12 @@ const HeroicGreenSteelPage = () => {
   }
 
   useEffect(() => {
-    if (!permalink) handledPermalink.current = null
+    if (!permalink) {
+      handledPermalink.current = null
+      setPermalinkError(null)
+      return
+    }
     if (
-      !permalink ||
       handledPermalink.current === permalink ||
       !initial ||
       !tier2Data ||

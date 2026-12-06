@@ -156,8 +156,12 @@ const LegendaryGreenSteelPage = () => {
 
   const data = dataState.status === 'loaded' ? dataState.data : undefined
   useEffect(() => {
-    if (!permalink) handledPermalink.current = null
-    if (!permalink || handledPermalink.current === permalink || !data) return
+    if (!permalink) {
+      handledPermalink.current = null
+      setPermalinkError(null)
+      return
+    }
+    if (handledPermalink.current === permalink || !data) return
     handledPermalink.current = permalink
     setPermalinkError(null)
     try {

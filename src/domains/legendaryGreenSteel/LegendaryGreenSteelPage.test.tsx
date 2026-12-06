@@ -434,3 +434,16 @@ it('keeps shared recipe edits on Back and opens the original recipe independentl
   await act(() => router.navigate(original))
   await waitFor(() => { expect(base()).toBe('Weapon Base') })
 })
+
+it('clears a malformed build warning on clean navigation and revalidates on Back', async () => {
+  vi.mocked(loadLgsData).mockResolvedValue(data)
+  const router = createMemoryRouter([{ path: '/legendary-green-steel', element: <LegendaryGreenSteelPage /> }], {
+    initialEntries: ['/legendary-green-steel?build=corrupt']
+  })
+  render(<MantineProvider env='test'><RouterProvider router={router} /></MantineProvider>)
+  expect(await screen.findByText('Build link could not be loaded')).toBeTruthy()
+  await act(() => router.navigate('/legendary-green-steel'))
+  expect(screen.queryByText('Build link could not be loaded')).toBeNull()
+  await act(() => router.navigate(-1))
+  expect(await screen.findByText('Build link could not be loaded')).toBeTruthy()
+})
