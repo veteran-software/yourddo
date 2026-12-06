@@ -169,9 +169,12 @@ it('shows a skill trained across levels even when no bonus grants a modifier for
     modifierSources: new Map(),
     activeChanges: new Map()
   }
+  const perform = { ...jump, id: 2, name: 'Perform', keyAbility: 'Charisma', canUseUntrained: false }
+  sheet.totals.set('Perform', 1)
+  sheet.modifierSources.set('Perform', [{ name: 'Skill tome', value: 1 }])
   render(
     <MantineProvider env='test'>
-      <ModifierPanel sheet={sheet} skills={new Map([[jump.id, jump]])} />
+      <ModifierPanel sheet={sheet} skills={new Map([[jump.id, jump], [perform.id, perform]])} />
     </MantineProvider>
   )
   await user.type(screen.getByRole('searchbox'), 'jump')
@@ -180,6 +183,13 @@ it('shows a skill trained across levels even when no bonus grants a modifier for
   const dialog = within(screen.getByRole('dialog', { name: 'Jump' }))
   for (const text of ['Total skill score', '5.5', 'Trained ranks', '+3.5', 'Strength modifier', '+2'])
     expect(dialog.getByText(text)).toBeDefined()
+  await user.keyboard('{Escape}')
+  await user.clear(screen.getByRole('searchbox'))
+  await user.type(screen.getByRole('searchbox'), 'perform')
+  expect(screen.getByText('Requires training')).toBeDefined()
+  await user.click(screen.getByRole('button', { name: 'Show sources for Perform' }))
+  const locked = within(screen.getByRole('dialog', { name: 'Perform' }))
+  for (const text of ['Bonuses awaiting training', 'Skill tome', '+1']) expect(locked.getByText(text)).toBeDefined()
 })
 
 it('shows each owned feature in one panel and exposes the stance switch without opening details', async () => {

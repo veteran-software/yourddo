@@ -100,10 +100,12 @@ export function snapshotSheet(
     ['Strikethrough Chance', sheet.combatChance.strikethrough]
   ] as const)
     add(stat, 'Heroic Durability', value - (sheet.totals.get(stat + ' (percentage points)') ?? 0), { percent: true })
+  const untrainedSkills: string[] = []
   for (const skill of catalog.skills.values()) {
     const stat = objectiveEffect({ name: skill.name }).name
     add(stat, 'Trained ranks', sheet.skills.get(skill.id) ?? 0)
-    if ((skill.canUseUntrained || sheet.skills.has(skill.id)) && isAbility(skill.keyAbility))
+    if (!skill.canUseUntrained && !(sheet.skills.get(skill.id) ?? 0)) untrainedSkills.push(stat)
+    else if (isAbility(skill.keyAbility))
       abilityModifiers.push({ stat, ability: skill.keyAbility, times: 1 })
   }
   for (const key of ['fortitude', 'reflex', 'will'] as const) {
@@ -135,6 +137,7 @@ export function snapshotSheet(
     level,
     modifiers,
     abilityModifiers,
+    untrainedSkills,
     core: coreProfile(sheet, build, catalog),
     skipped: sheet.issues.length,
     issues: sheet.issues.map((issue) => {

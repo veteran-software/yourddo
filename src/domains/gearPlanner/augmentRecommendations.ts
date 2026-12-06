@@ -144,6 +144,7 @@ function augmentScoring(
   const priorities = [...labels.keys()]
   const keys = new Set(priorities)
   const inputs = focusAbilityInputs(bonusType ? undefined : character, keys)
+  const needsCharacter = inputs.size > 0 || character?.untrainedSkills?.some(name => keys.has(recommendationStatKey(name)))
   const priorityIndex = new Map(priorities.map((key, index) => [key, index]))
   const retained: GearPlannerEffectSource[] = loadoutEffects.flatMap((source) => {
     const effect = recommendationSource(source.effect, 'equipped-item', source.id)
@@ -225,7 +226,7 @@ function augmentScoring(
     }
     return best
   }
-  return { catalog, keys, retained, values, bestAugment, inputs }
+  return { catalog, keys, retained, values, bestAugment, needsCharacter }
 }
 
 function firstFocusChange(before: readonly (ReturnType<typeof statValue> | undefined)[], after: typeof before) {
@@ -293,7 +294,7 @@ export function createAugmentRecommender(
   bonusType?: string
 ) {
   if (!names.length) return (_item: GearPlannerItem): RecommendedAugment[] => []
-  const { catalog, keys, retained, values, bestAugment, inputs } = augmentScoring(
+  const { catalog, keys, retained, values, bestAugment, needsCharacter } = augmentScoring(
     augments,
     names,
     loadoutEffects,
@@ -334,7 +335,7 @@ export function createAugmentRecommender(
     const equippedIds = new Set(
       Object.values(equipment).flatMap((gear) => (gear && slotOwner(gear.slot) === owner ? [gear.id] : []))
     )
-    const character = inputs.size && owner === 'Character' ? setup.importedCharacter : undefined
+    const character = needsCharacter && owner === 'Character' ? setup.importedCharacter : undefined
     const baseline = retained.filter(({ itemId }) => itemId && equippedIds.has(itemId))
     if (setup.equipment[item.slot]?.id !== item.id)
       baseline.push(

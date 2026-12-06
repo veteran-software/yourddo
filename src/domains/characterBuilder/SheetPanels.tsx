@@ -92,7 +92,7 @@ export function ModifierPanel({
       const skill = skillsByName.get(key)
       const score = skill && skillScore(sheet, skill)
       let activeAdjustment = sheet.activeChanges.get(key) ?? 0
-      if (skill && score && sheet.activeChanges.has(skill.keyAbility)) {
+      if (skill && score && score.total !== null && sheet.activeChanges.has(skill.keyAbility)) {
         const passiveAbility = (sheet.stats[skill.keyAbility] ?? 10) - (sheet.activeChanges.get(skill.keyAbility) ?? 0)
         activeAdjustment += score.abilityModifier - Math.floor((passiveAbility - 10) / 2)
       }
@@ -105,7 +105,7 @@ export function ModifierPanel({
         value: score?.total ?? sheet.totals.get(key) ?? 0,
         sources: score?.breakdown ?? sheet.modifierSources.get(key) ?? [],
         isSkill: Boolean(skill),
-        untrained: skill && !skill.canUseUntrained && !sheet.skills.get(skill.id)
+        untrained: score?.total === null
       }
     })
     .filter(({ name, group }) =>
@@ -187,15 +187,11 @@ export function ModifierPanel({
                       <dl className={styles.modifierList}>
                         {rows.map(({ key, name, value, unit, untrained, activeAdjustment }) => (
                           <div key={key}>
-                            <dt>
-                              {name}
-                              {untrained && <small>Requires training</small>}
-                            </dt>
+                            <dt>{name}</dt>
                             <dd className={styles.modifierAmount}>
                               <div>
                                 <strong>
-                                  {value}
-                                  {unit}
+                                  {untrained ? 'Requires training' : String(value) + unit}
                                 </strong>
                                 {activeAdjustment !== 0 && (
                                   <small>
@@ -242,7 +238,7 @@ export function ModifierPanel({
           setDetailKey(null)
         }}
         closeLabel='Close modifier details'
-        totalLabel={selected?.isSkill ? 'Total skill score' : 'Total modifier'}
+        totalLabel={selected?.untrained ? 'Bonuses awaiting training' : selected?.isSkill ? 'Total skill score' : 'Total modifier'}
         total={String(selected?.value ?? 0) + (selected?.unit ?? '')}
         rows={contributions.map((c) => ({ ...c, amount: String(c.value) + (selected?.unit ?? '') }))}
         empty='No sources currently contribute to this modifier.'

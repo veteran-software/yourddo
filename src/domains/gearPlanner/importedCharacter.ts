@@ -27,6 +27,7 @@ export interface ImportedCharacter {
   sourceId?: number
   sourceGeneration?: string
   name: string
+  untrainedSkills?: string[]
   trainedLevel?: number
   level: number
   classes: string
@@ -49,6 +50,7 @@ export function isImportedCharacter(value: unknown): value is ImportedCharacter 
     (s.sourceGeneration === undefined || text(s.sourceGeneration)) &&
     text(s.name) &&
     text(s.classes) &&
+    (s.untrainedSkills === undefined || (Array.isArray(s.untrainedSkills) && s.untrainedSkills.every(text))) &&
     Number.isInteger(s.level) &&
     Number(s.level) >= 1 &&
     Number(s.level) <= 36 &&
@@ -262,5 +264,7 @@ export function combinedLoadoutEffects(
     if (points && percent)
       add({ stat: name, source: name + ' percentage bonuses', value: Math.floor((points * percent) / 100) })
   }
-  return sources
+  if (!snapshot.untrainedSkills?.length) return sources
+  const untrained = new Set(snapshot.untrainedSkills.map(normalizeEffectName))
+  return sources.map(source => untrained.has(source.normalizedName) ? { ...source, requiresTraining: true } : source)
 }

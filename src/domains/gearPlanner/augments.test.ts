@@ -156,3 +156,15 @@ it('only ranks equippable focus candidates while allowing replacements in the oc
   expect(eligibleFocusCandidates(candidates, equipment).map(c => c.item)).toEqual(candidates.filter(c => c.item === helm || c.item === ring).map(c => c.item))
   expect(eligibleFocusCandidates(candidates, createEmptyGearPlannerEquipment())).toEqual(candidates)
 })
+
+it('keeps gear and socket bonuses to untrained skills out of character focus gains', () => {
+  const setup = createGearPlannerSetup('caster', 'Warlock')
+  setup.importedCharacter = { name: 'Warlock', classes: 'Warlock 1', level: 1, skipped: 0, modifiers: [], abilityModifiers: [], untrainedSkills: ['Skill: Perform'] }
+  const effect = { name: 'Skill: Perform', modifier: 3 }
+  const gem = { ...augment('Perform', 'Blue'), effectsAdded: [effect] }
+  const item: GearPlannerItem = { id: 'hat', slot: 'Head', sourceFile: '', minimumLevel: 1, source: { name: 'Hat', augments: [slot('Blue')], enchantments: [effect] } }
+  const names = ['Skill: Perform']
+  const recommend = createAugmentRecommender(setup, emptyGearPlannerReforgingData, [gem], names, [])
+  expect(recommend(item)).toEqual([])
+  expect(createBrowserFocusRanker(names, recommend, setup, []).score(item).matches).toEqual([])
+})

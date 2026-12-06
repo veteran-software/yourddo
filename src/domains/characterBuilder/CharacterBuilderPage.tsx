@@ -107,20 +107,23 @@ function Details({ s, data, add }: Readonly<{ s: Sheet; data: Catalog; add: (d: 
           {[...data.skills.values()]
             .filter((skill) => s.skills.has(skill.id) || s.skillTomes.has(skill.id))
             .sort((a, b) => a.name.localeCompare(b.name))
-            .map((skill) => (
-              <div key={skill.id}>
-                <Group justify='space-between'>
-                  <Text size='sm'>{skill.name}</Text>
-                  <Text size='sm'>
-                    Total <strong>{skillScore(s, skill).total}</strong>
+            .map((skill) => {
+              const { total } = skillScore(s, skill)
+              return (
+                <div key={skill.id}>
+                  <Group justify='space-between'>
+                    <Text size='sm'>{skill.name}</Text>
+                    <Text size='sm'>
+                      {total === null ? 'Requires training' : <>Total <strong>{total}</strong></>}
+                    </Text>
+                  </Group>
+                  <Text size='xs' c='dimmed'>
+                    {s.skills.get(skill.id) ?? 0} trained {s.skills.get(skill.id) === 1 ? 'rank' : 'ranks'}
+                    {s.skillTomes.has(skill.id) ? ' · Tome +' + String(s.skillTomes.get(skill.id)) : ''}
                   </Text>
-                </Group>
-                <Text size='xs' c='dimmed'>
-                  {s.skills.get(skill.id) ?? 0} trained {s.skills.get(skill.id) === 1 ? 'rank' : 'ranks'}
-                  {s.skillTomes.has(skill.id) ? ' · Tome +' + String(s.skillTomes.get(skill.id)) : ''}
-                </Text>
-              </div>
-            ))}
+                </div>
+              )
+            })}
         </div>
       </Paper>
       <SpellPanel sheet={s} data={data} />

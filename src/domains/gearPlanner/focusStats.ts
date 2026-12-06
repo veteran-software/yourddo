@@ -84,7 +84,8 @@ export function createBrowserFocusRanker(
   }))
   const keys = new Set(priorities.map(({ key }) => key))
   const character = setup.importedCharacter
-  const project = focusAbilityInputs(character, keys).size > 0
+  const project = focusAbilityInputs(character, keys).size > 0 ||
+    character?.untrainedSkills?.some(name => keys.has(recommendationStatKey(name)))
   const baselines = new Map<GearPlannerItem['slot'], ReturnType<typeof recommendationStats>>()
   function retained(equipment: GearPlannerEquipment) {
     const ids = new Set(

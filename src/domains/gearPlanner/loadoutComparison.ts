@@ -37,6 +37,7 @@ interface Value {
 type Entries = Map<string, Value>
 
 export function statValue(effect: GearPlannerEffectSummary, signed = false): Value {
+  if (effect.requiresTraining) return { text: 'Requires training' }
   const active = effect.groups.flatMap((g) => g.entries.filter((e) => e.isEffective).map((e) => e.effect))
   const modifiers = active.map((e) => String(e.modifier ?? '').trim())
   const units = new Set(

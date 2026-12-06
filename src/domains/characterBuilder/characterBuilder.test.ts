@@ -7,6 +7,7 @@ import { createEmptyGearPlannerEquipment } from '../gearPlanner/planner'
 import { aggregateEffectSummary, collectEquippedEffects } from '../gearPlanner/effects'
 import { abilityModifier, coreProfile, resolveCore, castingAbilities } from './coreStats'
 import { loadItemCatalog } from '../gearPlanner/itemCatalog'
+import { statValue } from '../gearPlanner/loadoutComparison'
 import { snapshotCharacter } from '../gearPlanner/characterImport'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
@@ -1828,6 +1829,30 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     const legendary = calculate(b, data, 32)
     expect(legendary.automatic.get(1879281084)).toEqual([31, 32])
     expect(legendary.automatic.get(1879281083)).toEqual([32])
+  })
+
+  it('preserves Perform bonuses without granting a usable score until the character trains ranks', () => {
+    const skill = [...data.skills.values()].find(s => s.name === 'Perform')
+    const bard = [...data.classes.values()].find(c => c.name === 'Bard')
+    if (!skill || !bard) throw Error('Missing Perform or Bard')
+    const b = build([warlock, bard.id])
+    b.abilities.Charisma = 18
+    b.skillTomes[skill.id] = 1
+    b.levels[1].decisions = [{ kind: 'skill', id: skill.id, points: 1 }]
+    const equipment = createEmptyGearPlannerEquipment()
+    equipment.Head = { id: 'hat', slot: 'Head', minimumLevel: 1, sourceFile: '', source: { name: 'Hat', enchantments: [{ name: 'Skill: Perform', modifier: 2, bonus: 'Competence' }] } }
+    const gear = collectEquippedEffects(equipment)
+    for (const level of [1, 2]) {
+      const score = skillScore(calculate(b, data, level), skill)
+      const snapshot = snapshotCharacter(1, b, level, data)
+      expect(isImportedCharacter(snapshot)).toBe(true)
+      expect(score.total).toBe(level === 1 ? null : 6)
+      const totals = aggregateEffectSummary(combinedLoadoutEffects(gear, snapshot, equipment, 'Character'))
+      const perform = totals.find(row => row.name === 'Skill: Perform')
+      if (!perform) throw Error('Missing Perform summary')
+      expect(perform.groups.flatMap(g => g.entries).some(e => e.characterSource === 'Skill tome')).toBe(true)
+      expect(statValue(perform).text).toBe(level === 1 ? 'Requires training' : '8')
+    }
   })
 
   it('combines half ranks, the adjusted governing ability and skill bonuses without counting a tome twice', () => {

@@ -148,14 +148,15 @@ export type Sheet = ReturnType<typeof initial>
 
 export function skillScore(s: Pick<Sheet, 'skills' | 'stats' | 'totals' | 'modifierSources'>, skill: Skill) {
   const ranks = s.skills.get(skill.id) ?? 0
+  const usable = skill.canUseUntrained || ranks > 0
   const abilityModifier = Math.floor(((s.stats[skill.keyAbility] ?? 10) - 10) / 2)
   const bonuses = s.totals.get(skill.name) ?? 0
   const breakdown: ModifierContribution[] = [
     { name: 'Trained ranks', value: ranks },
-    { name: skill.keyAbility + ' modifier', value: abilityModifier },
+    ...(usable ? [{ name: skill.keyAbility + ' modifier', value: abilityModifier }] : []),
     ...(s.modifierSources.get(skill.name) ?? [])
   ]
-  return { abilityModifier, breakdown, total: ranks + abilityModifier + bonuses }
+  return { abilityModifier, breakdown, total: usable ? ranks + abilityModifier + bonuses : null }
 }
 
 export function destinyLevelProblem(s: Sheet, data: Catalog) {

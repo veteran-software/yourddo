@@ -36,6 +36,7 @@ export interface GearPlannerEffectSource {
   id: string
   effect: GearPlannerEffect
   category: GearPlannerEffectSourceCategory
+  requiresTraining?: boolean
   missingInput?: string
   characterSource?: string
   itemId?: string
@@ -71,6 +72,7 @@ export interface GearPlannerEffectSummaryGroup {
 }
 
 export interface GearPlannerEffectSummary {
+  requiresTraining?: boolean
   name: string
   normalizedName: string
   total: number
@@ -385,6 +387,7 @@ export const aggregateEffectSummary = (
         )
       const isNumeric = groups.some((group) => group.effectiveValue !== 0)
       return {
+        ...(entries.some(entry => entry.requiresTraining) && { requiresTraining: true }),
         name: entries[0].effect.name,
         normalizedName,
         total: isNumeric ? groups.reduce((total, group) => total + group.effectiveValue, 0) : 0,

@@ -389,7 +389,7 @@ function Skills({
                   }
                 >
                   <td tabIndex={0}>
-                    <strong>{score.total}</strong>
+                    <strong>{score.total ?? 'Requires training'}</strong>
                   </td>
                 </BuilderTooltip>
               </tr>
