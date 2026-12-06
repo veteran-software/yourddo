@@ -21,7 +21,7 @@ import type { EssenceCraftingData } from '../../essenceCrafting/essenceCrafting.
 import { ownerSlots, type GearOwner } from '../character'
 import LoadoutComparison from '../components/LoadoutComparison'
 import type { GearPlannerData } from '../gearPlanner.types'
-import type { GearPlannerSetState } from '../sets'
+import { setTierOption, type GearPlannerSetState } from '../sets'
 import type { GearPlannerSetup } from '../setups'
 import { useStatCatalog } from './useStatCatalog'
 import { focusSummary } from '../focusStats'
@@ -67,17 +67,17 @@ export function UpgradePathsTool({
   const characters = useMemo(() => troveCharacterNames(inventory), [inventory])
   const { stats, equipped } = useStatCatalog(data, owner, effects)
   const active = sets.sets.flatMap((s) =>
-    s.thresholds.filter((t) => t.isActive).map((t) => s.name + ' · ' + String(t.threshold) + '-piece')
+    s.thresholds.filter((t) => t.isActive).map((t) => setTierOption(s, t))
   )
   const next = sets.sets.flatMap((s) => {
     const tier = s.thresholds.find((t) => !t.isActive)
-    return tier ? [s.name + ' · ' + String(tier.threshold) + '-piece'] : []
+    return tier ? [setTierOption(s, tier)] : []
   })
   const focus = setup.character.focusStats ?? []
   const valid =
     kind === 'Focus stats'
       ? focus.length > 0
-      : objective && (kind === 'Stat' ? stats.has(objective) : next.includes(objective))
+      : objective && (kind === 'Stat' ? stats.has(objective) : next.some((t) => t.value === objective))
   return (
     <Stack p='md' gap='md'>
       <div>
@@ -137,7 +137,7 @@ export function UpgradePathsTool({
           label='Protect active tiers'
           placeholder='Choose tiers to retain'
           data={active}
-          value={protectedTiers.filter((t) => active.includes(t))}
+          value={protectedTiers.filter((t) => active.some((option) => option.value === t))}
           onChange={setProtectedTiers}
         />
       )}
@@ -155,11 +155,12 @@ export function UpgradePathsTool({
         onClick={() => {
           if (valid)
             onFind({
+              tierLabels: Object.fromEntries([...active, ...next].map(t => [t.value, t.label])),
               kind,
               objective: kind === 'Focus stats' ? 'Focus stats' : (objective ?? ''),
               bonusType,
               locked,
-              protectedTiers: protectedTiers.filter((t) => active.includes(t)),
+              protectedTiers: protectedTiers.filter((t) => active.some((option) => option.value === t)),
               character
             })
         }}
@@ -178,14 +179,15 @@ export function UpgradeResults({
   request,
   onSave
 }: Props & { request: PathRequest; onSave: (setup: GearPlannerSetup) => void }) {
-  const { inventory } = useTroveInventory()
+  const { inventory, importedAt } = useTroveInventory()
+  const hasInventory = inventory.size > 0 || Boolean(importedAt)
   const [checked, setChecked] = useState(0)
   const [paths, setPaths] = useState<UpgradePath[] | null>(null)
   const [owned, setOwned] = useState(false)
   const [limit, setLimit] = useState(12)
   const [preview, setPreview] = useState<GearPlannerSetup | null>(null)
   useEffect(() => {
-    const iterator = searchUpgradePaths(setup, owner, data, essence, request, inventory)
+    const iterator = searchUpgradePaths(setup, owner, data, essence, request, inventory, hasInventory)
     let timer = window.setTimeout(run, 0)
     let count = 0,
       lastUpdate = 0
@@ -208,8 +210,8 @@ export function UpgradeResults({
     return () => {
       window.clearTimeout(timer)
     }
-  }, [setup, owner, data, essence, request, inventory])
-  const visible = paths?.filter((p) => !owned || p.availability === 'Owned' || p.availability === 'Collect')
+  }, [setup, owner, data, essence, request, inventory, hasInventory])
+  const visible = paths?.filter((p) => !inventory.size || !owned || p.availability === 'Owned' || p.availability === 'Collect')
   const countLabel = visible?.length === 1 ? ' path' : ' paths'
   return (
     <Stack p='md' gap='sm'>
@@ -218,15 +220,16 @@ export function UpgradeResults({
           {owner} · {setup.name}
         </Text>
         <Text fw={700} size='lg'>
-          {request.objective}
+          {request.tierLabels?.[request.objective] ?? request.objective}
           {request.bonusType && ' · ' + bonusLabel(request.bonusType)}
         </Text>
         <Text size='sm' c='dimmed'>
           Single equipment changes and compatible open sockets
           {request.locked.length ? ' · Locked: ' + request.locked.join(', ') : ''}
-          {request.protectedTiers.length ? ' · Protected: ' + request.protectedTiers.join(', ') : ''}
+          {request.protectedTiers.length ? ' · Protected: ' + request.protectedTiers.map(id => request.tierLabels?.[id] ?? id).join(', ') : ''}
         </Text>
       </div>
+      {!hasInventory && <Text size='sm' c='dimmed'>Import Trove to check ownership.</Text>}
       <Group justify='space-between'>
         <Text role='status' size='sm'>
           {visible ? String(visible.length) + countLabel : 'Checking loadout changes… ' + checked.toLocaleString()}
@@ -270,12 +273,12 @@ export function UpgradeResults({
                 <SuggestedAugments augments={path.augments} />
                 {path.bonusChanges.length > 0 && <Text size='xs'>{path.bonusChanges.join(' · ')}</Text>}
                 <Group gap='xs'>
-                  <Badge
+                  {path.availability && <Badge
                     variant='light'
                     color={path.availability === 'Owned' || path.availability === 'Collect' ? 'teal' : 'gray'}
                   >
                     {path.availability}
-                  </Badge>
+                  </Badge>}
                   <Text size='xs' c='dimmed'>
                     {path.location}
                   </Text>

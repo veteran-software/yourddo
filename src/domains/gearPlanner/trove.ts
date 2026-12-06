@@ -1,13 +1,24 @@
+import { catalogIdentity, matchingVariantIds } from './troveVariants'
+import type { GearPlannerItem } from './gearPlanner.types'
+
 export const troveStorageKey = 'yourddo:gear-planner:trove-items'
 const itemKey = (name: string) => name.trim().toLowerCase()
 
 export type TroveInventory = ReadonlyMap<string, readonly string[]>
 
 export interface TroveHolding {
+  minimumLevel?: number
+  installedAugments?: string[]
+  effectNames?: string[]
   location: string
   character: string
   quantity: number
   binding: 'character' | 'transferable' | 'unknown'
+}
+
+export function troveMinimumLevel(level: unknown) {
+  const numeric = typeof level === 'number' || typeof level === 'string' ? Number(level) : 0
+  return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : undefined
 }
 
 function bindingRestriction(binding: unknown): TroveHolding['binding'] {
@@ -16,11 +27,20 @@ function bindingRestriction(binding: unknown): TroveHolding['binding'] {
 }
 
 export class TroveSnapshot extends Map<string, string[]> {
+  server?: string
   importedAt?: string
   readonly displayNames = new Map<string, string>()
   readonly holdings = new Map<string, TroveHolding[]>()
 
-  record(name: string, location: string, character: unknown, quantity: number, binding: unknown) {
+  record(
+    name: string,
+    location: string,
+    character: unknown,
+    quantity: number,
+    binding: unknown,
+    minimumLevel?: number,
+    { installedAugments, effectNames }: Pick<TroveHolding, 'installedAugments' | 'effectNames'> = {}
+  ) {
     const key = itemKey(name)
     addTroveOwner(this, key, location)
     if (key && !this.displayNames.has(key)) this.displayNames.set(key, name.trim())
@@ -28,22 +48,43 @@ export class TroveSnapshot extends Map<string, string[]> {
     const shared = location.startsWith('Shared Bank') || location.startsWith('Shared Crafting Bank')
     const owner = !shared && typeof character === 'string' && !/^[-—–]$/.test(character.trim()) ? character.trim() : ''
     const restriction = bindingRestriction(binding)
-    const match = entries.find((h) => h.location === location && h.character === owner && h.binding === restriction)
+    const match = entries.find(
+      (h) =>
+        h.location === location &&
+        h.character === owner &&
+        h.binding === restriction &&
+        h.minimumLevel === minimumLevel &&
+        JSON.stringify(h.effectNames) === JSON.stringify(effectNames) &&
+        JSON.stringify(h.installedAugments) === JSON.stringify(installedAugments)
+    )
     if (match) match.quantity += quantity
-    else entries.push({ location, character: owner, quantity, binding: restriction })
+    else entries.push({ location, character: owner, quantity, binding: restriction, minimumLevel, installedAugments, effectNames })
     this.holdings.set(key, entries)
   }
 }
 
+const noServerInventory: TroveInventory = new Map()
+
+export function inventoryForServer(inventory: TroveInventory, server?: string) {
+  return server && inventory instanceof TroveSnapshot && inventory.server && itemKey(server) !== itemKey(inventory.server)
+    ? noServerInventory
+    : inventory
+}
+
+export function legacyTroveCharacter(location: string) {
+  if (!location.endsWith(')')) return ''
+  const [prefix] = location.slice(0, -1).split(' · ', 1)
+  const split = prefix.lastIndexOf(' (')
+  return split > 0 ? prefix.slice(0, split) : ''
+}
+
 export function troveCharacterNames(inventory: TroveInventory) {
   const characters = new Set<string>()
-  for (const owners of inventory.values())
-    for (const owner of owners) {
-      const name = /^(.*?) \(/.exec(owner)?.[1]
-      if (name) characters.add(name)
-    }
-  if (inventory instanceof TroveSnapshot)
-    for (const h of [...inventory.holdings.values()].flat()) if (h.character) characters.add(h.character)
+  for (const [key, owners] of inventory) {
+    const holdings = inventory instanceof TroveSnapshot ? inventory.holdings.get(key) : undefined
+    const names = holdings?.length ? holdings.map((h) => h.character) : owners.map(legacyTroveCharacter)
+    for (const name of names) if (name) characters.add(name)
+  }
   return [...characters].sort((a, b) => a.localeCompare(b))
 }
 
@@ -54,16 +95,34 @@ export function serializeTroveInventory(inventory: TroveInventory, importedAt: s
     inventory instanceof TroveSnapshot ? inventory.holdings.get(name) : undefined,
     inventory instanceof TroveSnapshot ? inventory.displayNames.get(name) : undefined
   ])
-  return JSON.stringify({ items, importedAt })
+  return JSON.stringify({ items, importedAt, server: inventory instanceof TroveSnapshot ? inventory.server : undefined })
 }
 
-export function getTroveOwners(inventory: TroveInventory, name: string, filigree = false) {
-  const key = itemKey(name)
-  return inventory.get(key) ?? (filigree ? inventory.get(key.replace(/ \(rare\)$/, '')) : undefined)
+export function troveLevelMatch(holding: TroveHolding, item?: GearPlannerItem) {
+  if (!item) return 'match'
+  if (holding.minimumLevel === undefined && item.hasLevelVariants) return 'unknown'
+  if (holding.minimumLevel !== undefined && holding.minimumLevel !== item.minimumLevel) return 'different'
+  if (!item.sameLevelVariants) return 'match'
+  const candidates = matchingVariantIds(item.sameLevelVariants, holding.effectNames)
+  if (!candidates.includes(catalogIdentity(item))) return 'different'
+  return candidates.length === 1 ? 'match' : 'unknown'
 }
 
-export function ownsTroveItem(inventory: TroveInventory, name: string, filigree = false) {
-  return getTroveOwners(inventory, name, filigree) !== undefined
+export function getTroveOwners(inventory: TroveInventory, entry: string | GearPlannerItem) {
+  const key = itemKey(typeof entry === 'string' ? entry : entry.source.name)
+  if (typeof entry !== 'string') {
+    const holdings = inventory instanceof TroveSnapshot && inventory.holdings.get(key)
+    if (holdings) {
+      const matches = holdings.filter((h) => troveLevelMatch(h, entry) === 'match')
+      return matches.length ? [...new Set(matches.map((h) => h.location).filter(Boolean))] : undefined
+    }
+    if (entry.hasLevelVariants || entry.sameLevelVariants) return undefined
+  }
+  return inventory.get(key)
+}
+
+export function ownsTroveItem(inventory: TroveInventory, name: string | GearPlannerItem) {
+  return getTroveOwners(inventory, name) !== undefined
 }
 
 export function addTroveOwner(inventory: Map<string, string[]>, name: string, owner: string) {
@@ -97,8 +156,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isHolding(h: unknown): h is TroveHolding {
   return (
     isRecord(h) &&
+    (h.effectNames === undefined || (Array.isArray(h.effectNames) && h.effectNames.every(name => typeof name === 'string'))) &&
+    (h.installedAugments === undefined ||
+      (Array.isArray(h.installedAugments) && h.installedAugments.every((name) => typeof name === 'string'))) &&
     typeof h.location === 'string' &&
     typeof h.character === 'string' &&
+    (h.minimumLevel === undefined ||
+      (typeof h.minimumLevel === 'number' && Number.isSafeInteger(h.minimumLevel) && h.minimumLevel > 0)) &&
     typeof h.quantity === 'number' &&
     Number.isSafeInteger(h.quantity) &&
     h.quantity > 0 &&
@@ -135,6 +199,7 @@ function restoreSnapshot(inventory: TroveSnapshot, saved: string) {
   if (isRecord(payload) && typeof payload.importedAt === 'string' && Number.isFinite(Date.parse(payload.importedAt))) {
     inventory.importedAt = payload.importedAt
   }
+  if (isRecord(payload) && typeof payload.server === 'string') inventory.server = payload.server
   for (const entry of items) restoreEntry(inventory, entry)
 }
 
@@ -197,13 +262,17 @@ export async function parseTroveCsv(text: string): Promise<TroveInventory> {
   if (parsed.errors.length) throw new Error('The Trove CSV contains an invalid row. The previous inventory was kept.')
   const inventory = new TroveSnapshot()
   for (const row of parsed.data) {
-    if (Number.isFinite(Number(row.Quantity)) && Number(row.Quantity) > 0) {
+    const quantity = Number(row.Quantity)
+    if (!row.Name.trim() || !row.Quantity.trim() || !Number.isSafeInteger(quantity) || quantity < 0)
+      throw new Error('The Trove CSV contains an invalid item name or quantity. The previous inventory was kept.')
+    if (quantity > 0) {
       inventory.record(
         row.Name,
         troveOwner(row.Character, row.Location.trim(), row.Tab?.trim() ? ['Tab ' + row.Tab.trim()] : []),
         row.Character,
-        Number(row.Quantity),
-        row.Binding
+        quantity,
+        row.Binding,
+        troveMinimumLevel(row.MinimumLevel ?? row.MinLevel)
       )
     }
   }

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { CraftingSession } from '../../shared/layout/craftingSession'
 
 import { type MantineColorScheme, MantineProvider } from '@mantine/core'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -47,10 +48,12 @@ const duskRaider = createRecipe('Coat of Van Richten', 'Dusk Raider', [
 ])
 const recipes = [perfectSilence, duskRaider]
 
-const renderPage = (defaultColorScheme: MantineColorScheme = 'auto') =>
+const renderPage = (defaultColorScheme: MantineColorScheme = 'auto', session = {}) =>
   render(
     <MantineProvider env='test' defaultColorScheme={defaultColorScheme}>
-      <CauldronOfCadencePage />
+      <CraftingSession.Provider value={session}>
+        <CauldronOfCadencePage />
+      </CraftingSession.Provider>
     </MantineProvider>
   )
 
@@ -313,4 +316,17 @@ describe('CauldronOfCadencePage', () => {
     expect(document.activeElement).toBe(clear)
     expect(clear.className).toContain('mantine-focus-auto')
   })
+})
+
+it('resumes the recipe when returning in the same workspace', async () => {
+  const user = userEvent.setup()
+  const session = {}
+  const page = renderPage('auto', session)
+  await selectOption(user, 'Set bonus effect', 'Melee Power (+15 Artifact), Ranged Power (+15 Artifact)')
+  page.unmount()
+  renderPage('auto', session)
+  expect(await screen.findByRole('heading', { name: 'Set Augment: Dusk Raider' })).toBeTruthy()
+  expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Set bonus effect' }).value).toBe(
+    'Melee Power (+15 Artifact), Ranged Power (+15 Artifact)'
+  )
 })

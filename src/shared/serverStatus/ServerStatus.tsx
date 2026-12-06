@@ -8,7 +8,7 @@ type Feeds = ReturnType<typeof useServerStatus>
 function liveSummary({ worlds, checkedAt, failed }: Feeds['live']) {
   const online = worlds.filter((world) => world.status === 'online').length
   if (failed || worlds.some((world) => world.status === 'unknown'))
-    return { count: '—', label: 'Unconfirmed', state: 'unknown' }
+    return { count: '—', label: 'Status unavailable', state: 'unknown' }
   if (!checkedAt) return { count: '…', label: 'Checking', state: 'unknown' }
   if (!worlds.length) return { count: '—', label: 'No worlds listed', state: 'unknown' }
   return {
@@ -57,7 +57,7 @@ function WorldRow({
       </span>
       <span className={classes.availability} data-signal={status} data-legacy={legacy || undefined}>
         {legacy ? <IconGhost2Filled size={16} aria-hidden /> : <i aria-hidden />}
-        {status}
+        {status === 'unknown' ? 'Status unavailable' : status}
       </span>
     </li>
   )

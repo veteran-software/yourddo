@@ -393,7 +393,7 @@ export async function loadCharacterCatalog(read: ReadFile = loadDatasetFile) {
     },
     async loadTree(id: number) {
       const entry = treeIndex.get(id)
-      if (!entry) throw new Error('Unknown tree ' + String(id))
+      if (!entry) throw new Error('The selected tree is missing from the current catalog.')
       const tree = await file<Tree>(entry.file)
       if (tree.id !== id) throw new Error('Mismatched tree ID')
       return { ...entry, ...tree }
@@ -408,7 +408,10 @@ export function resolveCasting(data: Catalog, ref: Casting) {
 }
 
 export function castingChoiceNames(data: Catalog, spell: Pick<Spell, 'castingChoices'> | undefined) {
-  return spell?.castingChoices?.map((choice) => data.spells.get(choice.spellId)?.name ?? 'Unnamed option') ?? []
+  return spell?.castingChoices?.flatMap(choice => {
+    const option = data.spells.get(choice.spellId)
+    return option ? [option.name] : []
+  }) ?? []
 }
 
 export function requirementName(id: number, data: Catalog, tree?: Tree) {
@@ -422,7 +425,7 @@ export function requirementName(id: number, data: Catalog, tree?: Tree) {
       }
     }
   }
-  return 'Unidentified ability'
+  return 'a prerequisite ability whose name is missing from the catalog'
 }
 
 export function decisionLabel(d: Decision, data: Catalog) {
@@ -432,19 +435,19 @@ export function decisionLabel(d: Decision, data: Catalog) {
     case 'tome':
       return d.ability + ' tome +' + String(d.bonus)
     case 'skill':
-      return (data.skills.get(d.id)?.name ?? 'Unknown skill') + ' · ' + String(d.points) + ' skill points'
+      return (data.skills.get(d.id)?.name ?? 'Saved skill selection') + ' · ' + String(d.points) + ' skill points'
     case 'feat':
-      return (data.feats.get(d.id)?.name ?? 'Unknown feat') + ' · ' + d.slot
+      return (data.feats.get(d.id)?.name ?? 'Saved feat selection') + ' · ' + d.slot
     case 'spell':
-      return 'Spell: ' + (data.spells.get(d.spellId)?.name ?? 'Unknown spell')
+      return 'Spell: ' + (data.spells.get(d.spellId)?.name ?? 'Saved spell selection')
     case 'slotTree':
-      return 'Slot ' + (data.treeIndex.get(d.tree)?.name ?? 'Unknown destiny')
+      return 'Slot ' + (data.treeIndex.get(d.tree)?.name ?? 'saved destiny selection')
     case 'rank': {
       const node = data.trees.get(d.tree)?.nodes.find((n) => n.location === d.location)
       return (
         (node?.ranks.find((r) => r.rank === d.rank)?.choices.find((c) => c.id === d.choice)?.name ??
           node?.name ??
-          'Unknown tree selection') +
+          'Saved tree selection') +
         ' · Rank ' +
         String(d.rank) +
         ' · ' +
@@ -458,7 +461,7 @@ export function decisionLabel(d: Decision, data: Catalog) {
           [...data.trees.values()]
             .flatMap((t) => t.nodes.flatMap((n) => n.ranks.flatMap((r) => r.choices)))
             .find((c) => c.id === d.id)?.name ??
-          'Unknown stance')
+          'saved stance selection')
       )
   }
 }

@@ -1,3 +1,4 @@
+import { createCraftingSelection } from '../../shared/layout/craftingSession'
 import IngredientLabel from '../../shared/items/IngredientLabel'
 import RecipeDetails from '../../shared/items/RecipeDetails'
 import IngredientStock from '../../shared/items/IngredientStock'
@@ -154,12 +155,16 @@ const itemPlaceholder = (category: string | null, count: number) => {
   return count > 0 ? 'Search for an item…' : `No ${category} items available`
 }
 
+const useCategory = createCraftingSelection<ItemCategory | null>(() => null)
+const useSelectedItem = createCraftingSelection<string | null>(() => null)
+const useSelectedChoice = createCraftingSelection<string | null>(() => null)
+
 const NearlyFinishedPage = () => {
   const [datasetState, setDatasetState] = useState<DatasetState>({ status: 'loading' })
   const [loadAttempt, setLoadAttempt] = useState(0)
-  const [category, setCategory] = useState<ItemCategory | null>(null)
-  const [selectedItem, setSelectedItem] = useState<string | null>(null)
-  const [selectedChoice, setSelectedChoice] = useState<string | null>(null)
+  const [category, setCategory] = useCategory()
+  const [selectedItem, setSelectedItem] = useSelectedItem()
+  const [selectedChoice, setSelectedChoice] = useSelectedChoice()
   const [shoppingListOpened, setShoppingListOpened] = useState(false)
 
   const dataset = datasetState.status === 'loaded' ? datasetState.dataset : null

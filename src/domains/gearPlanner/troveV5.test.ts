@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { importTroveV5, readPendingTroveEquipped } from './troveV5'
+import { getTroveOwners, serializeTroveInventory, readTroveInventory } from './trove'
+import { farmingList } from './farming'
+import { createGearPlannerSetup } from './setups'
+import { createDefaultGearPlannerState } from './setups'
+import { addTroveLoadouts, resolveTroveLoadouts } from './troveLoadouts'
+import { normalizeGearPlannerSources } from './normalize'
+import { describe, expect, it, vi } from 'vitest'
+import { replaceScannedEquipment, importTroveV5, readPendingTroveEquipped } from './troveV5'
 
 const snapshot = (name: string, data: unknown) => new File([JSON.stringify(data)], name)
 const bank = (name: string) => ({
@@ -42,6 +48,19 @@ describe('Trove v5 inventory', () => {
       ring: ['Bank Alt (Reincarnation Cache · Tab name · Page 1)'],
       ingot: ['Shared Crafting Bank · Tab name · Page 1']
     })
+  })
+  it('replaces queued equipment for scanned inventory owners even when they have nothing equipped', async () => {
+    const { equipped, scannedCharacters } = await importTroveV5([
+      snapshot('a-inventory.json', { Name: ' robin ', Inventory: [] }),
+      snapshot('b-inventory.json', { Inventory: [{ Name: 'Ring', CharacterName: 'Alt', Container: 'Inventory' }] }),
+      snapshot('c-bank.json', { Name: 'BankOnly', PersonalBank: bank('Ring') })
+    ])
+    const old = ['Robin', 'Alt', 'BankOnly', 'Unscanned'].map((character) => ({
+      character,
+      name: 'Helm',
+      slots: ['Head']
+    }))
+    expect(replaceScannedEquipment(old, equipped, scannedCharacters)).toEqual(old.slice(2))
   })
   it('keeps detected item upgrades and filled sockets in the pending character import', async () => {
     const { equipped } = await importTroveV5([
@@ -128,4 +147,170 @@ describe('Trove v5 inventory', () => {
     ).rejects.toThrow('hero-1-bank.json')
     await expect(importTroveV5([snapshot('unrelated.json', {})])).rejects.toThrow('No Trove v5 snapshots')
   })
+})
+
+it.each([1.5, -1, Number.MAX_SAFE_INTEGER + 1])('rejects an invalid snapshot count %s', async (Quantity) => {
+  await expect(
+    importTroveV5([snapshot('hero-inventory.json', { Inventory: [{ Name: 'Gem', Quantity }] })])
+  ).rejects.toThrow()
+})
+
+it('rejects mixed server folders while accepting multiple character subfolders on one server', async () => {
+  function character(path: string, name: string) {
+    const file = snapshot(name + '-inventory.json', { Name: name, Inventory: [{ Name: 'Helm', Quantity: 1 }] })
+    return Object.defineProperty(file, 'webkitRelativePath', { value: path + '/' + file.name })
+  }
+  const first = character('Trove/Shadowdale/Robin', 'Robin')
+  await expect(importTroveV5([first, character('Trove/Moonsea/Robin', 'Robin')])).rejects.toThrow(/multiple servers/)
+  expect((await importTroveV5([first, character('Trove/Shadowdale/Kite', 'Kite')])).fileCount).toBe(2)
+  await expect(importTroveV5([first, character('Trove/Shadowdale/backup', 'ROBIN')]))
+    .rejects.toThrow(/Duplicate Trove snapshot/)
+  const loose = snapshot('Robin-inventory.json', { Inventory: [] })
+  await expect(importTroveV5([loose, loose])).rejects.toThrow(/Duplicate Trove snapshot/)
+})
+
+it('skips conflicting equipped levels while accepting exact and unambiguous unlevelled rows', () => {
+  const data = normalizeGearPlannerSources([{ fileName: 'ring.json', records: [
+    { name: 'Ruby Ring', type: 'Ring', minLevel: 15, enchantments: [{ name: 'Strength' }] }
+  ] }], [])
+  const row = { character: 'Hero', slots: ['First Finger'], name: 'Ruby Ring' }
+  const report = resolveTroveLoadouts([{ ...row, minimumLevel: 16 }, { ...row, slots: ['Second Finger'], minimumLevel: 15 }], data)
+  expect(report.issues).toEqual(['Hero · Ruby Ring · Trove reports ML 16. Available catalog levels: 15'])
+  expect(report.loadouts[0].equipment['First Finger']).toBeNull()
+  expect(report.loadouts[0].equipment['Second Finger']?.minimumLevel).toBe(15)
+  const legacy = resolveTroveLoadouts([row], data)
+  expect(legacy.issues).toEqual([])
+  expect(legacy.loadouts[0].equipment['First Finger']?.minimumLevel).toBe(15)
+})
+
+it('uses reported enchantments to identify same-level variants and retains genuine ambiguity', async () => {
+  const name = "Epic Treasure Hunter's Spyglass"
+  const records = ['Skill: Use Magic Device', 'Skill: Repair'].map((effect, index) => ({
+    name, catalogId: index + 1, type: 'Trinket', minLevel: 20,
+    enchantments: [{ name: 'True Seeing' }, { name: effect }]
+  }))
+  const data = normalizeGearPlannerSources([{ fileName: 'trinket.json', records }], [])
+  async function resolve(effects: string[]) {
+    const { equipped, inventory } = await importTroveV5([snapshot('hero-inventory.json', { Name: 'Finch', Inventory: [{
+      Name: name, Container: 'Equipped', MinimumLevel: 20, EquipsTo: ['Trinket'],
+      Effects: effects.map(Name => ({ Name }))
+    }] })])
+    const saved = serializeTroveInventory(inventory, new Date().toISOString())
+    vi.stubGlobal('localStorage', { getItem: () => saved })
+    try {
+      const restored = readTroveInventory()
+      const [one, two] = data.itemsBySlot.Trinket
+      const known = effects.includes('skill: use magic device')
+      expect([one, two].map(item => Boolean(getTroveOwners(restored, item)))).toEqual([known, false])
+      const setup = createGearPlannerSetup('test', 'Variant')
+      expect([one, two].map(item => {
+        setup.equipment.Trinket = item
+        return farmingList(setup, restored, 'Finch')[0].status
+      })).toEqual(known ? ['Owned', 'Farm'] : ['Check', 'Check'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    return resolveTroveLoadouts(equipped, data)
+  }
+  const match = await resolve(['True Seeing', 'skill: use magic device', 'Other bonus'])
+  expect(match.issues).toEqual([])
+  expect(match.loadouts[0].equipment.Trinket?.source.catalogId).toBe(1)
+  for (const effects of [[], ['True Seeing'], ['Skill: Use Magic Device', 'Skill: Repair']]) {
+    const ambiguous = await resolve(effects)
+    expect(ambiguous.loadouts).toEqual([])
+    expect(ambiguous.issues).toEqual(['Finch · ' + name + ' · Multiple catalog matches'])
+  }
+})
+
+it('keeps pending equipment for same-server partial imports and drops it on a server switch', async () => {
+  const scan = async (server: string, character: string) => {
+    const file = snapshot(character + '-inventory.json', {
+      Name: character, Inventory: [{ Name: 'Helm', Container: 'Equipped', EquipsTo: ['Head'] }]
+    })
+    Object.defineProperty(file, 'webkitRelativePath', { value: [server, character, file.name].join('/') })
+    return importTroveV5([file])
+  }
+  const finch = await scan('Shadowdale', 'Finch')
+  const bard = await scan('Shadowdale', 'Bard')
+  const robin = await scan('Cormyr', 'Robin')
+  const queued = replaceScannedEquipment([], finch.equipped, finch.scannedCharacters, finch.server)
+  const restored = readPendingTroveEquipped(JSON.stringify(queued))
+  expect(replaceScannedEquipment(restored, bard.equipped, bard.scannedCharacters, bard.server)
+    .map(row => row.character)).toEqual(['Finch', 'Bard'])
+  expect(replaceScannedEquipment(restored, robin.equipped, robin.scannedCharacters, robin.server))
+    .toEqual([{ ...robin.equipped[0], server: 'cormyr' }])
+  expect(replaceScannedEquipment(restored, [], new Set(), robin.server)).toEqual([])
+})
+
+it('fills interchangeable sockets in order and flags ambiguous gems or socket kinds', async () => {
+  const gems = ['Arrowbound Topaz', 'Brightbane Emerald'].map(name => ({
+    name, minLevel: 1, augmentType: 'Yellow', effectsAdded: [], source: {}
+  }))
+  const resolve = async (colors: string[], reportedColor?: string, catalog = gems) => {
+    const data = normalizeGearPlannerSources([{ fileName: 'ring.json', records: [{
+      name: 'Test Ring', type: 'Ring', enchantments: [{ name: 'Strength' }], minLevel: 15,
+      augments: colors.map(augmentType => ({ augmentType, name: augmentType + ' Augment Slot' }))
+    }] }], catalog)
+    const { equipped } = await importTroveV5([snapshot('hero-inventory.json', { Name: 'Hero', Inventory: [{
+      Name: 'Test Ring', Container: 'Equipped', EquipsTo: ['First Finger'],
+      AugmentSlots: gems.map(g => ({ Color: reportedColor, Effect: { Name: g.name } }))
+    }] })])
+    return resolveTroveLoadouts(equipped, data)
+  }
+  const result = await resolve(['Green', 'Blue', 'Green'], 'Green')
+  expect(result.issues).toEqual([])
+  const host = result.loadouts[0].equipment['First Finger']
+  if (!host) throw new Error('Expected the imported ring')
+  expect(result.loadouts[0].slottedAugments[host.id]).toMatchObject({ 0: gems[0], 2: gems[1] })
+  expect((await resolve(['Green', 'Yellow'])).issues).toHaveLength(2)
+  expect((await resolve(['Green', 'Green'], 'Green', [...gems, { ...gems[0], minLevel: 10 }])).issues)
+    .toEqual(['Hero · Test Ring · Review slotted augment Arrowbound Topaz'])
+})
+
+it('uses Trove descriptions only to disambiguate compatible augment variants', async () => {
+  const name = 'Sapphire of Good Luck +1'
+  const variants = [4, 12].map(minLevel => ({
+    name, minLevel, augmentType: 'Blue', effectsAdded: [], source: { description: 'Variant at level ' + String(minLevel) }
+  }))
+  const data = normalizeGearPlannerSources([{ fileName: 'necklace.json', records: [{
+    name: 'Pendant', type: 'Necklace', minLevel: 7, enchantments: [{ name: 'Wisdom' }],
+    augments: [{ augmentType: 'Blue', name: 'Blue Augment Slot' }]
+  }] }], variants)
+  async function importGem(description?: string) {
+    const { equipped } = await importTroveV5([snapshot('hero-inventory.json', { Name: 'Hero', Inventory: [{
+      Name: 'Pendant', Container: 'Equipped', AugmentSlots: [{ Color: 'Blue', Effect: { Name: name, Description: description } }]
+    }] })])
+    return resolveTroveLoadouts(readPendingTroveEquipped(JSON.stringify(equipped)), data)
+  }
+  for (const gem of variants) {
+    const result = await importGem(gem.source.description.toUpperCase())
+    expect(result.issues).toEqual([])
+    expect(Object.values(result.loadouts[0].slottedAugments)[0][0]).toBe(gem)
+  }
+  for (const description of [undefined, 'Unrecognized description']) {
+    const result = await importGem(description)
+    expect(result.issues).toEqual(['Hero · Pendant · Review slotted augment ' + name])
+    expect(result.loadouts[0].slottedAugments).toEqual({})
+  }
+})
+
+it('isolates same-name saved loadouts across servers and reuses only a matching server on reimport', () => {
+  const data = normalizeGearPlannerSources([{ fileName: 'ring.json', records: [
+    { name: 'Ring', type: 'Ring', minLevel: 1, enchantments: [{ name: 'Strength' }] }
+  ] }], [])
+  const row = { name: 'Ring', slots: ['First Finger'], character: 'Finch' }
+  const { loadouts } = resolveTroveLoadouts([row, { ...row, server: 'cormyr' }, { ...row, server: 'moonsea' }], data)
+  expect(loadouts).toHaveLength(3)
+  let state = createDefaultGearPlannerState()
+  const ids = loadouts.map((loadout, i) => {
+    state = addTroveLoadouts(state, [{ ...loadout, id: String(i) }])
+    return state.activeSetupId
+  })
+  expect(new Set(ids).size).toBe(3)
+  expect(state.setups.map(s => s.name)).toContain('Equipped · Finch · moonsea')
+  for (const [i, loadout] of loadouts.entries()) {
+    state = addTroveLoadouts(state, [{ ...loadout, id: 'fresh' }])
+    expect(state.activeSetupId).toBe(ids[i])
+    expect(state.setups).toHaveLength(4)
+  }
 })

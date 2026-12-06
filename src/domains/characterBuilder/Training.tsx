@@ -10,10 +10,10 @@ import {
   IconTrash,
   IconTrendingUp
 } from '@tabler/icons-react'
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { castingChoiceNames, resolveCasting, type Catalog, type Feature, type Named } from './catalog'
 import { abilities, type Build, type Decision, type Level, type Slot } from './model'
-import { featVariant, skillScore, skillTraining, type Sheet } from './sheet'
+import { remainingSpellChoices, featChoiceDetails, skillScore, skillTraining, type Sheet } from './sheet'
 import { Picker } from './controls'
 import { BuilderInfoModal } from './BuilderInfoModal'
 import { BuilderTooltip } from './BuilderTooltip'
@@ -139,13 +139,12 @@ function Feats({
   const slots = [...s.featOptions.keys()]
   const current = s.featOptions.has(slot) ? slot : slots[0]
   const query = search.trim().toLowerCase()
-  const names = new Map<string, number>()
+  const variants = useMemo(() => featChoiceDetails(data), [data])
   const categories = new Map<string, Feature[]>()
   const feats = (s.featOptions.get(current) ?? []).toSorted((a, b) => a.name.localeCompare(b.name))
   for (const feat of feats) {
     const category = feat.category === 'Skill' ? 'Skills' : (feat.category ?? 'Other')
     if (!feat.name.toLowerCase().includes(query) && !category.toLowerCase().includes(query)) continue
-    names.set(feat.name, (names.get(feat.name) ?? 0) + 1)
     const group = categories.get(current === 'General' ? category : '') ?? []
     group.push(feat)
     categories.set(current === 'General' ? category : '', group)
@@ -167,11 +166,7 @@ function Feats({
         >
           <GameIcon id={feat.iconId} size={23} />
           <span>{feat.name}</span>
-          {(names.get(feat.name) ?? 0) > 1 ? (
-            <small>{featVariant(feat, data)}</small>
-          ) : (
-            current !== 'General' && <small>{feat.category}</small>
-          )}
+          {(variants.has(feat.id) || current !== 'General') && <small>{variants.get(feat.id) ?? feat.category}</small>}
         </button>
       </TrainingTooltip>
     )
@@ -182,14 +177,16 @@ function Feats({
         <Stack gap={6} role='group' aria-label='Selected feats'>
           {selected.map(({ decision, index }) => {
             const feat = data.feats.get(decision.id)
-            const name = feat?.name ?? 'Unknown feat'
+            const name = feat?.name ?? 'Saved feat selection'
             const issue = s.issues.find((entry) => entry.level === s.level && entry.index === index)
             return (
               <SelectedChoice
                 key={index}
                 name={name}
                 icon={feat?.iconId}
-                detail={decision.slot === 'Legendary' ? 'Scion' : decision.slot}
+                detail={[decision.slot === 'Legendary' ? 'Scion' : decision.slot, variants.get(decision.id)]
+                  .filter(Boolean)
+                  .join(' · ')}
                 issue={issue?.reason}
                 remove={() => {
                   setSearch('')
@@ -392,7 +389,7 @@ function Skills({
                   }
                 >
                   <td tabIndex={0}>
-                    <strong>{score.total}</strong>
+                    <strong>{score.total ?? 'Requires training'}</strong>
                   </td>
                 </BuilderTooltip>
               </tr>
@@ -436,11 +433,11 @@ function Spells({
     .flatMap(([n, refs]) => {
       const tier = Number(n)
       const slots = book?.slotsByClassLevel?.[row]?.[tier]
-      const limit = book?.knownSpellsByClassLevel?.[row]?.[tier]
+      const remaining = remainingSpellChoices(s, book, row, tier)
       if (
         slots === undefined ||
         slots < 0 ||
-        (limit !== undefined && learned.filter((spell) => spell.spellLevel === tier).length >= limit)
+        remaining === 0
       )
         return []
       const spells = refs.flatMap((ref) => {
@@ -468,7 +465,7 @@ function Spells({
             return (
               <SelectedChoice
                 key={index}
-                name={spell?.name ?? 'Unknown spell'}
+                name={spell?.name ?? 'Saved spell selection'}
                 icon={spell?.iconId}
                 detail={learnedSpell ? spellLevelLabel(learnedSpell.spellLevel) : undefined}
                 issue={issue?.reason}

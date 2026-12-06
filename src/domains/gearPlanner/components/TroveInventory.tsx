@@ -16,7 +16,7 @@ import { useLocalStorage } from '@mantine/hooks'
 import { Link } from 'react-router-dom'
 import { IconCopy, IconFolderOpen, IconUpload } from '@tabler/icons-react'
 import { copyText } from '../../../shared/serialization/browser'
-import { useMemo, useCallback, useState, type ReactNode, type MouseEvent } from 'react'
+import { useMemo, useCallback, useRef, useEffect, useState, type ReactNode, type MouseEvent } from 'react'
 import {
   getTroveOwners,
   parseTroveCsv,
@@ -29,6 +29,8 @@ import {
 import {
   emptyTroveEquipped,
   importTroveV5,
+  troveServerFolders,
+  replaceScannedEquipment,
   pendingTroveEquippedKey,
   readPendingTroveEquipped,
   type TroveEquippedItem
@@ -41,27 +43,49 @@ export function TroveProvider({ children }: Readonly<{ children: ReactNode }>) {
     return { inventory: saved, importedAt: saved.importedAt }
   })
   const [ownedOnly, setOwnedOnly] = useState(false)
-  const replace = useCallback((next: TroveInventory) => {
-    const time = new Date().toISOString()
-    setSnapshot({ inventory: next, importedAt: time })
-    if (!next.size) setOwnedOnly(false)
-    localStorage.setItem(troveStorageKey, serializeTroveInventory(next, time))
+  useEffect(() => {
+    function refresh(event: StorageEvent) {
+      if (
+        event.storageArea !== localStorage ||
+        (event.key !== null && event.key !== troveStorageKey && event.key !== 'troveData')
+      )
+        return
+      const saved = readTroveInventory()
+      setSnapshot({ inventory: saved, importedAt: saved.importedAt })
+      if (!saved.size) setOwnedOnly(false)
+    }
+    window.addEventListener('storage', refresh)
+    return () => {
+      window.removeEventListener('storage', refresh)
+    }
   }, [])
   const [pendingEquipped, setPendingEquipped] = useLocalStorage<readonly TroveEquippedItem[]>({
     key: pendingTroveEquippedKey,
     defaultValue: emptyTroveEquipped,
     deserialize: readPendingTroveEquipped
   })
-  const queueEquipped = useCallback(
-    (rows: readonly TroveEquippedItem[]) => {
-      const characters = new Set(rows.map(({ character }) => character.toLowerCase()))
-      setPendingEquipped((previous) => [
-        ...previous.filter(({ character }) => !characters.has(character.toLowerCase())),
-        ...rows
-      ])
-    },
-    [setPendingEquipped]
-  )
+  const latestImport = useRef(0)
+  const importFiles = useCallback(async (files: readonly File[], format: string) => {
+    const request = ++latestImport.current
+    const { inventory: next, fileCount, equipped, scannedCharacters, server } = format === 'Legacy CSV'
+      ? {
+          inventory: await parseTroveCsv(await files[0].text()), fileCount: 1,
+          equipped: [], scannedCharacters: new Set<string>(), server: undefined
+        }
+      : await importTroveV5(files)
+    if (request !== latestImport.current) return
+
+    const time = new Date().toISOString()
+    setSnapshot({ inventory: next, importedAt: time })
+    if (!next.size) setOwnedOnly(false)
+    setPendingEquipped((previous) => replaceScannedEquipment(previous, equipped, scannedCharacters, server))
+    try {
+      localStorage.setItem(troveStorageKey, serializeTroveInventory(next, time))
+      return `Inventory updated. Read ${fileCount.toLocaleString()} ${fileCount === 1 ? 'file' : 'files'}.`
+    } catch {
+      return 'Inventory loaded for this session. Browser storage is unavailable.'
+    }
+  }, [setPendingEquipped])
   const clearPendingEquipped = useCallback(
     (applied: readonly TroveEquippedItem[]) => {
       setPendingEquipped((current) => (current === applied ? emptyTroveEquipped : current))
@@ -74,27 +98,24 @@ export function TroveProvider({ children }: Readonly<{ children: ReactNode }>) {
       importedAt,
       ownedOnly,
       setOwnedOnly,
-      replace,
+      importFiles,
       pendingEquipped,
-      queueEquipped,
       clearPendingEquipped
     }),
-    [inventory, importedAt, ownedOnly, replace, pendingEquipped, queueEquipped, clearPendingEquipped]
+    [inventory, importedAt, ownedOnly, importFiles, pendingEquipped, clearPendingEquipped]
   )
   return <TroveContext.Provider value={value}>{children}</TroveContext.Provider>
 }
 
 export function TroveOwnership({
   name,
-  filigree = false,
   inOption = false
 }: Readonly<{
-  name: string
-  filigree?: boolean
+  name: string | import('../gearPlanner.types').GearPlannerItem
   inOption?: boolean
 }>) {
   const { inventory } = useTroveInventory()
-  const owners = getTroveOwners(inventory, name, filigree)
+  const owners = getTroveOwners(inventory, name)
   if (!owners) return null
   const badge = (
     <Badge component='span' size='xs' variant='light' color='teal' radius='sm'>
@@ -205,7 +226,7 @@ export function TroveImport({
   compact?: boolean
   onEquipped?: (selected: readonly TroveEquippedItem[], batch: readonly TroveEquippedItem[]) => void
 }>) {
-  const { inventory, importedAt, replace, queueEquipped, pendingEquipped, clearPendingEquipped } = useTroveInventory()
+  const { inventory, importedAt, importFiles, pendingEquipped, clearPendingEquipped } = useTroveInventory()
   const lastImport = importedAt
     ? 'Last imported ' + new Date(importedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
     : undefined
@@ -243,20 +264,8 @@ export function TroveImport({
     if (!files.length) return
     setLoading(true)
     try {
-      const {
-        inventory: next,
-        fileCount,
-        equipped
-      } = format === 'Legacy CSV'
-        ? { inventory: await parseTroveCsv(await files[0].text()), fileCount: 1, equipped: [] }
-        : await importTroveV5(files)
-      try {
-        replace(next)
-        setMessage(`Inventory updated. Read ${fileCount.toLocaleString()} ${fileCount === 1 ? 'file' : 'files'}.`)
-      } catch {
-        setMessage('Inventory loaded for this session. Browser storage is unavailable.')
-      }
-      if (equipped.length) queueEquipped(equipped)
+      const result = await importFiles(files, format)
+      if (result) setMessage(result)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not read the Trove file.')
     } finally {
@@ -399,7 +408,7 @@ export function TroveImport({
               Server folders
             </Text>
             <Stack gap='sm'>
-              {['Shadowdale', 'Thrane', 'Cormyr', 'Moonsea'].map((server) => {
+              {troveServerFolders.map((server) => {
                 const path = `${troveFolder}\\${server}`
                 return (
                   <Group key={server} wrap='nowrap' gap='xs' align='center'>

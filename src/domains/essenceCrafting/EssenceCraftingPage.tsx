@@ -46,12 +46,13 @@ import { calculatePlanMaterials } from './materialCalculations.ts'
 import {
   decodeEssenceCraftingPermalink,
   type EssenceCraftingPermalinkDecodeFailure,
+  type EssenceCraftingPermalinkDecodeResult,
   readEssenceCraftingPermalinkFromSearch,
   removeEssenceCraftingPermalinkFromCurrentUrl
 } from './permalink.ts'
 import EssencePlanWorkspace from './EssencePlanWorkspace'
 import type { EssencePlanState } from './plannerState.ts'
-import { loadEssenceCraftingPlan, saveEssenceCraftingPlan } from './plannerStorage.ts'
+import { loadEssenceCraftingPlan, saveEssenceCraftingPlan, type RecipeBinding } from './plannerStorage.ts'
 import {
   describeEquipmentBlockers,
   type EquipmentChange,
@@ -62,8 +63,6 @@ import {
 import RecipesTool from './RecipesTool.tsx'
 import ShardLookup from './ShardLookup'
 import lookupStyles from './ShardLookup.module.css'
-
-type RecipeBinding = 'bound' | 'unbound'
 
 type DataState =
   | { status: 'loading' }
@@ -177,17 +176,24 @@ const EssenceCraftingPage = () => {
   const binding = dataState.status === 'loaded' ? dataState.binding : 'bound'
   const setBinding = useCallback(
     (next: RecipeBinding) => {
-      edit((current) =>
-        current.status === 'loaded' && current.binding !== next ? { ...current, binding: next } : current
+      edit(
+        (current) => current.status === 'loaded' && current.binding !== next ? { ...current, binding: next } : current,
+        'Changed recipes to ' + (next === 'bound' ? 'Bound' : 'Unbound')
       )
     },
     [edit]
   )
+  const [unreadableSave, setUnreadableSave] = useState(false)
   const autosave = usePlannerAutosave(
-    dataState.status === 'loaded' ? dataState.plan : null,
-    (plan) => saveEssenceCraftingPlan(plan) && history.saveEntries()
+    dataState.status === 'loaded' && !unreadableSave ? dataState : null,
+    (current) => saveEssenceCraftingPlan(current.plan, undefined, current.binding) && history.saveEntries()
   )
   const [view, setView] = useState<string | null>('plan')
+  const [pendingLink, setPendingLink] = useState<Extract<EssenceCraftingPermalinkDecodeResult, { ok: true }>>()
+  function dismissLink() {
+    setPendingLink(undefined)
+    removeEssenceCraftingPermalinkFromCurrentUrl()
+  }
   const [permalinkError, setPermalinkError] = useState<string | null>(null)
   const [removedShardSelections, setRemovedShardSelections] = useState<readonly string[]>([])
   const permalinkToImportRef = useRef(readEssenceCraftingPermalinkFromSearch())
@@ -265,17 +271,26 @@ const EssenceCraftingPage = () => {
           : undefined
         if (!active) return
         const stored = loadEssenceCraftingPlan(data)
-        const plan = decodedPermalink?.ok ? decodedPermalink.plan : stored.plan
-        setRemovedShardSelections(
-          (decodedPermalink?.ok ? decodedPermalink.removedShardSelections : stored.removedShardSelections) ?? []
-        )
-        if (decodedPermalink?.ok) {
+        setUnreadableSave(!!stored.unreadableSave)
+        let incoming = decodedPermalink?.ok ? decodedPermalink : undefined
+        if (
+          incoming &&
+          stored.source !== 'empty' &&
+          (JSON.stringify(incoming.plan) !== JSON.stringify(stored.plan) ||
+            (incoming.binding ?? 'bound') !== (stored.binding ?? 'bound'))
+        ) {
+          setPendingLink(incoming)
+          incoming = undefined
+        }
+        const plan = incoming?.plan ?? stored.plan
+        setRemovedShardSelections((incoming ? incoming.removedShardSelections : stored.removedShardSelections) ?? [])
+        if (incoming) {
           removeEssenceCraftingPermalinkFromCurrentUrl()
           setPermalinkError(null)
-        } else if (decodedPermalink) {
+        } else if (decodedPermalink && !decodedPermalink.ok) {
           setPermalinkError(getPermalinkErrorMessage(decodedPermalink.reason))
         }
-        const initialBinding = decodedPermalink?.ok ? (decodedPermalink.binding ?? 'bound') : 'bound'
+        const initialBinding = (incoming ? incoming.binding : stored.binding) ?? 'bound'
         reset({ status: 'loaded', data, plan, binding: initialBinding })
       })
       .catch((cause: unknown) => {
@@ -409,6 +424,19 @@ const EssenceCraftingPage = () => {
 
         {dataState.status === 'loaded' ? (
           <>
+            {unreadableSave && (
+              <Alert color='yellow' title='Saved plan could not be read'>
+                <Text size='sm'>Your saved copy is preserved. Autosave is paused until you choose to replace it.</Text>
+                <Button
+                  variant='light'
+                  onClick={() => {
+                    setUnreadableSave(false)
+                  }}
+                >
+                  Replace saved copy with current plan
+                </Button>
+              </Alert>
+            )}
             {permalinkError ? (
               <Alert color='yellow' title='Permalink could not be loaded' role='status'>
                 {permalinkError}
@@ -501,6 +529,28 @@ const EssenceCraftingPage = () => {
         ) : null}
       </Stack>
 
+      <Modal opened={!!pendingLink} onClose={dismissLink} title='Open shared crafting plan?' centered>
+        <Text>Opening this link replaces the crafting plan saved in this tab.</Text>
+        <Group justify='flex-end' mt='md'>
+          <Button variant='default' data-autofocus onClick={dismissLink}>
+            Keep current plan
+          </Button>
+          <Button
+            onClick={() => {
+              if (!pendingLink) return
+              const { plan, binding: linkedBinding = 'bound' } = pendingLink
+              edit(
+                (current) => (current.status === 'loaded' ? { ...current, plan, binding: linkedBinding } : current),
+                'Opened shared crafting plan'
+              )
+              setRemovedShardSelections(pendingLink.removedShardSelections ?? [])
+              dismissLink()
+            }}
+          >
+            Open shared plan
+          </Button>
+        </Group>
+      </Modal>
       <Modal
         opened={helpOpen}
         onClose={() => {

@@ -98,8 +98,8 @@ const ROUTE_SEO_DATA = [
   ],
   [
     '/monastery-of-the-scorpion',
-    'Monastery of the Scorpion | YourDDO',
-    'Solve the Monastery of the Scorpion puzzle with a focused DDO helper.'
+    'Monastery of the Scorpion / Toxic Treatment | YourDDO',
+    'Solve the 4 × 5 puzzle in Monastery of the Scorpion and Toxic Treatment.'
   ],
   ['/reavers-fate', "Reaver's Fate | YourDDO", "Use the Reaver's Fate puzzle helper for faster DDO puzzle solving."],
   ['/the-shadow-crypt', 'The Shadow Crypt | YourDDO', 'Solve The Shadow Crypt puzzle with the YourDDO helper.'],

@@ -24,7 +24,7 @@ const pageSize = 35
 const bindings = [
   { value: 'character', label: 'Character-bound' },
   { value: 'transferable', label: 'Transferable' },
-  { value: 'unknown', label: 'Binding unknown' }
+  { value: 'unknown', label: 'No binding recorded' }
 ]
 
 export default function InventoryExplorerPage() {
@@ -37,6 +37,10 @@ export default function InventoryExplorerPage() {
   const deferredQuery = useDeferredValue(query)
   const items = useMemo(() => inventoryEntries(inventory), [inventory])
   const names = useMemo(() => troveCharacterNames(inventory), [inventory])
+  if (character !== null && !names.includes(character)) {
+    setCharacter(null)
+    setPage(1)
+  }
   const results = useMemo(
     () => filterInventory(items, { query: deferredQuery, character, storage, binding }),
     [items, deferredQuery, character, storage, binding]
@@ -67,6 +71,8 @@ export default function InventoryExplorerPage() {
           </Text>
           <TroveImport />
         </Group>
+        {items.some(item => item.rows.some(row => row.quantity === null || !row.bindingLabel)) &&
+          <Text size='sm' c='dimmed'>This import omits some quantities or binding details. Reimport a Trove snapshot to refresh them.</Text>}
         {items.length > 0 ? (
           <>
             <Paper withBorder p='md'>
@@ -139,23 +145,28 @@ export default function InventoryExplorerPage() {
                           {name}
                         </Text>
                         <Badge variant='light' color={total === null ? 'gray' : 'teal'}>
-                          {total === null ? 'Quantity unknown' : '×' + total.toLocaleString()}
+                          {total === null ? 'Owned' : '×' + total.toLocaleString()}
                         </Badge>
                       </Group>
                     </Accordion.Control>
                     <Accordion.Panel>
                       <Stack gap='xs'>
-                        {rows.map(({ location, quantity, bindingLabel }, index) => (
+                        {rows.map(({ location, quantity, bindingLabel, minimumLevel }, index) => (
                           <Group
                             key={JSON.stringify([location, bindingLabel, index])}
                             justify='space-between'
                             align='flex-start'
                           >
                             <div>
-                              <Text size='sm'>{location || 'Location unavailable'}</Text>
-                              <Text size='xs' c='dimmed'>
-                                {bindingLabel}
-                              </Text>
+                              <Group gap='xs'>
+                                {location && <Text size='sm'>{location}</Text>}
+                                {minimumLevel !== undefined && (
+                                  <Badge size='sm' variant='light'>
+                                    ML {minimumLevel}
+                                  </Badge>
+                                )}
+                              </Group>
+                              {bindingLabel && <Text size='xs' c='dimmed'>{bindingLabel}</Text>}
                             </div>
                             {quantity !== null && (
                               <Text size='sm' fw={600}>

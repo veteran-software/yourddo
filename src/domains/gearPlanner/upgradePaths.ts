@@ -1,4 +1,4 @@
-import { formatAmount } from './effectAmounts'
+import { displayedGain, formatAmount } from './effectAmounts'
 import { compareFocus, focusChanges, type FocusChange } from './focusStats'
 import {
   applyRecommendedAugments,
@@ -25,6 +25,7 @@ import type { GearPlannerSetup } from './setups'
 import type { TroveInventory } from './trove'
 
 export interface PathRequest {
+  tierLabels?: Record<string, string>
   kind: 'Stat' | 'Set tier' | 'Focus stats'
   objective: string
   bonusType?: string
@@ -45,7 +46,7 @@ export interface UpgradePath {
   totals?: string
   delta: string
   losses: string[]
-  availability: string
+  availability?: string
   location: string
   augments: readonly RecommendedAugment[]
 }
@@ -63,7 +64,8 @@ export function* searchUpgradePaths(
   data: GearPlannerData,
   essence: EssenceCraftingData,
   request: PathRequest,
-  inventory: TroveInventory
+  inventory: TroveInventory,
+  hasInventory = inventory.size > 0
 ) {
   const snapshot = (next: GearPlannerSetup) =>
     loadoutSnapshot(next, owner, data, essence, request.kind === 'Stat' ? request.objective : undefined, false)
@@ -77,7 +79,7 @@ export function* searchUpgradePaths(
   const goals = request.kind === 'Stat' ? [request.objective] : (setup.character.focusStats ?? [])
   const recommend = createAugmentRecommender(
     setup,
-    data.reforging,
+    data,
     data.augments,
     request.kind === 'Set tier' ? [] : goals,
     collectRecommendationEffects(setup, essence, data.reforging),
@@ -104,19 +106,19 @@ export function* searchUpgradePaths(
     }
     const value = stat(after.Stats)
     if (value?.amount == null || (current && (current.amount == null || current.unit !== value.unit))) return
-    const gain = value.amount - (current?.amount ?? 0)
+    const gain = displayedGain(current, value)
     if (gain <= 0) return
     if (request.bonusType) {
       const typed = after.objectiveBonuses.get(request.bonusType)
       if (
         typed?.amount == null ||
         (currentTyped && (currentTyped.amount == null || typed.unit !== currentTyped.unit)) ||
-        typed.amount <= (currentTyped?.amount ?? 0)
+        displayedGain(currentTyped, typed) <= 0
       )
         return
     }
     const totals = (current?.text ?? '0' + (value.unit ?? '')) + ' → ' + value.text
-    const delta = formatAmount(gain, value.unit, true, value.rounding ?? current?.rounding)
+    const delta = formatAmount(gain, value.unit, true)
     return { gain, delta, totals }
   }
   function evaluate(
@@ -158,7 +160,7 @@ export function* searchUpgradePaths(
       const displaced = setup.equipment[key]
       if (key !== slot && displaced && !next.equipment[key]) losses.unshift('Unequips ' + displaced.source.name)
     }
-    const needs = inventory.size
+    const needs = hasInventory
       ? farmingList(
           next,
           inventory,
@@ -186,7 +188,7 @@ export function* searchUpgradePaths(
         .filter((row) => row.changed)
         .map((row) => bonusLabel(row.label) + ' ' + row.before + ' → ' + row.after),
       losses,
-      availability: inventory.size ? (task?.status ?? 'Check') : 'Unknown',
+      availability: hasInventory ? (task?.status ?? 'Check') : undefined,
       location: task ? [task.group, ...task.notes].filter(Boolean).join(' · ') : '',
       augments
     })

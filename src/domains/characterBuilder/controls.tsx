@@ -3,7 +3,7 @@ import { useContext } from 'react'
 import { CharacterIcons } from './iconContext'
 import { NumberInput, Select } from '@mantine/core'
 import type { Named } from './catalog'
-type PickerItem = Named & { disabled?: boolean }
+type PickerItem = Named & { disabled?: boolean; variant?: string }
 interface PickerGroup {
   group: string
   items: PickerItem[]
@@ -34,11 +34,18 @@ export function Picker({
     names.add(item.name)
   }
   const icon = id === null ? undefined : iconIds.get(id)
-  const toOption = (item: PickerItem) => ({
-    value: String(item.id),
-    disabled: item.disabled,
-    label: item.name + (duplicates.has(item.name) ? ' · ' + String(item.id) : '')
-  })
+  const occurrences = new Map<string, number>()
+  const toOption = (item: PickerItem, group?: string) => {
+    let optionLabel = item.name
+    if (duplicates.has(optionLabel)) {
+      const context = item.variant ?? group
+      if (context) optionLabel += ' · ' + context
+      const count = (occurrences.get(optionLabel) ?? 0) + 1
+      occurrences.set(optionLabel, count)
+      if (!context || count > 1) optionLabel += ' · Option ' + String(count)
+    }
+    return { value: String(item.id), disabled: item.disabled, label: optionLabel }
+  }
   return (
     <Select
       label={label}
@@ -55,7 +62,7 @@ export function Picker({
         </span>
       )}
       data={items.map((entry) =>
-        'group' in entry ? { group: entry.group, items: entry.items.map(toOption) } : toOption(entry)
+        'group' in entry ? { group: entry.group, items: entry.items.map(item => toOption(item, entry.group)) } : toOption(entry)
       )}
       value={id === null ? null : String(id)}
       onChange={(v) => {

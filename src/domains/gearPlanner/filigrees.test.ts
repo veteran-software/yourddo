@@ -40,6 +40,15 @@ const filigree = (id: string, name = id, grouping?: string): GearPlannerFiligree
 })
 
 describe('Gear Planner filigree capability', () => {
+  it('allows weapon filigrees in the main hand and keeps artifact sockets independent of hand', () => {
+    const weapon = item('sword', 'Off Hand', 'Dagger', 30)
+    expect(getGearPlannerMaxFiligreeSlots(weapon)).toBe(0)
+    const gear = equipGearPlannerItemInSelection(createEmptyGearPlannerSelectionState(), weapon.slot, weapon)
+    expect(collectSelectedGearPlannerFiligrees(gear.equipment, { sword: { 0: filigree('strength') } })).toEqual([])
+    expect(getGearPlannerMaxFiligreeSlots({ ...weapon, slot: 'Main Hand' })).toBe(10)
+    expect(getGearPlannerMaxFiligreeSlots(item('artifact', 'Off Hand', 'Orb', 30, 'Minor'))).toBe(4)
+  })
+
   it('uses legacy type and artifact fields for sentience, artifact detection, and capacity', () => {
     const trinket = item('trinket', gearPlannerSlots.trinket, 'Trinket', 36)
     const dagger = item('dagger', gearPlannerSlots.mainHand, 'Dagger', 20)

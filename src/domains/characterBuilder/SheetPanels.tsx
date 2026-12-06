@@ -92,7 +92,7 @@ export function ModifierPanel({
       const skill = skillsByName.get(key)
       const score = skill && skillScore(sheet, skill)
       let activeAdjustment = sheet.activeChanges.get(key) ?? 0
-      if (skill && score && sheet.activeChanges.has(skill.keyAbility)) {
+      if (skill && score?.total != null && sheet.activeChanges.has(skill.keyAbility)) {
         const passiveAbility = (sheet.stats[skill.keyAbility] ?? 10) - (sheet.activeChanges.get(skill.keyAbility) ?? 0)
         activeAdjustment += score.abilityModifier - Math.floor((passiveAbility - 10) / 2)
       }
@@ -105,13 +105,16 @@ export function ModifierPanel({
         value: score?.total ?? sheet.totals.get(key) ?? 0,
         sources: score?.breakdown ?? sheet.modifierSources.get(key) ?? [],
         isSkill: Boolean(skill),
-        untrained: skill && !skill.canUseUntrained && !sheet.skills.get(skill.id)
+        untrained: score?.total === null
       }
     })
     .filter(({ name, group }) =>
       words.every((word) => (name + ' ' + modifierGroups[group]).toLowerCase().includes(word))
     )
   const selected = entries.find((row) => row.key === detailKey)
+  let totalLabel = 'Total modifier'
+  if (selected?.untrained) totalLabel = 'Bonuses awaiting training'
+  else if (selected?.isSkill) totalLabel = 'Total skill score'
   const contributions = selected?.sources ?? []
   const byGroup = Map.groupBy(entries, (entry) => entry.group)
   const groups = (Object.keys(modifierGroups) as (keyof typeof modifierGroups)[]).filter((group) => byGroup.has(group))
@@ -187,15 +190,11 @@ export function ModifierPanel({
                       <dl className={styles.modifierList}>
                         {rows.map(({ key, name, value, unit, untrained, activeAdjustment }) => (
                           <div key={key}>
-                            <dt>
-                              {name}
-                              {untrained && <small>Requires training</small>}
-                            </dt>
+                            <dt>{name}</dt>
                             <dd className={styles.modifierAmount}>
                               <div>
                                 <strong>
-                                  {value}
-                                  {unit}
+                                  {untrained ? 'Requires training' : String(value) + unit}
                                 </strong>
                                 {activeAdjustment !== 0 && (
                                   <small>
@@ -242,7 +241,7 @@ export function ModifierPanel({
           setDetailKey(null)
         }}
         closeLabel='Close modifier details'
-        totalLabel={selected?.isSkill ? 'Total skill score' : 'Total modifier'}
+        totalLabel={totalLabel}
         total={String(selected?.value ?? 0) + (selected?.unit ?? '')}
         rows={contributions.map((c) => ({ ...c, amount: String(c.value) + (selected?.unit ?? '') }))}
         empty='No sources currently contribute to this modifier.'
@@ -439,19 +438,21 @@ export function SpellPanel({
     const counts = data.books.get(cls?.spellcasting?.spellbookFile ?? '')?.slotsByClassLevel?.[level - 1]
     return cls && counts?.length ? [{ cls, level, counts }] : []
   })
-  const learned = sheet.learned.map((ref) => {
+  const learned = sheet.learned.flatMap((ref) => {
     const spell = resolveCasting(data, ref) ?? data.spells.get(ref.spellId)
-    return {
+    if (!spell) return []
+    const cls = data.classes.get(ref.classId)
+    return [{
       key: `learned-${String(ref.classId)}-${String(ref.castingId)}`,
       group: ref.spellLevel,
-      name: spell?.name ?? 'Unknown spell',
-      icon: spell?.iconId,
+      name: spell.name,
+      icon: spell.iconId,
       choices: castingChoiceNames(data, spell),
-      source: 'Learned · ' + (data.classes.get(ref.classId)?.name ?? 'Unknown class')
-    }
+      source: cls ? 'Learned · ' + cls.name : 'Learned'
+    }]
   })
   const granted = [...sheet.granted].flatMap(([castingId, grants]) =>
-    grants.map(({ spellId, origin }) => {
+    grants.flatMap(({ spellId, origin }) => {
       const casting = resolveCasting(data, { spellId, castingId })
       const spell = casting ?? data.spells.get(spellId)
       const epic = origin?.tree.kind === 'epic-destiny'
@@ -460,14 +461,16 @@ export function SpellPanel({
       let source = 'Granted'
       if (epic) source += ' · ' + origin.tree.name
       else if (origin && origin.choice.name !== spell?.name) source += ' by ' + origin.choice.name
-      return {
+      const name = (epic ? origin?.choice.name : spell?.name) ?? origin?.choice.name
+      if (!name) return []
+      return [{
         key: `granted-${String(castingId)}-${String(spellId)}-${String(origin?.tree.id ?? '')}-${String(origin?.choice.id ?? '')}`,
         group,
-        name: (epic ? origin?.choice.name : spell?.name) ?? origin?.choice.name ?? 'Unknown spell',
+        name,
         icon: (epic ? origin?.choice.iconId : spell?.iconId) ?? origin?.choice.iconId ?? spell?.iconId,
         choices: castingChoiceNames(data, spell),
         source
-      }
+      }]
     })
   )
   const slas = [...sheet.descriptionSLAs.values()].map(({ tree, choice, description }) => ({

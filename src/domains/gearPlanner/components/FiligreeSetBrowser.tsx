@@ -64,7 +64,7 @@ export default function FiligreeSetBrowser({
       (!setName || sets.includes(setName)) &&
       searchText.includes(search) &&
       (!equippedOnly || hostsById.has(filigree.id)) &&
-      (!ownedOnly || ownsTroveItem(inventory, filigree.name, true))
+      (!ownedOnly || ownsTroveItem(inventory, filigree.name))
   )
   return (
     <Stack gap='sm'>
@@ -123,7 +123,7 @@ export default function FiligreeSetBrowser({
                 </Text>
               )}
               {effects.length > 0 && <Text size='sm'>{effects.join(' · ')}</Text>}
-              <TroveOwnership name={filigree.name} filigree />
+              <TroveOwnership name={filigree.name} />
               {hostsById.has(filigree.id) && (
                 <Text size='xs' fw={600}>
                   Equipped on

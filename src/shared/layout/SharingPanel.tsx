@@ -1,6 +1,6 @@
 import { Alert, Button, Divider, FileInput, NativeSelect, Notification, Stack, Text, Textarea } from '@mantine/core'
 import { IconAlertTriangle, IconCheck, IconCopy, IconDownload, IconLink, IconUpload } from '@tabler/icons-react'
-import { type ReactNode, useContext, useState } from 'react'
+import { type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { copyText, downloadTextFile, readTextFile } from '../serialization/browser.ts'
 
 import { BackupOnly } from './plannerView'
@@ -44,6 +44,9 @@ export default function SharingPanel({
     manualText?: string
   } | null>(null)
   const [input, setInput] = useState('')
+  const importVersion = useRef(0)
+  const canImport = Boolean(jsonImport && !jsonImport.disabled)
+  useEffect(() => () => { importVersion.current++ }, [canImport])
   const [previewFormat, setPreviewFormat] = useState(permalink ? 'Permalink' : 'Forum BBCode')
   const [messageIndex, setMessageIndex] = useState(0)
   const multipart = discordMessages && discordMessages.length > 1
@@ -85,12 +88,15 @@ export default function SharingPanel({
     }
   }
   const loadFile = async (file: File | null) => {
+    const version = ++importVersion.current
     if (!file) return
     try {
       const text = await readTextFile(file)
+      if (version !== importVersion.current) return
       setInput(text)
       load(text)
     } catch {
+      if (version !== importVersion.current) return
       setStatus({ section: 'import', error: true, message: 'Could not read that JSON file.' })
     }
   }
@@ -222,7 +228,7 @@ export default function SharingPanel({
               </Stack>
             </details>
           )}
-          {downloads && !multipart && discord.length > 2000 && (
+          {downloads && !multipart && discordText.length > 2000 && (
             <Text size='xs' c='dimmed'>
               This setup exceeds 2,000 characters. Download the Discord Markdown to share it as an attachment.
             </Text>
@@ -269,6 +275,7 @@ export default function SharingPanel({
               label={jsonImport.label}
               value={input}
               onChange={(e) => {
+                importVersion.current++
                 setInput(e.currentTarget.value)
               }}
               rows={5}
@@ -277,6 +284,7 @@ export default function SharingPanel({
               leftSection={<IconUpload size={18} />}
               disabled={jsonImport.disabled}
               onClick={() => {
+                importVersion.current++
                 load(input)
               }}
             >

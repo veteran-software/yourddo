@@ -147,6 +147,7 @@ describe('Saga Tracker storage', () => {
     fake.setValues.mockImplementationOnce(async (entries) => {
       await commit.promise
       Object.assign(values, Object.fromEntries(entries))
+      return Promise.resolve()
     })
     const progress = {
       sagaStatus: { known: { completed: true, turnedIn: true, runStartedAt: 5 } },
@@ -176,4 +177,99 @@ describe('Saga Tracker storage', () => {
     expect(fake.setValues).toHaveBeenCalledWith(expect.arrayContaining([[QUEST_DONE_AT_KEY, progress.questDoneAt]]))
     expect(JSON.parse(localStorage.getItem(LOCAL_QUESTS_KEY) ?? '')).toEqual([{ id: 'known-quest', lastDoneAt: 10 }])
   })
+})
+
+it('merges quest changes from stale tabs and preserves a later removal', async () => {
+  const values: Record<string, unknown> = {}
+  const disk = driver(values)
+  disk.setValues.mockImplementation((entries) => {
+    Object.assign(values, Object.fromEntries(entries))
+    return Promise.resolve()
+  })
+  const all = [...quests, { ...quests[0], id: 'second' }]
+  const { progress: before } = await loadProgress(sagas, all, disk)
+  const first = { ...before, questDoneAt: { 'known-quest': 10 } }
+  const second = { ...before, questDoneAt: { second: 20 } }
+  await saveProgress(sagas, first, disk, { before, quests: all })
+  await saveProgress(sagas, second, disk, { before, quests: all })
+  expect(values[QUEST_DONE_AT_KEY]).toEqual({ 'known-quest': 10, second: 20 })
+  await saveProgress(sagas, before, disk, { before: first, quests: all })
+  expect(values[QUEST_DONE_AT_KEY]).toEqual({ second: 20 })
+})
+
+it.each([undefined, 5])('keeps a newer completion when an older tab undoes to %s', async (prior) => {
+  const values: Record<string, unknown> = { [QUEST_DONE_AT_KEY]: { 'known-quest': 200 } }
+  const disk = driver(values)
+  const { progress: latest } = await loadProgress(sagas, quests, disk)
+  const before = { ...latest, questDoneAt: { 'known-quest': 100 } }
+  const questDoneAt: Record<string, number> = {}
+  if (prior !== undefined) questDoneAt['known-quest'] = prior
+  const conflict = vi.fn()
+  await saveProgress(sagas, { ...before, questDoneAt }, disk, { before, quests, onQuestConflict: conflict })
+  expect(conflict).toHaveBeenCalledWith('known-quest', 200)
+  expect(disk.setValues).toHaveBeenLastCalledWith(expect.arrayContaining([[QUEST_DONE_AT_KEY, { 'known-quest': 200 }]]))
+})
+
+it.each([
+  [90, false],
+  [110, true]
+] as const)('merges a stale completion at %i against the stored run cutoff', async (time, completed) => {
+  const before = (await loadProgress(sagas, quests, driver())).progress
+  const disk = driver({
+    [SAGA_ITEMS_KEY]: [{ id: 'known', completed: false, turnedIn: true, runStartedAt: 50 }],
+    [TURNED_IN_AT_KEY]: { known: 100 }
+  })
+  await saveProgress(
+    sagas,
+    {
+      ...before,
+      questDoneAt: { 'known-quest': time },
+      sagaStatus: { ...before.sagaStatus, known: { completed: true, turnedIn: false } }
+    },
+    disk,
+    { before, quests }
+  )
+  expect(disk.setValues).toHaveBeenCalledWith(
+    expect.arrayContaining([
+      [SAGA_ITEMS_KEY, expect.arrayContaining([{ id: 'known', completed, turnedIn: true, runStartedAt: 50 }])],
+      [TURNED_IN_AT_KEY, { known: 100 }]
+    ])
+  )
+})
+
+it('keeps a new run when another tab unchecks the previous turn-in', async () => {
+  const disk = driver({
+    [SAGA_ITEMS_KEY]: [{ id: 'known', completed: false, turnedIn: false, runStartedAt: 300 }],
+    [QUEST_DONE_AT_KEY]: { 'known-quest': 100 },
+    [TURNED_IN_AT_KEY]: { known: 300 }
+  })
+  const before = {
+    sagaStatus: { known: { completed: false, turnedIn: true } },
+    questDoneAt: { 'known-quest': 100 }, turnedInAt: { known: 200 }
+  }
+  const stored = { completed: false, turnedIn: false, runStartedAt: 300 }
+  const conflict = vi.fn()
+  await saveProgress(sagas, {
+    ...before, sagaStatus: { known: { completed: true, turnedIn: false } }, turnedInAt: { known: 0 }
+  }, disk, { before, quests, onRunConflict: conflict })
+  expect(conflict).toHaveBeenCalledWith('known', stored, 300)
+  expect(disk.setValues).toHaveBeenLastCalledWith(expect.arrayContaining([
+    [SAGA_ITEMS_KEY, expect.arrayContaining([{ id: 'known', ...stored }])],
+    [TURNED_IN_AT_KEY, { known: 300 }]
+  ]))
+})
+
+it.each([undefined, 5])('keeps the latest completion across a run cutoff with an original time of %s', async previous => {
+  const before = (await loadProgress(sagas, quests, driver())).progress
+  if (previous !== undefined) before.questDoneAt['known-quest'] = previous
+  const disk = driver({ [QUEST_DONE_AT_KEY]: { 'known-quest': 30 }, [TURNED_IN_AT_KEY]: { known: 25 } })
+  const conflict = vi.fn()
+  for (const time of [20, 40]) {
+    await saveProgress(sagas, { ...before, questDoneAt: { 'known-quest': time } }, disk, { before, quests, onQuestConflict: conflict })
+    expect(disk.setValues).toHaveBeenLastCalledWith(expect.arrayContaining([
+      [QUEST_DONE_AT_KEY, { 'known-quest': Math.max(30, time) }],
+      [SAGA_ITEMS_KEY, expect.arrayContaining([expect.objectContaining({ id: 'known', completed: true })])]
+    ]))
+  }
+  expect(conflict.mock.calls).toEqual([['known-quest', 30]])
 })

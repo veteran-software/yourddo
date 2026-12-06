@@ -24,6 +24,7 @@ import {
   getSagaCompletionState,
   groupQuestsBySaga,
   isSearchActive,
+  questCompletionTime,
   resetProgress,
   sagaMatchesSearch,
   startNewRun,
@@ -46,7 +47,7 @@ type InitializationState =
   | { status: 'ready'; data: SagaTrackerData; storageAvailable: boolean }
 
 interface Feedback {
-  color: 'green' | 'red'
+  color: 'green' | 'red' | 'yellow'
   message: string
 }
 
@@ -63,6 +64,10 @@ const SagaTrackerPage = () => {
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [resetOpened, setResetOpened] = useState(false)
   const [storageWarning, setStorageWarning] = useState(false)
+  const lastSaved = useRef<SagaTrackerProgress>(undefined)
+  const writes = useRef(Promise.resolve())
+  const replaceProgress = useRef(false)
+  const importRequest = useRef(0)
   const importInputRef = useRef<HTMLInputElement>(null)
 
   const data = initialization.status === 'ready' ? initialization.data : null
@@ -93,6 +98,7 @@ const SagaTrackerPage = () => {
       .then(async (loadedData) => {
         const loadedProgress = await loadProgress(loadedData.sagas, loadedData.quests)
         if (!active) return
+        lastSaved.current = loadedProgress.progress
         setSagaStatus(loadedProgress.progress.sagaStatus)
         setQuestDoneAt(loadedProgress.progress.questDoneAt)
         setTurnedInAt(loadedProgress.progress.turnedInAt)
@@ -110,9 +116,46 @@ const SagaTrackerPage = () => {
   useLayoutEffect(() => {
     if (!data) return
     let active = true
-    void saveProgress(data.sagas, progress)
-      .then((saved) => {
-        if (active && !saved) setStorageWarning(true)
+    const replace = replaceProgress.current
+    replaceProgress.current = false
+    writes.current = writes.current
+      .then(async () => {
+        const before = lastSaved.current
+        const conflicts = new Map<string, number | undefined>()
+        const runConflicts = new Map<string, { status: SagaStatusMap[string]; cutoff?: number }>()
+        const saved = await saveProgress(
+          data.sagas,
+          progress,
+          undefined,
+          before && !replace
+            ? {
+                before, quests: data.quests,
+                onQuestConflict: (id, stored) => conflicts.set(id, stored),
+                onRunConflict: (id, status, cutoff) => runConflicts.set(id, { status, cutoff })
+              }
+            : undefined
+        )
+        if (active) setStorageWarning(!saved)
+        if (!saved) return
+        let persisted = progress.questDoneAt
+        for (const [id, stored] of conflicts) {
+          persisted = toggleQuest(persisted, id, stored !== undefined, stored ?? 0)
+          setQuestDoneAt((current) =>
+            current[id] === progress.questDoneAt[id]
+              ? toggleQuest(current, id, stored !== undefined, stored ?? 0)
+              : current
+          )
+        }
+        for (const [id, { status, cutoff }] of runConflicts) {
+          if (!active) continue
+          setSagaStatus((current) => ({ ...current, [id]: status }))
+          setTurnedInAt((current) => toggleQuest(current, id, cutoff !== undefined, cutoff ?? 0))
+        }
+        if (runConflicts.size)
+          setFeedback({ color: 'yellow', message: 'The saga run changed in another tab. The newer run was kept.' })
+        else if (conflicts.size)
+          setFeedback({ color: 'yellow', message: 'Quest progress changed in another tab. The newer edit was kept.' })
+        lastSaved.current = conflicts.size ? { ...progress, questDoneAt: persisted } : progress
       })
       .catch(() => {
         if (active) setStorageWarning(true)
@@ -141,6 +184,10 @@ const SagaTrackerPage = () => {
     })
   }
 
+  const runCutoff = (sagaId: string) => Math.max(
+    Date.now(), turnedInAt[sagaId] ?? 0, ...(questsBySaga[sagaId] ?? []).map((quest) => questDoneAt[quest.id] ?? 0)
+  )
+
   const toggleExpanded = (sagaId: string) => {
     setExpandedSagaIds((previous) => {
       const next = new Set(previous)
@@ -152,36 +199,53 @@ const SagaTrackerPage = () => {
 
   const handleImport = async (file: File | undefined) => {
     if (!file || !data) return
+    const request = ++importRequest.current
     try {
-      const parsed = JSON.parse(await file.text()) as unknown
-      const imported = parseBackup(parsed, data.sagas, data.quests)
-      const saved = await saveProgress(data.sagas, imported)
+      const text = await file.text()
+      if (request !== importRequest.current) return
+      const parsed = JSON.parse(text) as unknown
+      const { progress: imported, matched, total } = parseBackup(parsed, data.sagas, data.quests)
+      replaceProgress.current = true
       setSagaStatus(imported.sagaStatus)
       setQuestDoneAt(imported.questDoneAt)
       setTurnedInAt(imported.turnedInAt)
-      setStorageWarning(!saved)
-      setFeedback({ color: 'green', message: 'Saga Tracker backup imported successfully.' })
+      setFeedback({
+        color: matched === total ? 'green' : 'yellow',
+        message: `Saga Tracker backup imported. ${String(matched)} of ${String(total)} records matched.`
+      })
     } catch (cause) {
+      if (request !== importRequest.current) return
       setFeedback({
         color: 'red',
         message: cause instanceof Error ? cause.message : 'The selected backup could not be imported.'
       })
     } finally {
-      if (importInputRef.current) importInputRef.current.value = ''
+      if (request === importRequest.current && importInputRef.current) importInputRef.current.value = ''
     }
   }
 
+  async function exportProgress() {
+    if (!data) return
+
+    try {
+      await writes.current
+      let snapshot = progress
+      if (lastSaved.current === progress) {
+        const latest = await loadProgress(data.sagas, data.quests, undefined, false)
+        if (latest.storageAvailable) snapshot = latest.progress
+      }
+      downloadBackup(createBackup(data.sagas, snapshot))
+      setFeedback({ color: 'green', message: 'Saga Tracker backup exported successfully.' })
+    } catch {
+      setFeedback({ color: 'red', message: 'The Saga Tracker backup could not be exported.' })
+    }
+  }
   const actions = data && (
     <>
       <Button
         variant='default'
         onClick={() => {
-          try {
-            downloadBackup(createBackup(data.sagas, progress))
-            setFeedback({ color: 'green', message: 'Saga Tracker backup exported successfully.' })
-          } catch {
-            setFeedback({ color: 'red', message: 'The Saga Tracker backup could not be exported.' })
-          }
+          void exportProgress()
         }}
       >
         Export
@@ -309,6 +373,7 @@ const SagaTrackerPage = () => {
               </Tabs.List>
               <Tabs.Panel value={activeTab} pt='md'>
                 <SagaList
+                  key={searchQuery.trim().toLocaleLowerCase()}
                   sagas={visibleSagas}
                   questsBySaga={questsBySaga}
                   sagaStatus={effectiveSagaStatus}
@@ -319,18 +384,18 @@ const SagaTrackerPage = () => {
                   onToggleExpanded={toggleExpanded}
                   onToggleSaga={(sagaId, checked) => {
                     const now = Date.now()
-                    setQuestDoneAt((current) => toggleSagaQuests(current, questsBySaga[sagaId] ?? [], checked, now))
+                    setQuestDoneAt((current) => toggleSagaQuests(sagaId, current, questsBySaga[sagaId] ?? [], checked, now, turnedInAt))
                   }}
                   onToggleTurnedIn={(sagaId, checked) => {
-                    const next = toggleTurnedIn(sagaStatus, turnedInAt, sagaId, checked, Date.now())
+                    const next = toggleTurnedIn(sagaStatus, turnedInAt, sagaId, checked, runCutoff(sagaId))
                     setSagaStatus(next.sagaStatus)
                     setTurnedInAt(next.turnedInAt)
                   }}
-                  onToggleQuest={(questId, checked) => {
-                    setQuestCompletion(questId, checked ? Date.now() : undefined)
+                  onToggleQuest={(quest, checked) => {
+                    setQuestCompletion(quest.id, checked ? questCompletionTime(quest, turnedInAt, Date.now()) : undefined)
                   }}
                   onNewRun={(sagaId) => {
-                    const next = startNewRun(sagaStatus, turnedInAt, sagaId, Date.now())
+                    const next = startNewRun(sagaStatus, turnedInAt, sagaId, runCutoff(sagaId))
                     setSagaStatus(next.sagaStatus)
                     setTurnedInAt(next.turnedInAt)
                   }}
@@ -396,6 +461,9 @@ const SagaTrackerPage = () => {
               color='red'
               onClick={() => {
                 if (data) {
+                  replaceProgress.current = true
+                  ++importRequest.current
+                  if (importInputRef.current) importInputRef.current.value = ''
                   const reset = resetProgress(data.sagas)
                   setSagaStatus(reset.sagaStatus)
                   setQuestDoneAt(reset.questDoneAt)

@@ -1,3 +1,4 @@
+import { trainedCenteringWeapons } from './centeredWeapons'
 import {
   barbarianRageId,
   heroicDurabilityId,
@@ -7,7 +8,7 @@ import {
   type Class,
   type Feature
 } from './catalog'
-import type { Build } from './model'
+import { trainedCharacterLevel, type Build } from './model'
 import type { Sheet } from './sheet'
 import type { GearPlannerSourceItem } from '../gearPlanner/gearPlanner.types'
 
@@ -123,6 +124,7 @@ export interface CoreProfile {
   values: typeof defaults
   casters: { abilities: string[]; multiplier: number }[]
   kiAbilities: string[]
+  centeringWeapons?: string[]
   centeredAbilities: string[]
   armorField: string
   shieldField: string
@@ -149,6 +151,7 @@ export function isCoreProfile(x: unknown): x is CoreProfile {
     p.casters.every((c) => c && strings(c.abilities) && c.abilities.length && Number.isFinite(c.multiplier)) &&
     strings(p.kiAbilities) &&
     strings(p.centeredAbilities) &&
+    (p.centeringWeapons === undefined || strings(p.centeringWeapons)) &&
     [p.armorField, p.shieldField, p.dexField].every((k) => typeof k === 'string' && !!k) &&
     [p.blocking, p.deniedDex, p.uncentered, p.hasKiRow, p.mantleOnly].every((v) => typeof v === 'boolean') &&
     [p.loadCap, p.bodyCap, p.bodyArmor].every((v) => v === undefined || Number.isFinite(v))
@@ -259,7 +262,7 @@ function collectCoreStats(
       profile.mantleOnly = !families.has(c.requiresAnyOf.classLevelIn) && n > 0
     }
     if (n === undefined) return
-    n += (c.perCharacterLevel ?? 0) * s.level + (c.perBaseAttackBonus ?? 0) * s.bab
+    n += (c.perCharacterLevel ?? 0) * trainedCharacterLevel(s) + (c.perBaseAttackBonus ?? 0) * s.bab
     if (c.unit === 'percent') n /= 100
     return n
   }
@@ -319,6 +322,8 @@ export function coreProfile(s: Sheet, b: Build, data: Catalog): CoreProfile {
     casters: [],
     kiAbilities: [],
     centeredAbilities: [],
+    centeringWeapons: trainedCenteringWeapons(id => s.sources.has(id) || s.feats.has(id),
+      data.races.get(data.classes.get(b.iconicId ?? -1)?.raceId ?? b.raceId ?? -1)?.name === 'Dwarf'),
     armorField: ac.armorBaseField,
     shieldField: ac.shieldBaseField,
     dexField: ac.maximumDexterityField,
@@ -337,7 +342,7 @@ export function coreProfile(s: Sheet, b: Build, data: Catalog): CoreProfile {
   v.featSP = val(sp.featStatId)
   v.effectSP = val(sp.effectStatId)
   v.fateSP =
-    s.level >= data.destinyRules.fateBonusesMinimumCharacterLevel
+    trainedCharacterLevel(s) >= data.destinyRules.fateBonusesMinimumCharacterLevel
       ? s.fate * data.destinyRules.maxSpellPointsPerFatePoint + val(sp.fateStatId)
       : 0
   v.reaperSP = b.inReaper ? val(sp.reaperStatId) + val(268487956) : 0
@@ -467,7 +472,8 @@ function resolveArmor(
   mod: (ability: string) => number,
   bonus: Bonus,
   armor?: DefenseItem,
-  offhand?: DefenseItem
+  offhand?: DefenseItem,
+  typedAC: { armor?: number; shield?: number } = {}
 ) {
   const v = p.values
   const shield = offhand && /shield|buckler|orb/i.test(offhand.type ?? '') ? offhand : undefined
@@ -479,7 +485,7 @@ function resolveArmor(
   if (shield && shieldBase === undefined) missing = shield.name + ' has no published base shield AC'
   else if (armor && armorBase === undefined && !cloth && !isDocent)
     missing = armor.name + ' has no published base armor AC'
-  else if (needsBodyBonus && bodyBonus === undefined) missing = 'Body armor contribution is unknown'
+  else if (needsBodyBonus && bodyBonus === undefined) missing = 'Enter the body armor contribution in Combat conditions.'
   const dexAC = dexterityAC(p, mod('Dexterity'), armorDexAdjustment(v, armorType, bonus), bonus, armor, shield)
   const worn = convert(
     ((armorBase ?? 0) + (bodyBonus ?? 0) + itemBonus(armor, 'Enhancement Bonus')) *
@@ -496,7 +502,8 @@ function resolveArmor(
   const centered = !p.uncentered && !shield && !p.bodyCap && (!armor || cloth || isDocent)
   const centeredAC = centered ? centeredArmor(p, mod) : 0
   const blocking = v.blocking + bonus('Blocking Armor Bonus')
-  const subtotal = v.baseAC + armorAC + shieldAC + dexAC + centeredAC + v.flatAC + bonus('Armor Class')
+  const overlap = Math.min(armorAC, typedAC.armor ?? 0) + Math.min(shieldAC, typedAC.shield ?? 0)
+  const subtotal = v.baseAC + armorAC + shieldAC + dexAC + centeredAC + v.flatAC + bonus('Armor Class') - overlap
   const blockingAC = p.blocking ? blocking : 0
   const armorClass = missing
     ? undefined
@@ -512,7 +519,8 @@ export function resolveCore(
   scores: Record<string, number>,
   bonus: Bonus,
   armor?: DefenseItem,
-  offhand?: DefenseItem
+  offhand?: DefenseItem,
+  typedAC: { armor?: number; shield?: number } = {}
 ) {
   const v = p.values
   const mod = (ability: string) => abilityModifier(scores[ability] ?? 10, v.divisor, v.offset)
@@ -530,5 +538,5 @@ export function resolveCore(
   if (hasKiPool(p))
     maximumKi = convert((v.classKi + abilityKi + v.featKi + v.effectKi + bonus('Maximum Ki')) * negativeFactor)
   else if (!p.mantleOnly) maximumKi = 0
-  return { maximumSP, maximumKi, abilitySP, abilityKi, effectSP, ...resolveArmor(p, mod, bonus, armor, offhand) }
+  return { maximumSP, maximumKi, abilitySP, abilityKi, effectSP, ...resolveArmor(p, mod, bonus, armor, offhand, typedAC) }
 }

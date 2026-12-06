@@ -1,18 +1,35 @@
 import { keyedEntries } from '../../../shared/ui/keyedEntries'
 import type { createCandidateComparison } from '../finding'
 import { matchesGearEffect, statFamily } from '../finding'
-import type { GearPlannerItem } from '../gearPlanner.types'
+import type { GearPlannerEffect, GearPlannerItem } from '../gearPlanner.types'
 import classes from '../../../shared/layout/PlannerWorkspace.module.css'
 
 interface Props {
   item: GearPlannerItem
+  otherDestination?: GearPlannerItem
   comparison: ReturnType<typeof createCandidateComparison>
   exact: boolean
   query: string
   bonusType: string | null
 }
 
-export default function CandidateEnchantments({ item, comparison, query, bonusType, exact }: Readonly<Props>) {
+function comparisonNote(comparison: Props['comparison'], item: GearPlannerItem, effect: GearPlannerEffect) {
+  const result = comparison.compareEffect(item, effect)
+  if (!result?.isConflict) return { note: '', upgrade: false }
+  let status = 'Matches equipped'
+  if (result.isUpgrade) status = 'Upgrade from'
+  else if (result.isOverpowered) status = 'Below equipped'
+  return { note: [status, result.currentModifier].filter((part) => part != null).join(' '), upgrade: result.isUpgrade }
+}
+
+export default function CandidateEnchantments({
+  item,
+  otherDestination,
+  comparison,
+  query,
+  bonusType,
+  exact
+}: Readonly<Props>) {
   const effects = item.source.enchantments
   if (!effects?.length) return null
   const groups = Map.groupBy(effects, (effect) => String(effect.bonus ?? '').trim())
@@ -20,12 +37,14 @@ export default function CandidateEnchantments({ item, comparison, query, bonusTy
     <fieldset className={classes.statSheet} aria-label={`${item.source.name} enchantments`}>
       {[...groups].map(([bonus, group]) => {
         const stats = keyedEntries(group).map(({ key, value: effect }) => {
-          const result = comparison.compareEffect(item, effect)
-          const equippedStatus = result?.isOverpowered ? 'Below equipped' : 'Matches equipped'
-          const status = result?.isUpgrade ? 'Upgrade from' : equippedStatus
-          const note = result?.isConflict
-            ? [status, result.currentModifier].filter((part) => part != null).join(' ')
-            : ''
+          const first = comparisonNote(comparison, item, effect)
+          const second = otherDestination ? comparisonNote(comparison, otherDestination, effect) : first
+          const note =
+            otherDestination && second.note !== first.note
+              ? [first.note && item.slot + ': ' + first.note, second.note && otherDestination.slot + ': ' + second.note]
+                  .filter(Boolean)
+                  .join(' · ')
+              : first.note
           const family = effect.modifier != null ? statFamily.exec(effect.name) : null
           return {
             effect,
@@ -34,7 +53,7 @@ export default function CandidateEnchantments({ item, comparison, query, bonusTy
             key: family ? JSON.stringify([family[1], effect.modifier, note]) : key,
             effectKey: key,
             note,
-            upgrade: result?.isUpgrade,
+            upgrade: (!first.note || first.upgrade) && (!second.note || second.upgrade),
             matched: Boolean(query || bonusType) && matchesGearEffect(effect, query, bonusType, exact)
           }
         })

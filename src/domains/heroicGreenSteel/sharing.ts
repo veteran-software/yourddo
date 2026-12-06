@@ -136,7 +136,7 @@ export const validateHgsBuild = (
   if (selection.selectedBaseItemId === null && hasNonBaseSelection) {
     throw new InvalidHgsBuildError('A base item is required for altar selections')
   }
-  if (!isHgsSelectionCompatible(combinations, selection, initial.baseItemById)) {
+  if (hasNonBaseSelection && !isHgsSelectionCompatible(combinations, selection, initial.baseItemById)) {
     throw new InvalidHgsBuildError('Selections are not compatible')
   }
   return selection

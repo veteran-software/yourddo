@@ -179,3 +179,15 @@ describe('Thunder-Forged crafting', () => {
     expect(cleared.equipment['Main Hand']?.source.augments?.map(({ augmentType }) => augmentType)).toEqual(['Orange'])
   })
 })
+
+it('replaces stale Thunder-Forged recipes in the current share link on a base change', () => {
+  const search = '?base=1&recipes=41,42&lang=en'
+  const edited = new URL(thunderPlanPath(2, [], search), 'https://example.test')
+  expect(edited.searchParams.get('lang')).toBe('en')
+  expect(edited.searchParams.has('base')).toBe(false)
+  expect(edited.searchParams.has('recipes')).toBe(false)
+  expect(edited.searchParams.has('build')).toBe(true)
+  expect(() => linkedThunderPlan(thunderForged, '?build=1.bad!')).toThrow(/could not be read/)
+  expect(linkedThunderPlan(thunderForged, edited.search)).toEqual({ baseId: 2, recipes: {} })
+  expect(linkedThunderPlan(thunderForged, search)?.baseId).toBe(1)
+})

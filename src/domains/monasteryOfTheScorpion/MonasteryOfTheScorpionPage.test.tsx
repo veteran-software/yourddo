@@ -67,7 +67,7 @@ describe('MonasteryOfTheScorpionPage', () => {
   it('starts with the legacy 4 by 5 mask in edit mode', () => {
     renderPage()
 
-    expect(screen.getByRole('heading', { name: 'Monastery of the Scorpion' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Monastery of the Scorpion / Toxic Treatment' })).toBeTruthy()
     expect(screen.getByText('Mode: Edit')).toBeTruthy()
     expect(screen.getAllByRole('button', { name: /^Row / })).toHaveLength(20)
     expect(screen.getAllByRole('button', { name: /off, present, not a recommended solution press/ })).toHaveLength(20)
@@ -106,15 +106,16 @@ describe('MonasteryOfTheScorpionPage', () => {
     expect(tile(1, 1).style.backgroundImage).toContain('tile_empty')
   })
 
-  it('burns out a tile, resets the complete board, and disables that tile only in edit mode', async () => {
+  it('burns out only the selected tile and disables it only in edit mode', async () => {
     const user = userEvent.setup()
     renderPage()
 
     await user.click(tile(1, 1))
+    await user.click(tile(2, 2))
     await chooseAction('Remove (Burn Out)')
     await user.click(tile(2, 2))
 
-    expect(tile(1, 1).getAttribute('aria-label')).toContain('off, present')
+    expect(tile(1, 1).getAttribute('aria-label')).toContain('on, present')
     expect(tile(2, 2).getAttribute('aria-label')).toContain('off, removed')
     expect((tile(2, 2) as HTMLButtonElement).disabled).toBe(true)
 
@@ -196,27 +197,38 @@ describe('MonasteryOfTheScorpionPage', () => {
     expect(screen.getAllByRole('button', { name: /recommended solution press completed/ })).toHaveLength(10)
   })
 
-  it('explains when the edited board has no solution', async () => {
+  it('clears the recommendations after an off-path play move', async () => {
     const user = userEvent.setup()
     renderPage()
-
-    await chooseAction('Remove (Burn Out)')
-    for (let row = 1; row <= 4; row++) {
-      for (let column = 1; column <= 5; column++) {
-        if (row !== 1 || column > 2) await user.click(tile(row, column))
-      }
-    }
-
-    await chooseAction('Toggle On/Off')
-    await user.click(tile(1, 2))
     await user.click(screen.getByRole('button', { name: 'Switch to Play' }))
     await user.click(screen.getByRole('button', { name: 'Solve' }))
-
-    expect(screen.getByRole('alert').textContent).toContain('No solution exists')
-    expect(screen.queryAllByRole('button', { name: /recommended solution press not completed/ })).toHaveLength(0)
+    expect(screen.getAllByRole('button', { name: /recommended solution press not completed/ }).length).toBeGreaterThan(
+      0
+    )
+    await user.click(screen.getAllByRole('button', { name: /not a recommended solution press/ })[0])
+    expect(screen.queryAllByRole('button', { name: /, recommended solution press/ })).toHaveLength(0)
   })
 
-  it('clears the board and mask while preserving the current mode and edit action', async () => {
+  it('solves a board that requires pressing a burned-out tile', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await chooseAction('Remove (Burn Out)')
+    await user.click(tile(1, 1))
+    await chooseAction('Toggle On/Off')
+    for (let row = 1; row <= 4; row++) {
+      for (let column = 1; column <= 5; column++) {
+        if (row + column > 3) await user.click(tile(row, column))
+      }
+    }
+    await user.click(screen.getByRole('button', { name: 'Switch to Play' }))
+    await user.click(screen.getByRole('button', { name: 'Solve' }))
+    expect(tile(1, 1).getAttribute('aria-label')).toContain('removed, recommended solution press')
+    for (const press of screen.getAllByRole('button', { name: /recommended solution press not completed/ }))
+      await user.click(press)
+    expect(screen.getAllByRole('button', { name: /, on, present/ })).toHaveLength(19)
+  })
+
+  it('clears the board and mask and returns to single-tile entry', async () => {
     const user = userEvent.setup()
     renderPage()
 
@@ -225,11 +237,11 @@ describe('MonasteryOfTheScorpionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Switch to Play' }))
     await user.click(screen.getByRole('button', { name: 'Clear' }))
 
-    expect(screen.getByText('Mode: Play')).toBeTruthy()
+    expect(screen.getByText('Mode: Edit')).toBeTruthy()
     expect(screen.getAllByRole('button', { name: /off, present, not a recommended solution press/ })).toHaveLength(20)
-
-    await user.click(screen.getByRole('button', { name: 'Switch to Edit' }))
-    expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Tile action' }).value).toBe('Remove (Burn Out)')
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Tile action' }).value).toBe('Toggle On/Off')
+    await user.click(tile(1, 1))
+    expect(screen.getAllByRole('button', { name: /, on, present/ })).toHaveLength(1)
   })
 
   it('uses native keyboard activation and keeps Mantine focus styling', async () => {
@@ -249,7 +261,7 @@ describe('MonasteryOfTheScorpionPage', () => {
   it.each<MantineColorScheme>(['light', 'dark', 'auto'])('renders in the %s color scheme', (scheme) => {
     renderPage(scheme)
 
-    expect(screen.getByRole('heading', { name: 'Monastery of the Scorpion' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Monastery of the Scorpion / Toxic Treatment' })).toBeTruthy()
     expect(screen.getAllByRole('button', { name: /^Row / })).toHaveLength(20)
   })
 
@@ -264,7 +276,7 @@ describe('MonasteryOfTheScorpionPage', () => {
     window.dispatchEvent(new Event('resize'))
     renderPage()
 
-    const board = screen.getByRole('group', { name: 'Monastery 4 by 5 puzzle board' })
+    const board = screen.getByRole('group', { name: '4 by 5 puzzle board' })
     const grid = board.querySelector<HTMLElement>('.mantine-SimpleGrid-root')
     const firstTile = tile(1, 1)
     expect(grid?.style.width).toBe('100%')

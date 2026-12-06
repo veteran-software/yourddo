@@ -1,4 +1,4 @@
-import { abilities, isAbility, type Build } from '../characterBuilder/model'
+import { trainedCharacterLevel, abilities, isAbility, type Build } from '../characterBuilder/model'
 import { coreProfile, abilityModifier } from '../characterBuilder/coreStats'
 import { calculate, type Sheet } from '../characterBuilder/sheet'
 import { decisionLabel, loadCharacterCatalog, type Catalog } from '../characterBuilder/catalog'
@@ -44,6 +44,7 @@ export function snapshotCharacter(
 ): ReturnType<typeof snapshotSheet> {
   // The loadout owns equipment HP and armor. Capture the conditional PRR with its armor requirement.
   const sheet = calculate({ ...build, equipmentHP: 0, mediumArmorEquipped: true }, catalog, level, true)
+  if (sheet.pointBuy.error) throw new RangeError(sheet.pointBuy.error + '. Edit starting abilities in the Character Builder.')
   if (!sheet.classes.size) throw new Error('Choose a character with a trained class at this level.')
   return snapshotSheet(sourceId, build, level, catalog, sheet, aliases)
 }
@@ -51,6 +52,7 @@ export function snapshotCharacter(
 function publishedModifiers(sheet: Sheet, aliases?: ReadonlyMap<string, string>) {
   const modifiers: BuildModifier[] = []
   for (const [label, entries] of sheet.modifierSources) {
+    if (label.includes(' (Reaper only)')) continue
     if (/^Stat \d+\b/.test(label)) continue
     const raw = label.replace(/ \((?:percentage points|%)\)$/, '')
     const percent = raw !== label
@@ -98,11 +100,13 @@ export function snapshotSheet(
     ['Strikethrough Chance', sheet.combatChance.strikethrough]
   ] as const)
     add(stat, 'Heroic Durability', value - (sheet.totals.get(stat + ' (percentage points)') ?? 0), { percent: true })
+  const untrainedSkills: string[] = []
   for (const skill of catalog.skills.values()) {
     const stat = objectiveEffect({ name: skill.name }).name
     add(stat, 'Trained ranks', sheet.skills.get(skill.id) ?? 0)
-    if ((skill.canUseUntrained || sheet.skills.has(skill.id)) && isAbility(skill.keyAbility))
-      abilityModifiers.push({ stat, ability: skill.keyAbility, times: 1 })
+    if (!skill.canUseUntrained && !(sheet.skills.get(skill.id) ?? 0)) untrainedSkills.push(stat)
+    else if (isAbility(skill.keyAbility))
+      abilityModifiers.push({ stat, ability: skill.keyAbility, times: 1, armorCheckPenaltyMultiplier: skill.armorCheckPenaltyMultiplier })
   }
   for (const key of ['fortitude', 'reflex', 'will'] as const) {
     const label = key[0].toUpperCase() + key.slice(1) + ' Save'
@@ -129,9 +133,11 @@ export function snapshotSheet(
     sourceId,
     name: build.name.trim() || 'My character',
     classes,
+    trainedLevel: trainedCharacterLevel(sheet),
     level,
     modifiers,
     abilityModifiers,
+    untrainedSkills,
     core: coreProfile(sheet, build, catalog),
     skipped: sheet.issues.length,
     issues: sheet.issues.map((issue) => {

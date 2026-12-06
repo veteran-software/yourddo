@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 export type Color = 1 | 2 | 3 | 4 | 5 | 6
 
@@ -12,13 +12,19 @@ export interface Guess {
   feedback: Feedback
 }
 
+export interface FeedbackError {
+  kind: 'input' | 'contradiction'
+  error: string
+}
+
 export interface MastermindSolver {
   currentGuess: Color[]
   possibleCount: number
   guesses: Guess[]
+  calculating: boolean
   finished: boolean
   reset: () => void
-  submitFeedback: (feedback: Feedback) => { error?: string } | undefined
+  submitFeedback: (feedback: Feedback) => FeedbackError | undefined
 }
 
 export const generateAllCodes = (): Color[][] => {
@@ -60,7 +66,7 @@ export const getFeedback = (secret: Color[], guess: Color[]): Feedback => {
   return { black, white }
 }
 
-export const selectNextGuess = (possible: Color[][], allCodes: Color[][]): Color[] => {
+export function* selectNextGuess(possible: Color[][], allCodes: Color[][]): Generator<void, Color[]> {
   const scoreMap = new Map<Color[], number>()
   let minWorst = Infinity
 
@@ -75,6 +81,7 @@ export const selectNextGuess = (possible: Color[][], allCodes: Color[][]): Color
     const worst = Math.max(...buckets.values())
     scoreMap.set(candidate, worst)
     if (worst < minWorst) minWorst = worst
+    yield
   }
 
   const best = allCodes.filter((candidate) => scoreMap.get(candidate) === minWorst)
@@ -92,44 +99,63 @@ const useMastermindSolver = (initialGuess: Color[] = [1, 1, 2, 2], maxAttempts =
   const [currentGuess, setCurrentGuess] = useState(initialGuess)
   const [finished, setFinished] = useState(false)
 
+  const [calculating, setCalculating] = useState(false)
+
+  useEffect(() => {
+    if (!calculating) return
+    const search = selectNextGuess(possible, allCodes)
+    function advance() {
+      const deadline = performance.now() + 6
+      do {
+        const step = search.next()
+        if (step.done) {
+          setCurrentGuess(step.value)
+          setCalculating(false)
+          return
+        }
+      } while (performance.now() < deadline)
+      timer = window.setTimeout(advance, 0)
+    }
+    let timer = window.setTimeout(advance, 0)
+    return () => { window.clearTimeout(timer) }
+  }, [calculating, possible, allCodes])
+
   const reset = () => {
+    setCalculating(false)
     setPossible(allCodes)
     setGuesses([])
     setCurrentGuess(initialGuess)
     setFinished(false)
   }
 
-  const submitFeedback = ({ black, white }: Feedback): { error?: string } | undefined => {
-    if (black + white > 4) return { error: 'Sum of black+white cannot exceed 4.' }
+  const submitFeedback = ({ black, white }: Feedback): FeedbackError | undefined => {
+    if (calculating || finished) return
+    if (black + white > 4) return { kind: 'input', error: 'Sum of black+white cannot exceed 4.' }
 
     const nextPossible = possible.filter((code) => {
       const trial = getFeedback(code, currentGuess)
       return trial.black === black && trial.white === white
     })
 
-    if (nextPossible.length === 0) return { error: 'Inconsistent feedback – no codes remain.' }
+    if (nextPossible.length === 0) return { kind: 'contradiction', error: 'Inconsistent feedback – no codes remain.' }
 
     const nextGuesses = [...guesses, { code: currentGuess, feedback: { black, white } }]
     setGuesses(nextGuesses)
 
-    if (black === 4 || nextGuesses.length >= maxAttempts) {
-      setFinished(true)
-      return undefined
-    }
-
     setPossible(nextPossible)
-    if (nextPossible.length === 1) {
-      setCurrentGuess(nextPossible[0])
+    if (nextPossible.length === 1) setCurrentGuess(nextPossible[0])
+    if (nextPossible.length === 1 || nextGuesses.length >= maxAttempts) {
       setFinished(true)
       return undefined
     }
 
-    setCurrentGuess(selectNextGuess(nextPossible, allCodes))
+    setCalculating(true)
     return undefined
   }
 
   return {
     currentGuess,
+    calculating,
     possibleCount: possible.length,
     guesses,
     finished,

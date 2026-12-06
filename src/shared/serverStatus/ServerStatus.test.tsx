@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ServerStatus from './ServerStatus'
-import { useServerStatus } from './useServerStatus'
+import { readAvailability, useServerStatus } from './useServerStatus'
 
 function Dashboard() {
   return <ServerStatus {...useServerStatus()} />
@@ -85,11 +85,22 @@ describe('Server status', () => {
     expect(screen.queryByText('Lamannia')).toBeNull()
     readable = false
     await act(() => vi.advanceTimersByTimeAsync(60000))
-    expect(screen.getByText('unknown')).toBeTruthy()
+    expect(screen.getAllByText('Status unavailable').length).toBeGreaterThan(0)
+    expect(screen.queryByText('unknown')).toBeNull()
     expect(screen.queryByText('offline')).toBeNull()
     unmount()
     const calls = request.mock.calls.length
     await vi.advanceTimersByTimeAsync(60000)
     expect(request).toHaveBeenCalledTimes(calls)
   })
+})
+
+it.each([
+  ['<Status/>', 'unknown'],
+  ['<Status><message>Updating</message></Status>', 'unknown'],
+  ['<Status><allow_billing_role/></Status>', 'offline'],
+  [privateStatus, 'offline'],
+  [publicStatus, 'online']
+])('interprets the published login policy in %s as %s', (xml, expected) => {
+  expect(readAvailability(new DOMParser().parseFromString(xml, 'application/xml'))).toBe(expected)
 })

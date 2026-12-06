@@ -1,3 +1,5 @@
+import { checklistStorageKeys } from './checklistStorage'
+import { milestoneStorageKey, readMilestones } from './levelMilestones'
 import { isImportedCharacter, type ImportedCharacter } from './importedCharacter'
 import { convertLegacyGearSave } from './legacyImport'
 import { gearCraftGroups, applyGearCraft, craftStageOrder } from './crafting.ts'
@@ -35,6 +37,8 @@ import {
 } from './gearPlanner.types.ts'
 import {
   allowsOffHand,
+  conflictsWithExclusiveItem,
+  hasOtherGearPlannerMinorArtifact,
   createEmptyGearPlannerEquipment,
   setGearPlannerItemReforgingState,
   setGearPlannerSlottedAugment,
@@ -54,6 +58,7 @@ import {
 import {
   createDefaultGearPlannerState,
   createGearPlannerSetup,
+  createGearPlannerSetupId,
   gearPlannerMaximumLevel,
   gearPlannerMinimumLevel,
   type GearPlannerSetup,
@@ -109,6 +114,7 @@ export interface PersistedGearPlannerReforgingV1 {
 }
 
 export interface PersistedGearPlannerSetupV1 {
+  troveServer?: string
   id: string
   name: string
   minimumLevel: number
@@ -138,6 +144,8 @@ export interface GearPlannerRestoreIssue {
     | 'legacy-selection'
     | 'invalid-craft'
     | 'invalid-state'
+    | 'duplicate-exclusive'
+    | 'duplicate-minor-artifact'
     | 'incompatible-off-hand'
     | 'missing-item'
     | 'missing-augment'
@@ -430,6 +438,23 @@ const parseSelectedCrafts = (value: unknown, path: string) => {
   })
 }
 
+function restoreCharacterLabels(snapshot: ImportedCharacter): ImportedCharacter {
+  const issues = snapshot.issues?.map(saved => {
+    const issue = saved.selection && /\bUnknown (?:feat|spell|skill|tree selection|stance|destiny)\b/.test(saved.selection)
+      ? { ...saved, selection: undefined } : saved
+    if (/^Invalid past life \d+$/.test(issue.reason))
+      return { ...issue, reason: 'Review the saved selection in Past Lives, then refresh this character.' }
+    if (/^(?:Requires|Excludes|Conflicts with)\b.*\b\d{8,}\b/.test(issue.reason))
+      return { ...issue, reason: 'Review this prerequisite in the Character Builder, then refresh this character.' }
+    return issue
+  })
+  return {
+    ...snapshot,
+    issues,
+    modifiers: snapshot.modifiers.filter(modifier => !/^Stat (?:\d+|undefined)(?:$| \()/.test(modifier.stat))
+  }
+}
+
 const parseSetup = (
   value: unknown,
   index: number,
@@ -447,7 +472,8 @@ const parseSetup = (
   const maximumLevel = requiredLevel(record.maximumLevel, `${path}.maximumLevel`)
   if (minimumLevel > maximumLevel) throw new InvalidGearPlannerStateError(`${path} has an invalid level range`)
   return {
-    ...(importedCharacter && { importedCharacter }),
+    ...(importedCharacter && { importedCharacter: restoreCharacterLabels(importedCharacter) }),
+    troveServer: typeof record.troveServer === 'string' ? record.troveServer : /^trove-equipped:\["([a-z]+)",/i.exec(id)?.[1],
     id,
     name,
     minimumLevel,
@@ -525,6 +551,7 @@ export const serializeGearPlannerState = (state: GearPlannerSetupsState): Persis
   setups: state.setups.map((setup) => ({
     id: setup.id,
     name: setup.name,
+    ...(setup.troveServer && { troveServer: setup.troveServer }),
     minimumLevel: setup.minimumLevel,
     maximumLevel: setup.maximumLevel,
     character: setup.character,
@@ -686,12 +713,20 @@ function restoreEquipment(savedSetup: PersistedGearPlannerSetupV1, { itemsById }
       report('missing-item', `${slot} item is no longer available`)
       continue
     }
+    if (conflictsWithExclusiveItem(equipment, item)) {
+      report('duplicate-exclusive', item.source.name + ' was already equipped. Only one copy of an Exclusive item can be equipped.')
+      continue
+    }
     const mainHand = equipment['Main Hand']
     if (slot === 'Off Hand' && mainHand && !allowsOffHand(mainHand, item)) {
       report(
         'incompatible-off-hand',
         `${item.source.name} was unequipped because it cannot be used with ${mainHand.source.name}.`
       )
+      continue
+    }
+    if (hasOtherGearPlannerMinorArtifact(equipment, slot, item)) {
+      report('duplicate-minor-artifact', item.source.name + ' was skipped because this owner already has a Minor Artifact equipped.')
       continue
     }
     equipment[slot] = item
@@ -950,7 +985,8 @@ function restoreFiligree(
 export const restorePersistedGearPlannerState = (
   persisted: PersistedGearPlannerStateV1,
   data: GearPlannerData,
-  essenceData?: EssenceCraftingData
+  essenceData?: EssenceCraftingData,
+  origin: 'browser' | 'portable' = 'browser'
 ): RestoredGearPlannerState => {
   const catalog = restoreCatalog(data, essenceData)
   const issues: GearPlannerRestoreIssue[] = []
@@ -965,7 +1001,13 @@ export const restorePersistedGearPlannerState = (
     const focusStats = character.focusStats?.map((name) => data.enchantmentAliases?.get(name.toLowerCase()) ?? name)
     let setup: GearPlannerSetup = {
       ...createGearPlannerSetup(savedSetup.id, savedSetup.name),
-      ...(savedSetup.importedCharacter && { importedCharacter: savedSetup.importedCharacter }),
+      troveServer: savedSetup.troveServer,
+      ...(savedSetup.importedCharacter && {
+        importedCharacter:
+          origin === 'portable'
+            ? { ...savedSetup.importedCharacter, sourceId: undefined, sourceGeneration: undefined }
+            : savedSetup.importedCharacter
+      }),
       character: focusStats ? { ...character, focusStats: [...new Set(focusStats)] } : character,
       minimumLevel: savedSetup.minimumLevel,
       maximumLevel: savedSetup.maximumLevel,
@@ -1140,6 +1182,112 @@ export const saveGearPlannerState = (
   return writeBrowserSave(storage, serializeGearPlannerState(state), legacySaveImported)
 }
 
+function withSaveLock<T>(commit: () => T) {
+  return globalThis.navigator?.locks
+    ? navigator.locks.request(GEAR_PLANNER_STORAGE_KEY, () => Promise.resolve().then(commit))
+    : commit()
+}
+
+// Apply only edits made in this tab. An overlapping edit stays in memory for backup.
+export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: boolean, storage = browserStorage()) {
+  let base = serializeGearPlannerState(initial)
+  function readStored() {
+    const raw = storage?.getItem(GEAR_PLANNER_STORAGE_KEY)
+    return raw ? (JSON.parse(raw) as PersistedGearPlannerStateV1 & { legacySaveImported?: boolean }) : undefined
+  }
+  const byId = (state: PersistedGearPlannerStateV1) => new Map(state.setups.map((s) => [s.id, s]))
+  let expected = byId(base)
+  try {
+    expected = byId(readStored() ?? base)
+  } catch {
+    /* A failed read will be reported on save. */
+  }
+  function reconcile(next: PersistedGearPlannerStateV1, forSave: boolean) {
+    const remote = readStored()
+    const merged = byId(remote ?? base)
+    const before = byId(base),
+      after = byId(next)
+    const changed = [...new Set([...before.keys(), ...after.keys()])].filter(
+      (id) => JSON.stringify(before.get(id)) !== JSON.stringify(after.get(id))
+    )
+    for (const id of changed) {
+      const current = merged.get(id),
+        local = after.get(id)
+      if (
+        forSave &&
+        JSON.stringify(current) !== JSON.stringify(expected.get(id)) &&
+        JSON.stringify(current) !== JSON.stringify(local)
+      )
+        throw new Error('Another tab changed this setup. Download a backup of your edits before reloading.')
+      if (local) merged.set(id, local)
+      else merged.delete(id)
+    }
+    const setups = [...merged.values()]
+    const preferred = next.activeSetupId === base.activeSetupId ? remote?.activeSetupId : next.activeSetupId
+    const activeSetupId = [preferred, remote?.activeSetupId, next.activeSetupId].find(id => id !== undefined && merged.has(id)) ?? setups[0]?.id
+    return { payload: { ...next, setups, activeSetupId: activeSetupId ?? next.activeSetupId }, changed, after, remote }
+  }
+  function backup(state: GearPlannerSetupsState) {
+    const local = createGearPlannerExport(state)
+    try {
+      const { payload } = reconcile(local, false)
+      return payload.setups.length ? payload : local
+    } catch {
+      return local
+    }
+  }
+  function save(state: GearPlannerSetupsState) {
+    if (!storage) return false
+    const commit = () => {
+      const next = serializeGearPlannerState(state)
+      const { payload, changed, after, remote } = reconcile(next, true)
+      if (!payload.setups.length || !writeBrowserSave(storage, payload, legacy || !!remote?.legacySaveImported))
+        return false
+      for (const id of changed) {
+        const local = after.get(id)
+        if (local) expected.set(id, local)
+        else expected.delete(id)
+      }
+      base = next
+      return true
+    }
+    return withSaveLock(commit)
+  }
+  function reviewReplacement(state: GearPlannerSetupsState) {
+    return {
+      raw: storage?.getItem(GEAR_PLANNER_STORAGE_KEY) ?? null,
+      snapshot: backup(state)
+    }
+  }
+  function replace(state: GearPlannerSetupsState, review: ReturnType<typeof reviewReplacement>) {
+    const commit = () => {
+      if (storage && storage.getItem(GEAR_PLANNER_STORAGE_KEY) !== review.raw)
+        throw new Error('Saved setups changed after review. Cancel and review the backup again.')
+      const linked = new Set(readMilestones(storage?.getItem(milestoneStorageKey) ?? undefined).map(m => m.setupId))
+      const previous = byId(review.snapshot)
+      let activeSetupId = state.activeSetupId
+      const serialized = serializeGearPlannerState(state)
+      const setups = state.setups.map((setup, index) => {
+        if (JSON.stringify(previous.get(setup.id)) === JSON.stringify(serialized.setups[index])) return setup
+        const hasChecklist = Object.values(checklistStorageKeys(setup.id)).some(key => storage?.getItem(key) != null)
+        if (!linked.has(setup.id) && !hasChecklist) return setup
+        const id = createGearPlannerSetupId()
+        if (setup.id === state.activeSetupId) activeSetupId = id
+        return { ...setup, id }
+      })
+      const restored = { setups, activeSetupId }
+      const next = serializeGearPlannerState(restored)
+      if (!storage || !writeBrowserSave(storage, next, true)) throw new Error('Could not save the restored backup.')
+      base = next
+      expected = byId(next)
+      legacy = true
+      return restored
+    }
+    return withSaveLock(commit)
+  }
+  return { save, backup, reviewReplacement, replace }
+}
+
 export const createGearPlannerExport = (state: GearPlannerSetupsState): PersistedGearPlannerStateV1 => ({
   ...serializeGearPlannerState(state),
   exportedAt: new Date().toISOString()
@@ -1155,7 +1303,8 @@ export const importGearPlannerState = (
   const restored = restorePersistedGearPlannerState(
     parsePersistedGearPlannerState(legacy?.payload ?? payload, data),
     data,
-    essenceData
+    essenceData,
+    'portable'
   )
   return legacy ? { state: restored.state, issues: [...legacy.issues, ...restored.issues] } : restored
 }

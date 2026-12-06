@@ -36,7 +36,8 @@ export interface GearPlannerEffectSource {
   id: string
   effect: GearPlannerEffect
   category: GearPlannerEffectSourceCategory
-  typedPenalty?: boolean
+  requiresTraining?: boolean
+  missingInput?: string
   characterSource?: string
   itemId?: string
   itemName?: string
@@ -71,6 +72,7 @@ export interface GearPlannerEffectSummaryGroup {
 }
 
 export interface GearPlannerEffectSummary {
+  requiresTraining?: boolean
   name: string
   normalizedName: string
   total: number
@@ -127,6 +129,7 @@ export const normalizeEffectName = (value: EffectValue): string =>
 // Preserve legacy getBonus behavior: absent, empty, and numeric values are no-type bonuses.
 export const normalizeBonusType = (value: EffectValue): string => {
   const normalized = normalizeEffectName(value)
+  if (normalized === 'insightful') return 'insight'
   return normalized === '' || !Number.isNaN(Number(normalized)) ? 'no type' : normalized
 }
 
@@ -323,6 +326,10 @@ const isProwessStrength = (entry: GearPlannerEffectSource) =>
 const stackedProwessStrength = (entries: readonly GearPlannerEffectSource[]) =>
   Math.min(20, new Set(entries.filter(isProwessStrength).map((entry) => entry.itemId)).size)
 
+export function stackingGroup(type: string, value: number) {
+  return value < 0 && type !== 'no type' && !isSummingBonusType(type) ? type + ' penalty' : type
+}
+
 const withEffectiveEntries = (
   entries: readonly GearPlannerEffectSource[],
   bonusType: string
@@ -331,7 +338,7 @@ const withEffectiveEntries = (
   const prowessStrength = stackedProwessStrength(entries)
   let effectiveValue: number
   if (summing) effectiveValue = entries.reduce((total, entry) => total + entry.comparisonValue, 0)
-  else if (entries[0].typedPenalty) effectiveValue = Math.min(...entries.map((entry) => entry.comparisonValue))
+  else if (bonusType.endsWith(' penalty')) effectiveValue = Math.min(...entries.map((entry) => entry.comparisonValue))
   else effectiveValue = Math.max(...entries.map((entry) => entry.comparisonValue), prowessStrength || -Infinity)
   const effectiveDisplay =
     entries
@@ -368,9 +375,10 @@ export const aggregateEffectSummary = (
     .map(([normalizedName, entries]) => {
       const byBonus = new Map<string, GearPlannerEffectSource[]>()
       for (const entry of entries) {
-        const grouped = byBonus.get(entry.normalizedBonusType) ?? []
+        const type = stackingGroup(entry.normalizedBonusType, entry.comparisonValue)
+        const grouped = byBonus.get(type) ?? []
         grouped.push(entry)
-        byBonus.set(entry.normalizedBonusType, grouped)
+        byBonus.set(type, grouped)
       }
       const groups = [...byBonus.entries()]
         .map(([bonusType, groupEntries]) => withEffectiveEntries(groupEntries, bonusType))
@@ -379,6 +387,7 @@ export const aggregateEffectSummary = (
         )
       const isNumeric = groups.some((group) => group.effectiveValue !== 0)
       return {
+        ...(entries.some(entry => entry.requiresTraining) && { requiresTraining: true }),
         name: entries[0].effect.name,
         normalizedName,
         total: isNumeric ? groups.reduce((total, group) => total + group.effectiveValue, 0) : 0,
@@ -423,19 +432,24 @@ export const previewPotentialEffectConflict = (
     return { isConflict: false, currentMax: 0, isRedundant: false }
   }
 
+  const candidateValue = effectAmount(effect)
+  const group = stackingGroup(normalizedBonusType, candidateValue)
+  const penalty = group.endsWith(' penalty')
   const matches = conflictEligibleEffectSources(sources).filter(
-    (source) => source.normalizedName === normalizedName && source.normalizedBonusType === normalizedBonusType
+    (source) => source.normalizedName === normalizedName && stackingGroup(source.normalizedBonusType, source.comparisonValue) === group
   )
   if (!matches.length) return { isConflict: false, currentMax: 0, isRedundant: false }
 
   const strongest = matches.reduce(
-    (best, source) => (source.comparisonValue > best.comparisonValue ? source : best),
+    (best, source) => {
+      const stronger = penalty ? source.comparisonValue < best.comparisonValue : source.comparisonValue > best.comparisonValue
+      return stronger ? source : best
+    },
     matches[0]
   )
   const currentMax = matches.some(isProwessStrength)
     ? Math.max(strongest.comparisonValue, stackedProwessStrength(matches))
     : strongest.comparisonValue
-  const candidateValue = effectAmount(effect)
   return {
     isConflict: true,
     currentMax,
@@ -456,7 +470,7 @@ export const resolveEffectConflicts = (
       (source.normalizedName.includes('enhancement bonus') && !source.normalizedName.includes('to '))
     )
       continue
-    const key = `${source.normalizedName}\u0000${source.normalizedBonusType}`
+    const key = `${source.normalizedName}\u0000${stackingGroup(source.normalizedBonusType, source.comparisonValue)}`
     const entries = grouped.get(key) ?? []
     entries.push(source)
     grouped.set(key, entries)
@@ -466,7 +480,8 @@ export const resolveEffectConflicts = (
   const conflicts = [...grouped.values()].flatMap((entries): GearPlannerEffectConflict[] => {
     if (entries.length < 2) return []
     if (entries.every(isProwessStrength)) return []
-    const resolvedEntries = withEffectiveEntries(entries, entries[0].normalizedBonusType).entries
+    const bonusType = stackingGroup(entries[0].normalizedBonusType, entries[0].comparisonValue)
+    const resolvedEntries = withEffectiveEntries(entries, bonusType).entries
     for (const entry of resolvedEntries) {
       // Copies on different hosts contribute together, even when a third effect competes with them.
       const competingEntries = isProwessStrength(entry)
@@ -478,7 +493,7 @@ export const resolveEffectConflicts = (
       {
         name: entries[0].effect.name,
         normalizedName: entries[0].normalizedName,
-        bonusType: entries[0].normalizedBonusType,
+        bonusType,
         entries: resolvedEntries
       }
     ]

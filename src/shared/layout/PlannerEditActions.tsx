@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { useBlocker } from 'react-router-dom'
 import { ActionIcon, Alert, Button, Group, Kbd, List, Stack, Text } from '@mantine/core'
 import { IconArrowBackUp, IconArrowForwardUp } from '@tabler/icons-react'
 import type { PlannerHistoryEntry } from './usePlannerHistory'
@@ -75,9 +77,30 @@ export function PlannerEditingHelp() {
   )
 }
 
+export function PlannerNavigationGuard() {
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname)
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    if (window.confirm(unsavedPlannerMessage + ' Leave this planner?')) blocker.proceed()
+    else blocker.reset()
+  }, [blocker])
+  useEffect(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+    }
+    window.addEventListener('beforeunload', beforeUnload)
+    return () => {
+      window.removeEventListener('beforeunload', beforeUnload)
+    }
+  }, [])
+
+  return null
+}
+
 export function PlannerSaveWarning({ retry }: Readonly<{ retry: () => void }>) {
   return (
     <Alert color='yellow' title='Plan changes are unsaved' role='alert'>
+      <PlannerNavigationGuard />
       <Group gap='xs' justify='space-between'>
         <Text size='sm'>{unsavedPlannerMessage} Backups are available in Sharing.</Text>
         <Button size='compact-xs' variant='default' onClick={retry}>

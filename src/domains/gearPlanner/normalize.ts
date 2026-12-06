@@ -1,3 +1,4 @@
+import { catalogVariants } from './troveVariants'
 import type { AlchemicalData } from '../alchemical/data'
 import { attachAlchemicalBase, alchemicalItemKey, syntheticAlchemicalItem } from './alchemicalCrafting'
 import type { SlaveLordsData } from '../slaveLords/data'
@@ -140,6 +141,15 @@ export const normalizeGearPlannerSources = (
     }
   }
   const items = allGearPlannerSlots.flatMap((slot) => itemsBySlot[slot])
+  for (const variants of Map.groupBy(items, (item) => item.source.name.trim().toLowerCase()).values()) {
+    for (const group of Map.groupBy(variants, item => item.minimumLevel).values()) {
+      if (group.length < 2) continue
+      const identities = catalogVariants(group)
+      if (Object.keys(identities).length > 1) for (const item of group) item.sameLevelVariants = identities
+    }
+    if (variants.some((item) => item.minimumLevel !== variants[0].minimumLevel))
+      for (const item of variants) item.hasLevelVariants = true
+  }
   return {
     sourceDatasets,
     items,

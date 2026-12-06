@@ -1,8 +1,11 @@
+import { encodeCraftingChoices, decodeCraftingChoices } from '../../shared/serialization/craftingLink'
 import { resolveThunderPlan, thunderDomain, thunderSelection, type ThunderData } from './data'
 
-export function thunderPlanPath(baseId: number, recipes: readonly number[]) {
-  const params = new URLSearchParams({ base: String(baseId) })
-  if (recipes.length) params.set('recipes', recipes.join(','))
+export function thunderPlanPath(baseId: number, recipes: readonly number[], search = '') {
+  const params = new URLSearchParams(search)
+  params.delete('base')
+  params.delete('recipes')
+  params.set('build', encodeCraftingChoices(baseId, recipes))
   return '/' + thunderDomain + '?' + params.toString()
 }
 
@@ -27,6 +30,12 @@ function restore(data: ThunderData, baseId: unknown, recipes: unknown) {
 
 export function linkedThunderPlan(data: ThunderData, search: string) {
   const params = new URLSearchParams(search)
+  const token = params.get('build')
+  if (token !== null) {
+    const decoded = decodeCraftingChoices(token)
+    if (!decoded) throw new Error('This Thunder-Forged link could not be read.')
+    return restore(data, decoded.base, decoded.recipes)
+  }
   if (!params.has('base')) return null
   const recipes = params.get('recipes')
   return restore(data, Number(params.get('base')), recipes ? recipes.split(',').map(Number) : [])

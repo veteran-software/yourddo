@@ -1027,37 +1027,5 @@
         }
       ]
     }
-  ],
-  "mythic": [
-    {
-      "slots": ["Main Hand"],
-      "types": [],
-      "magnitudes": [2, 4],
-      "bonuses": ["Melee Power", "Ranged Power", "Universal Spell Power"]
-    },
-    {
-      "slots": ["Waist", "Hands", "Eyes", "First Finger", "Second Finger", "Trinket"],
-      "types": ["Belt", "Gloves", "Goggles", "Ring", "Trinket"],
-      "magnitudes": [1, 3],
-      "bonuses": ["Melee Power", "Ranged Power", "Universal Spell Power"]
-    },
-    {
-      "slots": ["Armor", "Feet", "Wrists", "Cloak", "Head", "Neck", "Off Hand"],
-      "types": ["Armor", "Boots", "Bracers", "Cloak", "Headwear", "Helmet", "Necklace", "Shield"],
-      "magnitudes": [2, 4],
-      "bonuses": ["Physical Resistance Rating", "Magical Resistance Rating"]
-    },
-    {
-      "slots": ["Off Hand"],
-      "types": ["Orb"],
-      "magnitudes": [2, 4],
-      "bonuses": ["Physical Resistance Rating", "Magical Resistance Rating"]
-    },
-    {
-      "slots": ["Off Hand"],
-      "types": ["Rune Arm", "Collar"],
-      "magnitudes": [2, 4],
-      "bonuses": ["Melee Power", "Ranged Power", "Universal Spell Power"]
-    }
   ]
 }

@@ -117,6 +117,37 @@ describe('Essence Crafting permalink v4', () => {
     )
   })
 
+  it.each(['off-hand', 'shield', 'orb', 'rune-arm'] as const)(
+    'rejects two-handed imports with %s and keeps older session items available to edit',
+    async (slot) => {
+      const { data, plan } = createRepresentativePlan()
+      const legal = transitionEssencePlan(data, plan, { type: 'activate-equipment-slot', equipmentSlotId: slot })
+      expect(readEssencePlanBackup(data, formatEssencePlanJsonBackup(data, legal, 'bound')).plan).toEqual(legal)
+      const invalid = structuredClone(legal)
+      const mainHand = invalid.itemsBySlotId['main-hand']
+      if (!mainHand) throw Error('Expected a main-hand weapon')
+      mainHand.twoHanded = true
+      expect(() => readEssencePlanBackup(data, formatEssencePlanJsonBackup(data, invalid, 'bound'))).toThrow(
+        /cannot be equipped alongside/
+      )
+      expect((await decodeEssenceCraftingPermalink(data, encodeEssenceCraftingPermalink(data, invalid))).ok).toBe(false)
+      expect(hydrateEssencePlan(data, invalid)).toEqual(invalid)
+    }
+  )
+
+  it('rejects a backup containing two off-hand items', () => {
+    const { data, plan } = createRepresentativePlan()
+    const legal = transitionEssencePlan(data, plan, { type: 'activate-equipment-slot', equipmentSlotId: 'shield' })
+    const invalid = {
+      ...legal,
+      activeSlotIds: [...legal.activeSlotIds, 'orb' as const],
+      itemsBySlotId: { ...legal.itemsBySlotId, orb: legal.itemsBySlotId.shield }
+    }
+    expect(() => readEssencePlanBackup(data, formatEssencePlanJsonBackup(data, invalid, 'bound'))).toThrow(
+      /cannot be equipped alongside/
+    )
+  })
+
   it('round-trips multiple items, a split prefix, Mark state, collapse state, and augments', async () => {
     const { data, plan } = createRepresentativePlan()
 

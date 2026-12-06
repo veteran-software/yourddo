@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { getRingPositions } from './helpers.ts'
 import {
   applyPresses,
+  countPresses,
   initBoard,
   makeCircular4x4Config,
   makeRectConfig,
@@ -229,6 +230,33 @@ describe('Lights Out solver', () => {
 
     expect(presses).not.toBeNull()
     expect(applyPresses(startingBoard, config, presses ?? [])).toEqual(expected)
+  })
+
+  it('solves the five-by-five Shroud board with one press at row five, column four', () => {
+    const config = makeRectConfig(5, 5)
+    const board = ['11111', '11111', '11111', '11101', '11000'].map(row => row.split('').map(Number))
+    const { presses } = solveBoard(board, config)
+    const expected = initBoard(config)
+    expected[4][3] = 1
+    expect(presses).toEqual(expected)
+    expect(applyPresses(board, config, presses ?? [])).toEqual(config.mask.map(row => row.map(Number)))
+  })
+
+  it('matches the minimum found by trying every press pattern on a small board', () => {
+    const config = makeRectConfig(2, 3)
+    const solved = config.mask.map(row => row.map(Number))
+    const patterns = Array.from({ length: 64 }, (_, mask) =>
+      solved.map((row, r) => row.map((_cell, c) => (mask >> (r * 3 + c)) & 1)))
+    const minimum = new Map<string, number>()
+    for (const pattern of patterns) {
+      const key = JSON.stringify(applyPresses(solved, config, pattern))
+      minimum.set(key, Math.min(minimum.get(key) ?? Infinity, countPresses(pattern)))
+    }
+    for (const board of patterns) {
+      const { presses } = solveBoard(board, config)
+      expect(presses ? countPresses(presses) : undefined).toBe(minimum.get(JSON.stringify(board)))
+      if (presses) expect(applyPresses(board, config, presses)).toEqual(solved)
+    }
   })
 
   it('returns no solution for an inconsistent masked board', () => {

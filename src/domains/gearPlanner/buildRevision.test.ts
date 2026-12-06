@@ -6,6 +6,43 @@ import { createEmptyGearPlannerEquipment } from './planner'
 import { resolveGearPlannerSetState } from './sets'
 import type { GearPlannerStandardSetDefinition } from './standardSetDefinitions'
 
+it('keeps variant keys internal and hides obsolete item IDs in stored comparisons', () => {
+  const revision = { gameVersion: '82.1.0', dataVersion: 1 }
+  const equipment = createEmptyGearPlannerEquipment()
+  const variants = [[64, 'Sunken Obscurity', 'Main Hand'], [65, 'Legendary Sunken Blasphemy', 'Off Hand']] as const
+  const definitions = new Map<number, GearPlannerStandardSetDefinition>()
+  for (const [id, name, slot] of variants) {
+    equipment[slot] = { slot, id: name, minimumLevel: 1, sourceFile: '', source: { name, setBonus: [{ id, name: 'Balance' }] } }
+    definitions.set(id, { name: 'Balance', thresholds: [{ threshold: 2, effects: [], requiredItemId: 123, requiredItemName: 'Planar Focus' }] })
+  }
+  const snapshot = buildSnapshot(revision, { equipment, slottedAugments: {} }, [], {
+    Character: resolveGearPlannerSetState(equipment, {}, definitions)
+  })
+  const singleEquipment = { ...equipment, 'Off Hand': null }
+  const single = buildSnapshot(revision, { equipment: singleEquipment, slottedAugments: {} }, [], {
+    Character: resolveGearPlannerSetState(singleEquipment, {}, definitions)
+  })
+  const legacySingle = { ...single, sections: { ...single.sections, 'Set tiers': [
+    ['Balance', single.sections['Set tiers'][0][1]]
+  ] as typeof single.sections['Set tiers'] } }
+  expect(buildRevisionChanges(legacySingle, single, 'Set tiers')).toEqual([])
+  for (const original of [single, legacySingle]) {
+    expect(buildRevisionChanges(original, snapshot, 'Set tiers').map(row => [row.label, row.direction]))
+      .toEqual([['Balance (Legendary Sunken Blasphemy)', 'gain']])
+    expect(buildRevisionChanges(snapshot, original, 'Set tiers').map(row => [row.label, row.direction]))
+      .toEqual([['Balance (Legendary Sunken Blasphemy)', 'loss']])
+  }
+  const older = { ...snapshot, sections: { ...snapshot.sections, 'Set tiers': [
+    ['Balance #64', { text: '2-piece · Inactive ·  · Requires item #123' }]
+  ] as typeof snapshot.sections['Set tiers'] } }
+  const changes = buildRevisionChanges(older, snapshot, 'Set tiers')
+  expect(changes.map(row => row.label)).toEqual(variants.map(([, name]) => 'Balance (' + name + ')'))
+  for (const row of changes) {
+    expect(row.after).toContain('Requires Planar Focus')
+    expect(row.before).not.toContain('#123')
+  }
+})
+
 it('reports per-source and stacked stat changes across data revisions and preserves the comparison after edits', () => {
   const snapshot = (dataVersion: number, jump: number, swim: number, threshold: number) => {
     const helm: GearPlannerItem = {

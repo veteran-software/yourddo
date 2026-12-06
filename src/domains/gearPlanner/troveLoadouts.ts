@@ -1,3 +1,4 @@
+import { catalogIdentity, catalogVariants, matchingVariantIds } from './troveVariants'
 import {
   gearPlannerCharacterSlots,
   type GearPlannerData,
@@ -39,15 +40,14 @@ const slots = new Map<string, GearPlannerSlot>([
   ['orb', 'Off Hand']
 ])
 
-function catalogIdentity(item: GearPlannerItem) {
-  const { catalogId, suppressedPowerRecipeId, pageTitle, name } = item.source
-  if (catalogId !== undefined) return 'item:' + String(catalogId)
-  if (suppressedPowerRecipeId !== undefined) return 'suppressed-power:' + String(suppressedPowerRecipeId)
-  return JSON.stringify([item.sourceFile, pageTitle ?? name, item.minimumLevel])
-}
-
 interface EquippedLoadout extends Pick<GearPlannerSelectionState, 'equipment' | 'slottedAugments'> {
   character: string
+  server?: string
+}
+
+function characterKey({ character, server }: Pick<EquippedLoadout, 'character' | 'server'>) {
+  const name = nameKey(character)
+  return JSON.stringify(server ? [nameKey(server), name] : name)
 }
 
 function applyTroveCrafts(
@@ -58,13 +58,17 @@ function applyTroveCrafts(
 ) {
   const baseEffects = new Set(base.source.enchantments?.map(({ name }) => nameKey(name)))
   const extraEffects = new Set(row.effectNames?.map(nameKey).filter((label) => !baseEffects.has(label)))
-  const understood = new Set<string>()
+  const fixedBoost = base.source.enchantments?.find((effect) => effect.mythicName)?.mythicName
+  const understood = new Set(row.upgrades?.filter((kind) => fixedBoost && nameKey(kind) === nameKey(fixedBoost)))
   let item = base
   for (const group of gearCraftGroups(item, data.crafting)) {
     const candidates = group.choices.flatMap((choice) => {
       const label = nameKey(choice.label)
       const heard = (row.upgrades ?? []).find((kind) => {
-        if (group.system === 'mythic') return /^Mythic\b/i.test(kind) && choice.label === /\+\d+$/.exec(kind)?.[0]
+        if (group.system === 'mythic' && choice.mythicName) {
+          const fullName = nameKey(choice.mythicName)
+          return nameKey(kind) === fullName || nameKey(kind) === fullName.replace(/^mythic .+ boost /, 'mythic boost ')
+        }
         return nameKey(kind) === label && !baseEffects.has(label)
       })
       // A full recipe label can identify an upgrade when the item's own effects differ from its catalog base.
@@ -94,18 +98,28 @@ function applyTroveModifications(
   const item = applyTroveCrafts(base, row, data, report)
   let next = item === base ? selection : { ...selection, equipment: { ...selection.equipment, [item.slot]: item } }
   const sockets = getEffectiveGearPlannerAugmentSlots(item, undefined, data.reforging)
-  for (const { name, socket } of row.slottedAugments ?? []) {
+  for (const { name, socket, description } of row.slottedAugments ?? []) {
     const augments = data.augments.filter((augment) => nameKey(augment.name) === nameKey(name))
     const position = socket && slotKey(socket.replace(/augment slot$/i, '').trim())
-    const matches = sockets.flatMap((slot, index) => {
+    const compatible = sockets.flatMap((slot, index) => {
       if (next.slottedAugments[item.id]?.[index]) return []
       if (position && slotKey(slot.name ?? '') !== slotKey(socket) && slotKey(slot.augmentType) !== position) return []
       return augments
         .filter((augment) => isCompatibleGearPlannerAugment(slot, augment))
         .map((augment) => ({ augment, index }))
     })
-    if (matches.length === 1) {
-      const [{ augment, index }] = matches
+    // Some named augments share a socket color and bonus but have different minimum levels.
+    const matches = description && new Set(compatible.map(m => m.augment)).size > 1
+      ? compatible.filter(({ augment }) => typeof augment.source.description === 'string' &&
+          nameKey(augment.source.description) === nameKey(description))
+      : compatible
+    const first = matches[0]
+    const socketKind = (index: number) => {
+      const slot = sockets[index]
+      return JSON.stringify([slot.name, slot.augmentType, slot.slotTypes?.toSorted()])
+    }
+    if (first && matches.every(m => m.augment === first.augment && socketKind(m.index) === socketKind(first.index))) {
+      const { augment, index } = first
       next = setGearPlannerSlottedAugment(next, item.id, index, augment, sockets)
     } else {
       report(row.name, 'Review slotted augment ' + name)
@@ -148,8 +162,8 @@ export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], dat
   const loadouts: EquippedLoadout[] = []
   const issues: string[] = []
   let inferred = 0
-  for (const rows of Map.groupBy(equipped, ({ character }) => nameKey(character)).values()) {
-    const { character } = rows[0]
+  for (const rows of Map.groupBy(equipped, characterKey).values()) {
+    const { character, server } = rows[0]
     if (!character) {
       issues.push(...rows.map(({ name }) => name + ' · Character name unavailable'))
       continue
@@ -164,8 +178,21 @@ export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], dat
           gearPlannerCharacterSlots.some((characterSlot) => characterSlot === slot) &&
           (!hinted.size || hinted.has(slot))
       )
-      const atLevel = minimumLevel === undefined ? [] : allowed.filter((item) => item.minimumLevel === minimumLevel)
-      const candidates = atLevel.length ? atLevel : allowed
+      const levelMatches = minimumLevel === undefined ? allowed : allowed.filter((item) => item.minimumLevel === minimumLevel)
+      if (allowed.length && !levelMatches.length) {
+        const levels = [...new Set(allowed.map((item) => item.minimumLevel))].sort((a, b) => a - b)
+        report(name, 'Trove reports ML ' + String(minimumLevel) + '. Available catalog levels: ' + levels.join(', '))
+        return []
+      }
+      const recordMatches = row.gameItemId === undefined || !levelMatches.some((item) => item.source.catalogId !== undefined)
+        ? levelMatches
+        : levelMatches.filter(({ source }) => source.catalogId === row.gameItemId || source.baseItemId === row.gameItemId)
+      if (levelMatches.length && !recordMatches.length) {
+        report(name, 'Game item record does not match the catalog')
+        return []
+      }
+      const ids = matchingVariantIds(catalogVariants(recordMatches), row.effectNames)
+      const candidates = recordMatches.filter(item => ids.includes(catalogIdentity(item)))
       if (new Set(candidates.map(catalogIdentity)).size !== 1) {
         report(
           name,
@@ -186,7 +213,7 @@ export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], dat
     const { selection, inferredSlots } = placeEquippedItems(matches, data, report)
     inferred += inferredSlots
     if (gearPlannerCharacterSlots.some((slot) => selection.equipment[slot])) {
-      loadouts.push({ character, equipment: selection.equipment, slottedAugments: selection.slottedAugments })
+      loadouts.push({ character, server, equipment: selection.equipment, slottedAugments: selection.slottedAugments })
     }
   }
   return { loadouts, issues, inferred }
@@ -198,8 +225,8 @@ export function addTroveLoadouts(
 ): GearPlannerSetupsState {
   const setups = [...state.setups]
   let activeSetupId: string | undefined
-  for (const { character, equipment, slottedAugments, id } of loadouts) {
-    const prefix = 'trove-equipped:' + JSON.stringify(nameKey(character)) + ':'
+  for (const { character, server, equipment, slottedAugments, id } of loadouts) {
+    const prefix = 'trove-equipped:' + characterKey({ character, server }) + ':'
     const existing = setups.find(
       (setup) =>
         setup.id.startsWith(prefix) &&
@@ -228,8 +255,9 @@ export function addTroveLoadouts(
       activeSetupId ??= existing.id
       continue
     }
-    const setup = createGearPlannerSetup(prefix + id, nextSetupName(setups, 'Equipped · ' + character))
-    setups.push({ ...setup, equipment, slottedAugments })
+    const name = ['Equipped', character, server].filter(Boolean).join(' · ')
+    const setup = createGearPlannerSetup(prefix + id, nextSetupName(setups, name))
+    setups.push({ ...setup, troveServer: server, equipment, slottedAugments })
     activeSetupId ??= setup.id
   }
   if (!activeSetupId || (setups.length === state.setups.length && activeSetupId === state.activeSetupId)) return state

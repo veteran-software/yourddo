@@ -3,9 +3,10 @@
 import { MantineProvider } from '@mantine/core'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { pinsKey, recentsKey, readShelf } from '../domains/home/shelves'
+import { troveStorageKey } from '../domains/gearPlanner/trove'
 import AppRouter from './AppRouter'
 
 vi.mock('../domains/cauldronOfCadence/CauldronOfCadencePage.tsx', () => ({
@@ -85,10 +86,15 @@ vi.mock('../domains/viktranium/ViktraniumPage.tsx', () => ({
 }))
 
 // jsdom fixes the viewport at 1024px. Move the lg breakpoint to exercise the desktop layout.
+function LocationProbe() {
+  const { pathname, search, hash } = useLocation()
+  return <output data-testid='location'>{pathname + search + hash}</output>
+}
 const renderRoute = (path: string, desktop = false) =>
   render(
     <MantineProvider env='test' defaultColorScheme='auto' theme={desktop ? { breakpoints: { lg: '60em' } } : undefined}>
       <MemoryRouter initialEntries={[path]}>
+        <LocationProbe />
         <AppRouter />
       </MemoryRouter>
     </MantineProvider>
@@ -245,6 +251,19 @@ describe('AppRouter', () => {
     expect(link.getAttribute('aria-current')).toBe('page')
   })
 
+  it.each([
+    ['/gear-planner.html', '/gear-planner'],
+    ['/gear-planner/index.html', '/gear-planner'],
+    ['/index.html', '/'],
+    ['/toxic-treatment/index.html', '/monastery-of-the-scorpion']
+  ])('opens generated HTML %s at its canonical route with query and fragment', async (entry, canonical) => {
+    renderRoute(entry + '?build=abc#sheet')
+    await waitFor(() => {
+      expect(screen.getByTestId('location').textContent).toBe(canonical + '?build=abc#sheet')
+    })
+    expect(screen.queryByRole('heading', { name: 'Page not found' })).toBeNull()
+  })
+
   it('preserves the legacy Mastermind route alias', async () => {
     renderRoute('/the-key-to-the-mythal')
 
@@ -266,7 +285,7 @@ describe('AppRouter', () => {
   it('removes one pin from the shelf and updates the directory star', async () => {
     localStorage.setItem(pinsKey, JSON.stringify(['gear-planner', 'the-shroud']))
     renderRoute('/')
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Unpin Gear Planner from shelf' }))
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Unpin Gear Planner from shelf' }))
     expect(readShelf(pinsKey)).toEqual(['the-shroud'])
     expect(screen.getByRole('button', { name: 'Pin Gear Planner' }).getAttribute('aria-pressed')).toBe('false')
     expect(screen.getByRole('button', { name: 'Unpin The Shroud from shelf' })).toBeTruthy()
@@ -349,4 +368,94 @@ describe('AppRouter', () => {
       expect(document.documentElement.getAttribute('data-mantine-color-scheme')).toBe('dark')
     })
   })
+})
+
+it('clears only an unavailable inventory owner after replacing the Trove snapshot', async () => {
+  function publish(character: string) {
+    localStorage.setItem(troveStorageKey, JSON.stringify({ items: [['gem', [character + ' (Bank)']]] }))
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: troveStorageKey, storageArea: localStorage })) })
+  }
+  publish('Robin')
+  renderRoute('/inventory-explorer')
+  const user = userEvent.setup()
+  const owner = await screen.findByRole<HTMLInputElement>('combobox', { name: 'Character' })
+  await user.click(owner)
+  await user.click(await screen.findByRole('option', { name: 'Robin' }))
+  const search = screen.getByRole<HTMLInputElement>('textbox', { name: 'Find an item or ingredient' })
+  await user.type(search, 'gem')
+  publish('Robin')
+  expect(owner.value).toBe('Robin')
+  publish('Cory')
+  expect(owner.value).toBe('')
+  expect(search.value).toBe('gem')
+  expect(screen.getByText('1 item')).toBeTruthy()
+})
+
+it('merges an unseen remote pin and updates the shelf after cross-tab removal or clear', async () => {
+  renderRoute('/')
+  const pin = await screen.findByRole('button', { name: 'Pin Saga Tracker' })
+  localStorage.setItem(pinsKey, JSON.stringify(['gear-planner']))
+  await userEvent.setup().click(pin)
+  expect(readShelf(pinsKey)).toEqual(['saga-tracker', 'gear-planner'])
+  function notify(key: string | null) {
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key, storageArea: localStorage })) })
+  }
+  localStorage.setItem(pinsKey, JSON.stringify(['gear-planner']))
+  notify(pinsKey)
+  expect(screen.getByRole('button', { name: 'Pin Saga Tracker' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Unpin Gear Planner from shelf' })).toBeTruthy()
+  localStorage.clear()
+  notify(null)
+  expect(screen.getByRole('button', { name: 'Pin Gear Planner' })).toBeTruthy()
+})
+
+it('records a trailing-slash visit using the existing canonical recent tool entry', async () => {
+  localStorage.setItem(recentsKey, JSON.stringify(['/the-shroud', '/saga-tracker||My sagas']))
+  renderRoute('/saga-tracker/')
+  expect(await screen.findByRole('heading', { name: 'Saga Tracker domain' })).toBeTruthy()
+  expect(readShelf(recentsKey)).toEqual(['/saga-tracker||My sagas', '/the-shroud'])
+})
+
+it('refreshes Continue and Recently Used when a different tab visits a tool or clears history', async () => {
+  localStorage.setItem(recentsKey, JSON.stringify(['/saga-tracker']))
+  renderRoute('/')
+  expect((await screen.findAllByRole('link', { name: 'Continue Saga Tracker' }))[0].getAttribute('href')).toBe('/saga-tracker')
+  localStorage.setItem(recentsKey, JSON.stringify(['/nearly-finished']))
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: recentsKey, storageArea: localStorage }))
+  })
+  expect(screen.queryByRole('link', { name: 'Continue Saga Tracker' })).toBeNull()
+  expect(screen.getAllByRole('link', { name: /Continue Nearly Finished/ })[0].getAttribute('href')).toBe('/nearly-finished')
+  localStorage.clear()
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: localStorage }))
+  })
+  expect(screen.queryByRole('link', { name: /Continue Nearly Finished/ })).toBeNull()
+})
+
+it('updates the active setup subtitle after a remote rename, switch or removal', async () => {
+  const { GEAR_PLANNER_STORAGE_KEY: key, createGearPlannerExport } = await import('../domains/gearPlanner/plannerStorage')
+  const { createGearPlannerSetup } = await import('../domains/gearPlanner/setups')
+  const setups = [createGearPlannerSetup('hero', 'Heroic'), createGearPlannerSetup('raid', 'Raid')]
+  function save(id: string) {
+    localStorage.setItem(key, JSON.stringify(createGearPlannerExport({ setups, activeSetupId: id })))
+  }
+  function notify() {
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key, storageArea: localStorage })) })
+  }
+  save('hero')
+  localStorage.setItem(recentsKey, JSON.stringify(['/gear-planner']))
+  renderRoute('/')
+  await screen.findAllByRole('link', { name: /Continue Gear Planner Heroic/ })
+  setups[0].name = 'Leveling'
+  save('hero')
+  notify()
+  await screen.findAllByRole('link', { name: /Continue Gear Planner Leveling/ })
+  save('raid')
+  notify()
+  await screen.findAllByRole('link', { name: /Continue Gear Planner Raid/ })
+  localStorage.removeItem(key)
+  notify()
+  expect(screen.queryByRole('link', { name: /Continue Gear Planner Raid/ })).toBeNull()
+  expect(screen.getAllByRole('link', { name: 'Continue Gear Planner' }).length).toBeGreaterThan(0)
 })

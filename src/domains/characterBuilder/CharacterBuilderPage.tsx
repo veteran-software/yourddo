@@ -1,3 +1,4 @@
+import { PlannerNavigationGuard } from '../../shared/layout/PlannerEditActions'
 import { keyedEntries } from '../../shared/ui/keyedEntries'
 import {
   ActionIcon,
@@ -106,20 +107,23 @@ function Details({ s, data, add }: Readonly<{ s: Sheet; data: Catalog; add: (d: 
           {[...data.skills.values()]
             .filter((skill) => s.skills.has(skill.id) || s.skillTomes.has(skill.id))
             .sort((a, b) => a.name.localeCompare(b.name))
-            .map((skill) => (
-              <div key={skill.id}>
-                <Group justify='space-between'>
-                  <Text size='sm'>{skill.name}</Text>
-                  <Text size='sm'>
-                    Total <strong>{skillScore(s, skill).total}</strong>
+            .map((skill) => {
+              const { total } = skillScore(s, skill)
+              return (
+                <div key={skill.id}>
+                  <Group justify='space-between'>
+                    <Text size='sm'>{skill.name}</Text>
+                    <Text size='sm'>
+                      {total === null ? 'Requires training' : <>Total <strong>{total}</strong></>}
+                    </Text>
+                  </Group>
+                  <Text size='xs' c='dimmed'>
+                    {s.skills.get(skill.id) ?? 0} trained {s.skills.get(skill.id) === 1 ? 'rank' : 'ranks'}
+                    {s.skillTomes.has(skill.id) ? ' · Tome +' + String(s.skillTomes.get(skill.id)) : ''}
                   </Text>
-                </Group>
-                <Text size='xs' c='dimmed'>
-                  {s.skills.get(skill.id) ?? 0} trained {s.skills.get(skill.id) === 1 ? 'rank' : 'ranks'}
-                  {s.skillTomes.has(skill.id) ? ' · Tome +' + String(s.skillTomes.get(skill.id)) : ''}
-                </Text>
-              </div>
-            ))}
+                </div>
+              )
+            })}
         </div>
       </Paper>
       <SpellPanel sheet={s} data={data} />
@@ -157,7 +161,20 @@ export default function CharacterBuilderPage() {
   const [data, setData] = useState<Catalog>(),
     [error, setError] = useState(''),
     [attempt, setAttempt] = useState(0)
-  const { build, save, create, open, removeCharacter, library, notice, setNotice } = useBuildLibrary()
+  const {
+    build,
+    save,
+    create,
+    open,
+    removeCharacter,
+    library,
+    unreadableCount,
+    damagedRaw,
+    recover,
+    notice,
+    setNotice,
+    retrySave
+  } = useBuildLibrary()
   const [blocked, setBlocked] = useState<{ target: HTMLElement; message: string } | null>(null)
   useEffect(() => {
     if (!blocked) return
@@ -184,6 +201,28 @@ export default function CharacterBuilderPage() {
   const [selected, setSelected] = useState(1),
     [requestedTab, setRequestedTab] = useState<string | null>('creation'),
     [group, setGroup] = useState<EnhancementGroup>('race')
+  const [recovery, setRecovery] = useState<{ raw: string; build: Build } | null>(null)
+  const [recoveryError, setRecoveryError] = useState('')
+  async function confirmRecovery() {
+    if (!recovery) return
+    try {
+      await recover(recovery.build, recovery.raw)
+      setRecovery(null)
+      setSelected(1)
+    } catch (cause) {
+      setRecoveryError(cause instanceof Error ? cause.message : 'Could not save the recovered library.')
+    }
+  }
+  function importBuild(incoming: Build) {
+    if (damagedRaw !== null) {
+      setRecovery({ raw: damagedRaw, build: incoming })
+      setRecoveryError('')
+      return 'Review library recovery.'
+    }
+    create(incoming)
+    setSelected(1)
+    return 'Character imported.'
+  }
   useEffect(() => {
     let live = true
     void load()
@@ -292,7 +331,7 @@ export default function CharacterBuilderPage() {
       live = false
     }
   }, [needed, data, attempt])
-  const sheetLevel = Math.max(1, lastPlannedLevel(build.levels))
+  const sheetLevel = Math.max(1, lastPlannedLevel(build))
   const sheet = useMemo(() => (data ? calculate(build, data, sheetLevel, true) : null), [build, data, sheetLevel])
   const patch = (p: Partial<Level>, classTrees = build.classTrees, levelIndex = index) => {
     save({ ...build, classTrees, levels: build.levels.map((l, i) => (i === levelIndex ? { ...l, ...p } : l)) })
@@ -314,7 +353,7 @@ export default function CharacterBuilderPage() {
         const node = data.trees.get(d.tree)?.nodes.find((n) => n.location === d.location)
         return (
           'Refund ' +
-          (node?.name ?? String(d.choice)) +
+          (node?.name ?? 'the dependent enhancement') +
           ' rank ' +
           String(d.rank) +
           ' at level ' +
@@ -502,16 +541,7 @@ export default function CharacterBuilderPage() {
                   label: 'Sharing',
                   icon: <IconShare size={20} />,
                   content: (
-                    <SharingTool
-                      key={library.active}
-                      build={build}
-                      data={data}
-                      sheet={full}
-                      onImport={(b) => {
-                        create(b)
-                        setSelected(1)
-                      }}
-                    />
+                    <SharingTool key={library.active} build={build} data={data} sheet={full} onImport={importBuild} />
                   )
                 }
               ]
@@ -578,8 +608,7 @@ export default function CharacterBuilderPage() {
                       if (!f) return
                       try {
                         const b = parseBuild(await f.text())
-                        create(b)
-                        setSelected(1)
+                        importBuild(b)
                       } catch {
                         setNotice('Invalid build file. Your current build was kept.')
                       }
@@ -609,6 +638,53 @@ export default function CharacterBuilderPage() {
                 </BuilderTooltip>
               </Group>
             </header>
+            <Modal
+              opened={!!recovery}
+              onClose={() => {
+                setRecovery(null)
+              }}
+              title='Recover character library?'
+              centered
+              size='sm'
+            >
+              {recovery && (
+                <Stack>
+                  <Text size='sm'>
+                    Replace the unreadable library with a new library containing{' '}
+                    <strong>{recovery.build.name || 'Unnamed character'}</strong>? Download the damaged library if you
+                    want to keep a copy.
+                  </Text>
+                  <Button
+                    variant='light'
+                    onClick={() => {
+                      downloadTextFile(recovery.raw, 'yourddo-damaged-library.json')
+                    }}
+                  >
+                    Download damaged library
+                  </Button>
+                  {recoveryError && <Alert color='red'>{recoveryError}</Alert>}
+                  <Group justify='flex-end'>
+                    <Button
+                      variant='default'
+                      data-autofocus
+                      onClick={() => {
+                        setRecovery(null)
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      color='red'
+                      onClick={() => {
+                        void confirmRecovery()
+                      }}
+                    >
+                      Replace library
+                    </Button>
+                  </Group>
+                </Stack>
+              )}
+            </Modal>
             <Modal
               opened={resetId === library.active}
               onClose={() => {
@@ -769,7 +845,37 @@ export default function CharacterBuilderPage() {
                 }}
               />
             )}
-            {notice && <Alert color='yellow'>{notice}</Alert>}
+            {unreadableCount > 0 && (
+              <Alert color='yellow' title='Saved character recovery'>
+                {unreadableCount === 1
+                  ? 'One saved character could'
+                  : String(unreadableCount) + ' saved characters could'}{' '}
+                not be opened. The original data is still in this browser.
+              </Alert>
+            )}
+            {retrySave && <PlannerNavigationGuard />}
+            {(notice || retrySave) && (
+              <Alert color='yellow'>
+                {notice}
+                {damagedRaw !== null && (
+                  <Button
+                    size='compact-sm'
+                    variant='light'
+                    ml='xs'
+                    onClick={() => {
+                      downloadTextFile(damagedRaw, 'yourddo-damaged-library.json')
+                    }}
+                  >
+                    Download damaged library
+                  </Button>
+                )}
+                {retrySave && (
+                  <Button size='compact-sm' variant='light' ml='xs' onClick={retrySave}>
+                    Retry save
+                  </Button>
+                )}
+              </Alert>
+            )}
             {error && (
               <Alert color='red' title={error}>
                 <Button

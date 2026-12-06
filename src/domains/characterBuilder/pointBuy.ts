@@ -45,6 +45,9 @@ export function startingPointBuy(b: Build, race: Race | undefined, iconic: Class
   const invalid = rows.filter((r) => r.cost === null)
   const spent = invalid.length ? null : rows.reduce((sum, r) => sum + (r.cost ?? 0), 0)
   const remaining = budget !== null && spent !== null ? budget - spent : null
-  return { tier, budget, rows, spent, remaining, invalid, reason, complete: remaining === 0 }
+  let error = ''
+  if (invalid.length) error = 'Starting purchases must be between 8 and 18'
+  else if (remaining !== null && remaining < 0) error = 'Remove ' + String(-remaining) + ' starting ability points'
+  return { tier, budget, rows, spent, remaining, invalid, reason, error, complete: remaining === 0 }
 }
 export type PointBuy = ReturnType<typeof startingPointBuy>

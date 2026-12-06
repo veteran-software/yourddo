@@ -26,7 +26,38 @@ interface Props {
 }
 
 function importLevel(build: Build) {
-  return Math.max(build.iconicId === null ? 0 : 1, lastPlannedLevel(build.levels))
+  return Math.max(build.iconicId === null ? 0 : 1, lastPlannedLevel(build))
+}
+
+function ImportIssues({ snapshot }: Readonly<{ snapshot: ImportedCharacter }>) {
+  if (!snapshot.skipped) return null
+  return (
+    <Alert
+      color='orange'
+      variant='light'
+      role='region'
+      title={String(snapshot.skipped) + (snapshot.skipped === 1 ? ' validation issue' : ' validation issues')}
+    >
+      {snapshot.issues ? (
+        <List size='sm' spacing='xs'>
+          {keyedEntries(snapshot.issues).map(({ value: issue, key }) => (
+            <List.Item key={key}>
+              <Text component='span' fw={600}>
+                Level {issue.level}
+                {issue.selection && ' · ' + issue.selection}
+              </Text>
+              <Text size='sm'>{issue.reason}</Text>
+            </List.Item>
+          ))}
+        </List>
+      ) : (
+        <Text size='sm'>
+          This snapshot saved only the count. Choose <strong>Refresh or change build</strong> to see the
+          current issues.
+        </Text>
+      )}
+    </Alert>
+  )
 }
 
 export default function CharacterImportPanel({ snapshot, aliases, onChange }: Readonly<Props>) {
@@ -47,6 +78,10 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
   const selected = choices.find((c) => c.id === id)
   const max = selected ? importLevel(selected.build) : 0
 
+  function matchesSnapshot(character: (typeof choices)[number]) {
+    return character.id === snapshot?.sourceId && character.generation === snapshot.sourceGeneration
+  }
+
   function open() {
     setError('')
     setOpened(true)
@@ -54,8 +89,8 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
       const characters = savedCharacters().filter(
         (c) => c.build.iconicId !== null || c.build.levels.some((l) => l.classId !== null)
       )
-      const previous = characters.find((c) => c.id === snapshot?.sourceId)
-      const initial = previous ?? characters[0]
+      const previous = characters.find(matchesSnapshot)
+      const initial = previous ?? (snapshot ? undefined : characters[0])
       setChoices(characters)
       setId(initial?.id ?? 0)
       setBlocking((previous && snapshot?.core?.blocking) ?? initial?.build.activelyBlocking ?? false)
@@ -80,12 +115,12 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
       const { importSavedCharacter } = await import('../characterImport')
       const next = await importSavedCharacter(id, { ...selected.build, activelyBlocking: blocking }, level, aliases)
       if (request.current !== token) return
-      onChange(next)
+      onChange({ ...next, sourceGeneration: selected.generation })
       close()
-    } catch {
+    } catch (cause) {
       if (request.current === token) {
         setError(
-          'Could not calculate this character. Check that a class is trained at this level and that the game data is available, then retry.'
+          cause instanceof RangeError ? cause.message : 'Could not calculate this character. Check that a class is trained at this level and that the game data is available, then retry.'
         )
         setBusy(false)
       }
@@ -98,7 +133,9 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
           <Text fw={600} size='sm'>
             Character build
           </Text>
-          {snapshot && <Badge variant='light'>Level {snapshot.level}</Badge>}
+          {snapshot && <Badge variant='light'>
+            {snapshot.trainedLevel === undefined ? 'Through level ' + String(snapshot.level) : 'Level ' + String(snapshot.trainedLevel)}
+          </Badge>}
         </Group>
         {snapshot ? (
           <>
@@ -106,6 +143,8 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
               <Text fw={600}>{snapshot.name}</Text>
               <Text size='xs' c='dimmed'>
                 {snapshot.classes}
+                {snapshot.trainedLevel !== undefined && snapshot.trainedLevel < snapshot.level &&
+                  ' · Planned through level ' + String(snapshot.level)}
               </Text>
             </div>
             <Text size='xs' c='dimmed'>
@@ -113,33 +152,7 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
                 ? 'View combined totals and their sources in Enchantments.'
                 : 'Refresh this build to include class spell points, Ki and armor calculations.'}
             </Text>
-            {snapshot.skipped > 0 && (
-              <Alert
-                color='orange'
-                variant='light'
-                role='region'
-                title={String(snapshot.skipped) + (snapshot.skipped === 1 ? ' validation issue' : ' validation issues')}
-              >
-                {snapshot.issues ? (
-                  <List size='sm' spacing='xs'>
-                    {keyedEntries(snapshot.issues).map(({ value: issue, key }) => (
-                      <List.Item key={key}>
-                        <Text component='span' fw={600}>
-                          Level {issue.level}
-                          {issue.selection && ' · ' + issue.selection}
-                        </Text>
-                        <Text size='sm'>{issue.reason}</Text>
-                      </List.Item>
-                    ))}
-                  </List>
-                ) : (
-                  <Text size='sm'>
-                    This snapshot saved only the count. Choose <strong>Refresh or change build</strong> to see the
-                    current issues.
-                  </Text>
-                )}
-              </Alert>
-            )}
+            <ImportIssues snapshot={snapshot} />
           </>
         ) : (
           <Text size='sm' c='dimmed'>
@@ -181,10 +194,13 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
                 label='Saved character'
                 value={id}
                 disabled={busy}
-                data={choices.map((c) => ({
-                  value: String(c.id),
-                  label: (c.build.name.trim() || 'My character') + ' · Level ' + String(importLevel(c.build))
-                }))}
+                data={[
+                  ...(!selected ? [{ value: '0', label: 'Choose a saved character' }] : []),
+                  ...choices.map((c) => ({
+                    value: String(c.id),
+                    label: (c.build.name.trim() || 'My character') + ' · Planned through level ' + String(importLevel(c.build))
+                  }))
+                ]}
                 onChange={(e) => {
                   const next = choices.find((c) => c.id === Number(e.currentTarget.value))
                   if (next) {
@@ -195,9 +211,9 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
                 }}
               />
               <NativeSelect
-                label='Character level'
+                label='Import through level'
                 value={level}
-                disabled={busy}
+                disabled={busy || !selected}
                 data={Array.from({ length: max }, (_, i) => String(i + 1))}
                 onChange={(e) => {
                   setLevel(Number(e.currentTarget.value))
@@ -205,7 +221,7 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
               />
               <Checkbox
                 label='Actively blocking'
-                disabled={busy}
+                disabled={busy || !selected}
                 checked={blocking}
                 onChange={(e) => {
                   setBlocking(e.currentTarget.checked)
@@ -219,8 +235,8 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
                 <Button variant='default' onClick={close}>
                   Cancel
                 </Button>
-                <Button loading={busy} onClick={() => void apply()}>
-                  {snapshot?.sourceId === id ? 'Refresh snapshot' : 'Import character'}
+                <Button disabled={!selected} loading={busy} onClick={() => void apply()}>
+                  {selected && matchesSnapshot(selected) ? 'Refresh snapshot' : 'Import character'}
                 </Button>
               </Group>
             </>

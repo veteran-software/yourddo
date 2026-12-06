@@ -14,13 +14,13 @@ export function SharingTool({
   build: Build
   data: Catalog
   sheet: Sheet
-  onImport: (build: Build) => void
+  onImport: (build: Build) => string
 }>) {
   const loadingTrees = build.levels.some((l) =>
     l.decisions.some((d) => d.kind === 'rank' && data.treeIndex.has(d.tree) && !data.trees.has(d.tree))
   )
   const report = useMemo(
-    () => (loadingTrees ? null : characterExport(build, data, sheet)),
+    () => (loadingTrees || sheet.pointBuy.error ? null : characterExport(build, data, sheet)),
     [build, data, sheet, loadingTrees]
   )
   const filename =
@@ -29,10 +29,11 @@ export function SharingTool({
       .replace(/[^\p{L}\p{N} _-]+/gu, '')
       .slice(0, 75)
       .trim() || 'yourddo-character'
-  const excluded = sheet.issues.filter((issue) => issue.index >= 0).length
   let shareHint: string | undefined
-  if (loadingTrees) shareHint = 'Waiting for purchased tree records.'
-  else if (excluded) shareHint = 'Choices with validation errors are excluded from the share text.'
+  if (sheet.pointBuy.error) shareHint = sheet.pointBuy.error + '. Edit starting abilities to share this build.'
+  else if (loadingTrees) shareHint = 'Waiting for purchased tree records.'
+  else if (sheet.issues.length)
+    shareHint = 'This build has validation issues. Share text omits rejected class levels and training choices.'
   return (
     <SharingPanel
       discord={report?.discord ?? ''}
@@ -46,10 +47,7 @@ export function SharingTool({
       jsonImport={{
         label: 'Character JSON',
         button: 'Import character',
-        load: (text) => {
-          onImport(parseBuild(text))
-          return 'Character imported.'
-        }
+        load: (text) => onImport(parseBuild(text))
       }}
     />
   )

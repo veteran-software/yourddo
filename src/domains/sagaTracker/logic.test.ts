@@ -58,8 +58,8 @@ describe('Saga Tracker logic', () => {
   it('toggles quests globally and saga quests with one injected timestamp', () => {
     expect(toggleQuest({}, 'z', true, 42)).toEqual({ z: 42 })
     expect(toggleQuest({ z: 42, a: 2 }, 'z', false, 99)).toEqual({ a: 2 })
-    expect(toggleSagaQuests({}, quests, true, 50)).toEqual({ z: 50, a: 50 })
-    expect(toggleSagaQuests({ z: 50, a: 50 }, quests, false, 60)).toEqual({})
+    expect(toggleSagaQuests('h', {}, quests, true, 50)).toEqual({ z: 50, a: 50 })
+    expect(toggleSagaQuests('h', { z: 50, a: 50 }, quests, false, 60)).toEqual({})
   })
 
   it('turns in, clears turn-in, starts one new run, and resets globally', () => {
@@ -113,4 +113,15 @@ describe('Saga Tracker logic', () => {
       { text: ' complete', match: false }
     ])
   })
+})
+
+it('bulk completion credits only missing quests for the selected saga run', () => {
+  const cutoffs = { h: 50, e: 200 }
+  const updated = toggleSagaQuests('h', { z: 100 }, quests, true, 300, cutoffs)
+  expect(updated).toEqual({ z: 100, a: 300 })
+  expect(questCountsForSaga('e', 'z', updated, cutoffs)).toBe(false)
+  expect(toggleSagaQuests('h', updated, quests, true, 400, cutoffs)).toEqual(updated)
+  const newCompletion = toggleSagaQuests('e', updated, [quests[0]], true, 150, cutoffs)
+  expect(newCompletion.z).toBe(201)
+  expect(questCountsForSaga('h', 'z', newCompletion, cutoffs)).toBe(true)
 })

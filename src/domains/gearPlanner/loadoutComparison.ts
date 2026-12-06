@@ -1,5 +1,5 @@
 import { combinedLoadoutEffects } from './importedCharacter'
-import { formatAmount } from './effectAmounts'
+import { displayedGain, formatAmount } from './effectAmounts'
 import { objectiveEffect } from './statObjectives'
 import type { EssenceCraftingData } from '../essenceCrafting/essenceCrafting.types'
 import { enabledOwners, ownerSlots, type GearOwner } from './character'
@@ -7,6 +7,7 @@ import {
   aggregateEffectSummary,
   collectEquippedEffects,
   isSummingBonusType,
+  stackingGroup,
   matchesAugmentAttackForm,
   normalizeBonusType,
   normalizeEffectName,
@@ -22,11 +23,14 @@ import {
   gearPlannerReforgingChoiceForState,
   getEffectiveGearPlannerAugmentSlotsByItem
 } from './reforging'
-import { collectActiveSetEffectSources, resolveGearPlannerSetState, type GearPlannerSetState } from './sets'
+import { collectActiveSetEffectSources, formatGearPlannerSetEffect, resolveGearPlannerSetState, setTierOption, type GearPlannerSetState } from './sets'
 import type { GearPlannerSetup } from './setups'
 
 interface Value {
+  label?: string
+  item?: GearPlannerItem
   text: string
+  requiresTraining?: boolean
   amount?: number
   unit?: string
   rounding?: 'round' | 'trunc'
@@ -34,6 +38,7 @@ interface Value {
 type Entries = Map<string, Value>
 
 export function statValue(effect: GearPlannerEffectSummary, signed = false): Value {
+  if (effect.requiresTraining) return { text: 'Requires training', requiresTraining: true }
   const active = effect.groups.flatMap((g) => g.entries.filter((e) => e.isEffective).map((e) => e.effect))
   const modifiers = active.map((e) => String(e.modifier ?? '').trim())
   const units = new Set(
@@ -48,7 +53,7 @@ export function statValue(effect: GearPlannerEffectSummary, signed = false): Val
   if (units.size === 1 && unit != null) {
     const fractional = active.filter((e) => e.calculationValue !== undefined && !Number.isInteger(e.calculationValue))
     let rounding: Value['rounding']
-    if (fractional.length) rounding = fractional.every((e) => e.roundToNearest) ? 'round' : 'trunc'
+    if (unit !== '[W]' && fractional.length) rounding = fractional.every((e) => e.roundToNearest) ? 'round' : 'trunc'
     return { text: formatAmount(effect.total, unit, signed, rounding), amount: effect.total, unit, rounding }
   }
   return {
@@ -66,6 +71,22 @@ function publishedLabels(names: readonly string[] | undefined) {
     catalogLabels.set(names, labels)
   }
   return labels
+}
+
+export function loadoutSets(
+  equipment: GearPlannerSetup['equipment'],
+  setup: Pick<GearPlannerSetup, 'reforging' | 'slottedAugments' | 'slottedFiligrees'>,
+  data: Pick<GearPlannerData, 'reforging' | 'standardSets' | 'filigreeSetDefinitionByName'>
+) {
+  const slots = getEffectiveGearPlannerAugmentSlotsByItem(equipment, setup.reforging, data.reforging)
+  return resolveGearPlannerSetState(
+    equipmentWithReforgedSets(equipment, setup.reforging, data.reforging),
+    setup.slottedAugments,
+    data.standardSets,
+    setup.slottedFiligrees,
+    data.filigreeSetDefinitionByName,
+    slots
+  )
 }
 
 export function loadoutSnapshot(
@@ -86,15 +107,7 @@ export function loadoutSnapshot(
       if (includeGear) addItemDetails(gear, slot, item, setup, essence, data)
     }
   }
-  const slots = getEffectiveGearPlannerAugmentSlotsByItem(equipment, setup.reforging, data.reforging)
-  const sets = resolveGearPlannerSetState(
-    equipmentWithReforgedSets(equipment, setup.reforging, data.reforging),
-    setup.slottedAugments,
-    data.standardSets,
-    setup.slottedFiligrees,
-    data.filigreeSetDefinitionByName,
-    slots
-  )
+  const sets = loadoutSets(equipment, setup, data)
   const effects = collectEquippedEffects(
     equipment,
     setup.slottedAugments,
@@ -139,12 +152,12 @@ export function loadoutSnapshot(
     return augment.effectsAdded.every((raw) => {
       if (!matchesAugmentAttackForm(raw, item, equipment)) return true
       const effect = objectiveFor(raw)
-      const bonus = normalizeBonusType(raw.bonus)
+      const bonus = stackingGroup(normalizeBonusType(raw.bonus), effectAmount(effect))
       if (isSummingBonusType(bonus)) return false
       const summary = summaries.find((entry) => entry.normalizedName === normalizeEffectName(effect.name))
       const group = summary?.groups.find(({ bonusType }) => bonusType === bonus)
       // A tie can contribute a new unit or label to the effective stat.
-      return group !== undefined && group.effectiveValue > effectAmount(effect)
+      return group !== undefined && (bonus.endsWith(' penalty') ? group.effectiveValue < effectAmount(effect) : group.effectiveValue > effectAmount(effect))
     })
   }
   return {
@@ -161,7 +174,7 @@ function activeSetTiers(sets: GearPlannerSetState) {
   const tiers: Entries = new Map()
   for (const set of sets.sets)
     for (const tier of set.thresholds)
-      if (tier.isActive) tiers.set(`${set.name} · ${String(tier.threshold)}-piece`, { text: 'Active' })
+      if (tier.isActive) tiers.set(tier.id, { text: 'Active', label: setTierOption(set, tier).label })
   return tiers
 }
 
@@ -173,7 +186,7 @@ function addItemDetails(
   essence: EssenceCraftingData,
   data: GearPlannerData
 ) {
-  gear.set(slot, { text: item.source.name })
+  gear.set(slot, { text: item.source.name, item })
   const add = (label: string, text: string) => gear.set(slot + ' · ' + label, { text })
   const id = item.id
   for (const craft of item.crafts ?? []) add(craft.system, craft.label)
@@ -212,30 +225,57 @@ function addCraftedAttributes(
   }
 }
 
+function itemComparisonDetails(record: GearPlannerItem) {
+  return [
+    ...(record.source.enchantments ?? []).map(formatGearPlannerSetEffect),
+    ...(record.source.setBonus ?? []).map(set => set.name),
+    ...(record.source.augments ?? []).map(slot => slot.augmentType + ' slot'),
+    record.source.type, record.source.material
+  ]
+}
+
+function comparisonItemText(value: Value | undefined, other: Value | undefined, fallback: string) {
+  const item = value?.item
+  const peer = other?.item
+  if (!item || !peer || item.id === peer.id || value.text !== other.text) return value?.text ?? '—'
+  if (item.minimumLevel !== peer.minimumLevel) return value.text + ' (ML ' + String(item.minimumLevel) + ')'
+  const shared = new Set(itemComparisonDetails(peer))
+  const detail = itemComparisonDetails(item).find(entry => entry && !shared.has(entry))
+  return value.text + ' · ' + (detail ?? fallback)
+}
+
+function comparableAmounts(a?: Value, b?: Value) {
+  return (!a || a.amount != null) && (!b || b.amount != null) && (!a || !b || a.unit === b.unit)
+}
+
 export function comparisonRows(before: Entries, after: Entries) {
   return [...new Set([...before.keys(), ...after.keys()])]
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
     .map((label) => {
       const a = before.get(label),
         b = after.get(label)
-      const changed = a?.text !== b?.text || a?.amount !== b?.amount
+      const changed = a?.text !== b?.text || a?.item?.id !== b?.item?.id
       let delta = changed ? 'Changed' : '—'
       if (!a) delta = 'Gained'
       else if (!b) delta = 'Lost'
       let direction = changed ? 'changed' : 'same'
       if (!a) direction = 'gain'
       else if (!b) direction = 'loss'
-      if (
-        changed &&
-        (a == null || a.amount != null) &&
-        (b == null || b.amount != null) &&
-        (!a || !b || a.unit === b.unit)
-      ) {
-        const difference = (b?.amount ?? 0) - (a?.amount ?? 0)
-        delta = formatAmount(difference, b?.unit ?? a?.unit, true, b?.rounding ?? a?.rounding)
+      if (changed && comparableAmounts(a, b)) {
+        const difference = displayedGain(a, b)
+        delta = formatAmount(difference, b?.unit ?? a?.unit, true)
         if (difference > 0) direction = 'gain'
         else if (difference < 0) direction = 'loss'
       }
-      return { label, before: a?.text ?? '—', after: b?.text ?? '—', delta, direction, changed }
+      if ((a?.requiresTraining && !b) || (b?.requiresTraining && !a)) {
+        delta = '—'
+        direction = 'unavailable'
+      }
+      return {
+        key: label, label: b?.label ?? a?.label ?? label,
+        before: comparisonItemText(a, b, 'Original version'),
+        after: comparisonItemText(b, a, 'Replacement version'),
+        delta, direction, changed
+      }
     })
 }

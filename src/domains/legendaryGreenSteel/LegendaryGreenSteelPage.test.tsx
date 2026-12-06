@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 
+import { BrowserRouter, createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { MantineProvider } from '@mantine/core'
 import { IconFileInfo, IconListCheck, IconListDetails, IconShare } from '@tabler/icons-react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadLgsData, parseLgsResources } from './data.ts'
 import { devices, files } from './lgsTestData.ts'
 import LegendaryGreenSteelPage from './LegendaryGreenSteelPage.tsx'
-import { encodeLgsPermalink } from './sharing.ts'
+import { emptyLgsPlan } from './logic'
+import { encodeLgsPermalink, formatLgsDiscordMarkdown, resolveLgsBuildView } from './sharing.ts'
 import { lgsWorkspaceToolDefinitions } from './workspaceTools.ts'
 
 const browserMocks = vi.hoisted(() => ({
@@ -28,7 +30,7 @@ const data = parseLgsResources(files, devices)
 const renderPage = () =>
   render(
     <MantineProvider env='test'>
-      <LegendaryGreenSteelPage />
+      <BrowserRouter><LegendaryGreenSteelPage /></BrowserRouter>
     </MantineProvider>
   )
 
@@ -104,6 +106,27 @@ describe('LegendaryGreenSteelPage', () => {
     await user.click(screen.getByRole('combobox', { name: 'Tier 1 upgrade' }))
     expect(await screen.findByRole('option', { name: /Air · Ethereal · Dominion/ })).toBeTruthy()
     expect(screen.queryByRole('option', { name: /Tier 1 Equipment/ })).toBeNull()
+  })
+
+  it('copies every part of a long Discord export within the per-message limit', async () => {
+    const catalog = { ...data, baseItems: data.baseItems.map(item => ({
+      ...item, discrepancies: Array.from({ length: 45 }, (_, i) => 'Published effect ' + String(i) + ' with a detailed description of this upgrade.')
+    })) }
+    vi.mocked(loadLgsData).mockResolvedValue(catalog)
+    const user = userEvent.setup()
+    renderPage()
+    await choose(user, 'Legendary Green Steel base item', /^Weapon Base$/)
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Discord message' })
+    expect(select.options.length).toBeGreaterThan(1)
+    for (const option of select.options) {
+      await user.selectOptions(select, option)
+      await user.click(screen.getByRole('button', { name: /^Copy Discord message/ }))
+    }
+    const parts = browserMocks.copyText.mock.calls.map(([text]) => text)
+    const expected = formatLgsDiscordMarkdown(resolveLgsBuildView({ ...emptyLgsPlan(), baseItemName: 'Weapon Base' }, catalog))
+    expect(parts.every(part => part.length > 0 && part.length <= 2000)).toBe(true)
+    expect(parts.join('\n').split(/\s+/)).toEqual(expected.split(/\s+/))
   })
 
   it('places the discrepancy heading and notes after a horizontal rule at the end of the tier list', async () => {
@@ -390,4 +413,37 @@ describe('LegendaryGreenSteelPage', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Build link could not be loaded')
     expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Legendary Green Steel base item' }).value).toBe('')
   })
+})
+
+it('keeps shared recipe edits on Back and opens the original recipe independently', async () => {
+  vi.mocked(loadLgsData).mockResolvedValue(data)
+  const original = '/legendary-green-steel?lang=en&build=' + encodeURIComponent(encodeLgsPermalink({ ...emptyLgsPlan(), baseItemName: 'Weapon Base' })) + '#recipe'
+  const router = createMemoryRouter([
+    { path: '/legendary-green-steel', element: <LegendaryGreenSteelPage /> },
+    { path: '/', element: <p>Home</p> }
+  ], { initialEntries: [original] })
+  render(<MantineProvider env='test'><RouterProvider router={router} /></MantineProvider>)
+  const base = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Legendary Green Steel base item' }).value
+  await waitFor(() => { expect(base()).toBe('Weapon Base') })
+  await choose(userEvent.setup(), 'Legendary Green Steel base item', /^Accessory Base$/)
+  expect(router.state.location.search).toContain('lang=en')
+  expect(router.state.location.hash).toBe('#recipe')
+  await act(() => router.navigate('/'))
+  await act(() => router.navigate(-1))
+  await waitFor(() => { expect(base()).toBe('Accessory Base') })
+  await act(() => router.navigate(original))
+  await waitFor(() => { expect(base()).toBe('Weapon Base') })
+})
+
+it('clears a malformed build warning on clean navigation and revalidates on Back', async () => {
+  vi.mocked(loadLgsData).mockResolvedValue(data)
+  const router = createMemoryRouter([{ path: '/legendary-green-steel', element: <LegendaryGreenSteelPage /> }], {
+    initialEntries: ['/legendary-green-steel?build=corrupt']
+  })
+  render(<MantineProvider env='test'><RouterProvider router={router} /></MantineProvider>)
+  expect(await screen.findByText('Build link could not be loaded')).toBeTruthy()
+  await act(() => router.navigate('/legendary-green-steel'))
+  expect(screen.queryByText('Build link could not be loaded')).toBeNull()
+  await act(() => router.navigate(-1))
+  expect(await screen.findByText('Build link could not be loaded')).toBeTruthy()
 })

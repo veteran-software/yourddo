@@ -1,4 +1,3 @@
-import { displayPercentModifier } from './effectAmounts'
 import { formatResolvedEffectModifier, resolveEnhancementEffects } from '../essenceCrafting/enhancementEffects.ts'
 import {
   getAvailableEnhancementChoicesForItemCategories,
@@ -147,14 +146,12 @@ const createEssenceCraftedItem = (
   slot,
   sourceFile: essenceCraftedSourceFile,
   minimumLevel,
-  absoluteMinimumLevel: minimumLevel,
   essenceCrafting: { kind: definition.kind, itemCategoryId: definition.itemCategoryId },
   source: {
     name: definition.name,
     pageTitle: definition.name,
     type: definition.type,
     minLevel: minimumLevel,
-    absoluteMinLevel: minimumLevel,
     material: '',
     binding: { type: 'Bound to Character on Acquire', to: 'Character', from: 'Crafting' },
     enchantments: [],
@@ -294,7 +291,10 @@ export const resolveGearPlannerEssenceAffixes = (
         enhancement,
         effects: resolved.effects.map(({ effect, modifier, bonusType }) => ({
           name: effect.displayName,
-          ...displayPercentModifier(formatResolvedEffectModifier(modifier)),
+          modifier: formatResolvedEffectModifier(modifier),
+          ...(modifier.status === 'resolved' &&
+            typeof modifier.value === 'number' &&
+            !Number.isInteger(modifier.value) && { calculationValue: modifier.value }),
           ...(bonusType ? { bonus: bonusType.displayName } : {})
         }))
       }

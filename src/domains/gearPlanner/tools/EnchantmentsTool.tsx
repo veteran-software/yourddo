@@ -206,7 +206,7 @@ const EnchantmentsTool = ({
                   {effect.name}
                 </Text>
                 <Group gap={4} wrap='nowrap'>
-                  {effect.isNumeric ? <Badge variant='light'>{statValue(effect, true).text}</Badge> : null}
+                  {effect.isNumeric || effect.requiresTraining ? <Badge variant='light'>{statValue(effect, true).text}</Badge> : null}
                   {choices && (
                     <ActionIcon
                       variant='subtle'
@@ -247,7 +247,7 @@ const EnchantmentsTool = ({
                     <Text size='xs' fw={600}>
                       {group.effectiveValue === 0
                         ? group.effectiveDisplay || 'Active'
-                        : statValue({ ...effect, total: group.effectiveValue, groups: [group] }, true).text}
+                        : statValue({ ...effect, requiresTraining: false, total: group.effectiveValue, groups: [group] }, true).text}
                     </Text>
                   </Group>
                   <Stack gap={2}>

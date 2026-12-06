@@ -5,6 +5,7 @@ import {
   characterAllowsItem,
   defaultCharacter,
   proficiencyGroups,
+  selectedProficiencies,
   proficiencyOptions,
   updateProficiencyGroup
 } from './character'
@@ -89,6 +90,21 @@ describe('Gear Planner character setup', () => {
     }
   })
 
+  it('keeps class presets with no shields distinct from unrestricted and manually cleared filters', () => {
+    const all = proficiencyOptions.shields
+    const selected = (s: ReturnType<typeof defaultCharacter>) => selectedProficiencies(s, 'shields', all)
+    const wizard = changeClasses(defaultCharacter(), ['Wizard'])
+    const shield = { ...getEssenceCraftedGearPlannerItems('Off Hand', 1)[0], source: { name: 'Buckler', type: 'Buckler' } }
+    expect(selected(wizard)).toEqual([])
+    expect(characterAllowsItem(wizard, shield)).toBe(false)
+    expect(selected(changeClasses(wizard, []))).toEqual(all)
+    const multiclass = changeClasses(wizard, ['Wizard', 'Artificer'])
+    expect(selected(multiclass)).toContain('Rune Arm')
+    expect(selected(changeClasses(multiclass, ['Wizard']))).toEqual([])
+    expect(selected(updateProficiencyGroup(wizard, 'shields', all, all, all))).toEqual(all)
+    expect(selected(changeClasses(updateProficiencyGroup(wizard, 'shields', all, all, []), ['Fighter']))).toEqual([])
+  })
+
   it('combines multiclass proficiencies, removes dropped class grants, and keeps manual extras', () => {
     const start = changeClasses(defaultCharacter(), ['Druid', 'Artificer'])
     expect(start.weapons).toEqual(expect.arrayContaining(['Scimitar', 'Repeating Light Crossbow']))
@@ -112,6 +128,15 @@ describe('Gear Planner character setup', () => {
     expect(allowed('Main Hand', 'Scimitar', 'Steel')).toBe(true)
     expect(allowed('Wolf Companion Armor', 'Docent', 'Steel')).toBe(true)
   })
+  it('filters each Essence off-hand template by the selected proficiencies', () => {
+    const templates = getEssenceCraftedGearPlannerItems('Off Hand', 1).filter(item => proficiencyOptions.shields.includes(item.source.type ?? ''))
+    for (const [allowed, expected] of [['Orb', 'orb'], ['Rune Arm', 'rune-arm'], ['Buckler', 'shield'], ['Tower Shield', 'shield']]) {
+      const settings = { ...defaultCharacter(), shields: [allowed] }
+      expect(templates.filter(item => characterAllowsItem(settings, item)).map(item => item.essenceCrafting?.kind)).toEqual([expected])
+    }
+    expect(templates.filter(item => characterAllowsItem(changeClasses(defaultCharacter(), ['Monk']), item))).toEqual([])
+  })
+
   it('uses the configured Essence material for armor and shields across class and override changes', () => {
     const druid = changeClasses(defaultCharacter(), ['Fighter', 'Druid'])
     const fighter = changeClasses(defaultCharacter(), ['Fighter'])
@@ -121,11 +146,12 @@ describe('Gear Planner character setup', () => {
     ]
     for (const template of templates) {
       const covered = template.slot === 'Armor' || template.essenceCrafting?.kind === 'shield'
-      expect(characterAllowsItem(druid, template, 'Flametouched Iron')).toBe(!covered)
-      expect(characterAllowsItem(druid, template, 'Wood')).toBe(true)
-      expect(characterAllowsItem(druid, template)).toBe(true)
-      expect(characterAllowsItem({ ...druid, allowMetalWithDruid: true }, template, 'Byeshk')).toBe(true)
-      expect(characterAllowsItem(fighter, template, 'Byeshk')).toBe(true)
+      expect(characterAllowsItem(druid, template, 'Flametouched Iron')).toBe(!covered && template.essenceCrafting?.kind !== 'rune-arm')
+      const proficient = template.essenceCrafting?.kind !== 'rune-arm'
+      expect(characterAllowsItem(druid, template, 'Wood')).toBe(proficient)
+      expect(characterAllowsItem(druid, template)).toBe(proficient)
+      expect(characterAllowsItem({ ...druid, allowMetalWithDruid: true }, template, 'Byeshk')).toBe(proficient)
+      expect(characterAllowsItem(fighter, template, 'Byeshk')).toBe(proficient)
     }
   })
   it('keeps focus priority order in exported setups and shared links', () => {

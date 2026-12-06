@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
+import { BrowserRouter, createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { MantineProvider } from '@mantine/core'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
@@ -27,7 +28,7 @@ import { nativeEffects } from './nativeData'
 import HeroicGreenSteelPage from './HeroicGreenSteelPage.tsx'
 import { emptyHgsSelection } from './logic.ts'
 import { sortHgsSelectOptions } from './selectOptions.ts'
-import { formatHgsJsonBuild } from './sharing.ts'
+import { encodeHgsPermalink, formatHgsJsonBuild } from './sharing.ts'
 
 const browserMocks = vi.hoisted(() => ({ copyText: vi.fn().mockResolvedValue(undefined) }))
 
@@ -244,7 +245,7 @@ const recipeData: HgsRecipeData = {
 const renderPage = () =>
   render(
     <MantineProvider env='test'>
-      <HeroicGreenSteelPage />
+      <BrowserRouter><HeroicGreenSteelPage /></BrowserRouter>
     </MantineProvider>
   )
 
@@ -344,6 +345,39 @@ describe('HeroicGreenSteelPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByRole('combobox', { name: 'Green Steel base item' })).toBeTruthy()
     expect(loadHeroicGreenSteelInitialData).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([2, 3])('waits for explicit retry after a Tier %i load fails', async tier => {
+    mockLoadedData()
+    const failed = tier === 2 ? loadHeroicGreenSteelTier2Data : loadHeroicGreenSteelTier3Data
+    const other = tier === 2 ? loadHeroicGreenSteelTier3Data : loadHeroicGreenSteelTier2Data
+    vi.mocked(failed).mockRejectedValueOnce(new Error('Offline'))
+    renderPage()
+    const user = userEvent.setup()
+    await choose(user, 'Green Steel base item', /^Green Steel Dagger$/)
+    await screen.findByText('Tier ' + String(tier) + ' upgrades could not be loaded.')
+    expect(failed).toHaveBeenCalledTimes(1)
+    await user.click(screen.getAllByRole('button', { name: 'Retry' })[0])
+    expect(await screen.findByRole('combobox', { name: 'Tier 2 upgrade' })).toBeTruthy()
+    expect(failed).toHaveBeenCalledTimes(2)
+    expect(other).toHaveBeenCalledTimes(1)
+  })
+
+  it('exports a compatible base after switching item type while tier data is offline', async () => {
+    mockLoadedData()
+    vi.mocked(loadHeroicGreenSteelTier2Data).mockRejectedValueOnce(new Error('Offline'))
+    renderPage()
+    const user = userEvent.setup()
+    await choose(user, 'Green Steel base item', /^Green Steel Dagger$/)
+    await choose(user, 'Tier 1 upgrade', /^Electric Spell Critical Chance/)
+    await choose(user, 'Green Steel base item', /^Green Steel Great Axe$/)
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Tier 1 upgrade' }).value).toContain('Electric')
+    await choose(user, 'Green Steel base item', /^Green Steel Goggles$/)
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    await user.click(screen.getByRole('button', { name: 'Copy JSON' }))
+    expect(browserMocks.copyText).toHaveBeenLastCalledWith(formatHgsJsonBuild({
+      ...emptyHgsSelection, selectedBaseItemId: equipment.id
+    }))
   })
 
   it('keeps Desired Spell between the base item and altar grid', async () => {
@@ -678,4 +712,37 @@ describe('HeroicGreenSteelPage', () => {
     })
     expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Tier 1 upgrade' }).value).toBe('')
   })
+})
+
+it('keeps shared recipe edits on Back and opens the original recipe independently', async () => {
+  mockLoadedData()
+  const original = '/green-steel?lang=en&build=' + encodeURIComponent(encodeHgsPermalink({ ...emptyHgsSelection, selectedBaseItemId: weapon.id })) + '#recipe'
+  const router = createMemoryRouter([
+    { path: '/green-steel', element: <HeroicGreenSteelPage /> },
+    { path: '/', element: <p>Home</p> }
+  ], { initialEntries: [original] })
+  render(<MantineProvider env='test'><RouterProvider router={router} /></MantineProvider>)
+  const base = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Green Steel base item' }).value
+  await waitFor(() => { expect(base()).toBe('Green Steel Dagger') })
+  await choose(userEvent.setup(), 'Green Steel base item', /^Green Steel Goggles$/)
+  expect(router.state.location.search).toContain('lang=en')
+  expect(router.state.location.hash).toBe('#recipe')
+  await act(() => router.navigate('/'))
+  await act(() => router.navigate(-1))
+  await waitFor(() => { expect(base()).toBe('Green Steel Goggles') })
+  await act(() => router.navigate(original))
+  await waitFor(() => { expect(base()).toBe('Green Steel Dagger') })
+})
+
+it('clears a malformed build warning on clean navigation and revalidates on Back', async () => {
+  mockLoadedData()
+  const router = createMemoryRouter([{ path: '/green-steel', element: <HeroicGreenSteelPage /> }], {
+    initialEntries: ['/green-steel?build=corrupt']
+  })
+  render(<MantineProvider env='test'><RouterProvider router={router} /></MantineProvider>)
+  expect(await screen.findByText('Build link could not be loaded')).toBeTruthy()
+  await act(() => router.navigate('/green-steel'))
+  expect(screen.queryByText('Build link could not be loaded')).toBeNull()
+  await act(() => router.navigate(-1))
+  expect(await screen.findByText('Build link could not be loaded')).toBeTruthy()
 })

@@ -1,3 +1,4 @@
+import { mythicEffectNames } from './mythicCrafting'
 import { loadItemSetResource } from '../../shared/data/loadItemSetResource'
 import { isVisibleEffect } from '../../shared/data/visibleEffect'
 import { percentModifier } from './effectAmounts'
@@ -217,6 +218,7 @@ function effectStats(effect: Row, source: EffectSource, includeSkillEnhancement 
     includeSkillEnhancement
   )
   if (name && (!stats.length || (Array.isArray(effect.procs) && effect.procs.length))) stats.push({ name, notes })
+  if (stats.length && /^Mythic .+ Boost \+\d+$/.test(name)) stats[0].mythicName = name
   const discrepancies = discrepancyNotes(effect, source)
   if (stats.length && discrepancies.length) stats[0].discrepancyNotes = discrepancies
   return stats
@@ -243,7 +245,10 @@ function indexedEffects<T>(
 }
 
 export function effectIndex(effects: unknown, source: EffectSource = 'equipment') {
-  return indexedEffects(effects, (effect) => effectStats(effect, source))
+  return indexedEffects(effects, (effect, parent) => {
+    const mythicName = typeof parent.id === 'number' ? mythicEffectNames.get(parent.id) : undefined
+    return effectStats(mythicName ? { ...effect, displayName: mythicName } : effect, source)
+  })
 }
 
 export function craftingMutationEffectIndex(effects: unknown) {
@@ -489,6 +494,7 @@ export function adaptItemCategory(
     const binding = stats.binding === undefined ? undefined : row(stats.binding, name)
     records.push({
       catalogId: id(item.id, name),
+      ...(item.baseItemId != null && { baseItemId: id(item.baseItemId, name) }),
       catalogSlots: plannerSlots(stats, type),
       discrepancyNotes: itemDiscrepancies(item, enchantments),
       name,

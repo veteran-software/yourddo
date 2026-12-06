@@ -127,12 +127,19 @@ export function allowsOffHand(main: GearPlannerItem | null, off: GearPlannerItem
   return !occupiesBothHands(main)
 }
 
+export function conflictsWithExclusiveItem(equipment: GearPlannerEquipment, item: GearPlannerItem) {
+  if (item.source.exclusive !== true || item.source.catalogId === undefined) return false
+  return Object.values(equipment).some(other => other && other.slot !== item.slot &&
+    slotOwner(other.slot) === slotOwner(item.slot) && other.source.catalogId === item.source.catalogId &&
+    !(item.slot === 'Main Hand' && other.slot === 'Off Hand' && !allowsOffHand(item, other)))
+}
+
 export const equipGearPlannerItem = (
   equipment: GearPlannerEquipment,
   slot: GearPlannerSlot,
   item: GearPlannerItem | null
 ): GearPlannerEquipment => {
-  if (item && (item.slot !== slot || (slot === 'Off Hand' && !allowsOffHand(equipment['Main Hand'], item)))) {
+  if (item && (item.slot !== slot || conflictsWithExclusiveItem(equipment, item) || (slot === 'Off Hand' && !allowsOffHand(equipment['Main Hand'], item)))) {
     return equipment
   }
   const off = equipment['Off Hand']
@@ -468,7 +475,7 @@ export const filterGearPlannerCandidates = (
           effects.some((e) => matchesGearEffect(e, search, filters.bonusType, Boolean(filters.exactEffect)))) &&
         (!filters.ownedOnly ||
           Boolean(item.essenceCrafting) ||
-          (filters.inventory && ownsTroveItem(filters.inventory, item.source.name))) &&
+          (filters.inventory && ownsTroveItem(filters.inventory, item))) &&
         !filters.isConflicting?.(item)
       )
     })
@@ -478,8 +485,8 @@ export const filterGearPlannerCandidates = (
       if (syntheticDifference !== 0) return syntheticDifference
       if (filters.inventory?.size) {
         const owned =
-          Number(ownsTroveItem(filters.inventory, b.item.source.name)) -
-          Number(ownsTroveItem(filters.inventory, a.item.source.name))
+          Number(ownsTroveItem(filters.inventory, b.item)) -
+          Number(ownsTroveItem(filters.inventory, a.item))
         if (owned) return owned
       }
       if (a.item.minimumLevel !== b.item.minimumLevel) return b.item.minimumLevel - a.item.minimumLevel

@@ -1,3 +1,4 @@
+import { checklistStorageKeys } from '../checklistStorage'
 import { useMemo, useState } from 'react'
 import { Anchor, Autocomplete, Badge, Checkbox, Group, SegmentedControl, Stack, Text, Title } from '@mantine/core'
 import { IconListCheck, IconBackpack, IconCheck, IconHelpCircle } from '@tabler/icons-react'
@@ -6,7 +7,7 @@ import type { EssenceCraftingData } from '../../essenceCrafting/essenceCrafting.
 import type { GearPlannerReforgingData } from '../reforging'
 import type { TroveInventory } from '../trove'
 import CraftingChecklist from './CraftingChecklist'
-import { farmingList, type FarmStatus } from '../farming'
+import { farmingList, farmTaskKey, type FarmStatus } from '../farming'
 import type { GearPlannerSetup } from '../setups'
 import { troveCharacterNames } from '../trove'
 import { useTroveInventory } from '../troveContext'
@@ -38,7 +39,7 @@ export default function FarmingTool({
   reforging
 }: Readonly<{ setup: GearPlannerSetup; essence: EssenceCraftingData; reforging: GearPlannerReforgingData }>) {
   const { inventory, importedAt } = useTroveInventory()
-  const [character, setCharacter] = useLocalStorage({ key: 'yourddo:farming-character:' + setup.id, defaultValue: '' })
+  const [character, setCharacter] = useLocalStorage({ key: checklistStorageKeys(setup.id).character, defaultValue: '' })
   const [mode, setMode] = useState<'gear' | 'crafting'>('gear')
   const names = useMemo(() => troveCharacterNames(inventory), [inventory])
   return (
@@ -98,14 +99,12 @@ function GearFarmingList({
   character
 }: Readonly<{ setup: GearPlannerSetup; inventory: TroveInventory; character: string }>) {
   const [checked, setChecked] = useLocalStorage<string[]>({
-    key: 'yourddo:farming-progress:' + setup.id,
+    key: checklistStorageKeys(setup.id).gearProgress,
     defaultValue: []
   })
   const [view, setView] = useState<'To do' | 'All items'>('To do')
   const tasks = useMemo(() => farmingList(setup, inventory, character), [setup, inventory, character])
   const completed = useMemo(() => new Set(checked.map(withoutFarmLocation)), [checked])
-  const taskKey = (t: (typeof tasks)[number]) =>
-    JSON.stringify([character.trim().toLowerCase(), t.name, t.status, t.group, t.quantity, t.uses])
   function markTask(key: string, complete: boolean) {
     setChecked((values) =>
       complete
@@ -113,7 +112,7 @@ function GearFarmingList({
         : values.filter((value) => withoutFarmLocation(value) !== key)
     )
   }
-  const done = (t: (typeof tasks)[number]) => t.status === 'Owned' || completed.has(taskKey(t))
+  const done = (t: (typeof tasks)[number]) => t.status === 'Owned' || completed.has(farmTaskKey(t, character))
   const total = (status: FarmStatus) =>
     tasks.filter((t) => t.status === status && !done(t)).reduce((n, t) => n + t.quantity, 0)
   const pending = tasks.filter((t) => !done(t)).length
@@ -162,14 +161,14 @@ function GearFarmingList({
                   {group && <h5>{group}</h5>}
                   <ul>
                     {rows.map((t) => (
-                      <li key={taskKey(t)}>
+                      <li key={farmTaskKey(t, character)}>
                         {status !== 'Owned' && (
                           <Checkbox
                             size='xs'
                             aria-label={'Mark ' + t.name + ' complete' + (group ? ' in ' + group : '')}
                             checked={done(t)}
                             onChange={(e) => {
-                              markTask(taskKey(t), e.currentTarget.checked)
+                              markTask(farmTaskKey(t, character), e.currentTarget.checked)
                             }}
                           />
                         )}
@@ -185,6 +184,7 @@ function GearFarmingList({
                           ) : (
                             <strong>{t.name}</strong>
                           )}
+                          {t.minimumLevel !== undefined && <small>ML {t.minimumLevel}</small>}
                           {t.quantity > 1 && <b> ×{t.quantity}</b>}
                           <small>{[...new Set(t.uses)].join(' · ')}</small>
                           {t.notes.map((note) => (

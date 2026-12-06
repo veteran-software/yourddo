@@ -6,6 +6,7 @@ import type { ThunderData } from '../thunderForged/data'
 import type { AlchemicalData } from '../alchemical/data'
 import type { SlaveLordsData } from '../slaveLords/data'
 import { slaveLordsCraftGroups } from './slaveLordsCrafting'
+import { mythicCraftGroup } from './mythicCrafting'
 import rules from './craftingRules.json'
 import type { GearPlannerEffect, GearPlannerItem } from './gearPlanner.types.ts'
 import { heroicSlaveLordsSetNames, legendarySlaveLordsSetNames, slaveLordsMarker } from './slaveLords'
@@ -17,6 +18,7 @@ export interface CraftingMaterial {
 }
 
 export interface CraftChoice {
+  mythicName?: string
   id: string
   label: string
   effects?: readonly GearPlannerEffect[]
@@ -150,7 +152,7 @@ export function gearCraftGroups(item: GearPlannerItem, data: GearCraftingData): 
     })
   const publishedGroups =
     item.slaveLordsBase && data.slaveLords ? slaveLordsCraftGroups(item.slaveLordsBase, item.slot, data.slaveLords) : []
-  groups.push(...publishedGroups)
+  groups.push(...publishedGroups.filter((group) => group.system !== 'mythic'))
   if (!data.slaveLords && markers.has(slaveLordsMarker)) {
     const sets = item.minimumLevel >= 28 ? legendarySlaveLordsSetNames : heroicSlaveLordsSetNames
     groups.push({ system: 'slave-lords', label: 'Slave Lords set', choices: sets.map(setChoice) })
@@ -165,20 +167,8 @@ export function gearCraftGroups(item: GearPlannerItem, data: GearCraftingData): 
   }
   groups.push(...gemSetGroups(source))
 
-  const type = source.type ?? ''
-  const mythic = rules.mythic.find(
-    (r) => r.slots.includes(item.slot) && (!r.types.length || r.types.some((t) => type.includes(t)))
-  )
-  if (mythic && !publishedGroups.some((group) => group.system === 'mythic'))
-    groups.push({
-      system: 'mythic',
-      label: 'Mythic Boost',
-      choices: mythic.magnitudes.map((amount) => ({
-        id: String(amount),
-        label: '+' + String(amount),
-        effects: mythic.bonuses.map((name) => ({ name, modifier: amount, bonus: 'Mythic' }))
-      }))
-    })
+  const mythic = mythicCraftGroup(item, publishedGroups.find((group) => group.system === 'mythic'))
+  if (mythic) groups.push(mythic)
   const reaper = rules.reaper.filter((r) => r.allowedSlots.includes(item.slot))
   if (reaper.length)
     groups.push({

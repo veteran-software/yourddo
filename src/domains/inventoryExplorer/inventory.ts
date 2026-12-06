@@ -1,4 +1,4 @@
-import { TroveSnapshot, type TroveHolding, type TroveInventory } from '../gearPlanner/trove'
+import { legacyTroveCharacter, TroveSnapshot, type TroveHolding, type TroveInventory } from '../gearPlanner/trove'
 
 export const storageLocations = [
   'Equipped',
@@ -7,22 +7,21 @@ export const storageLocations = [
   'Shared Bank',
   'Shared Crafting Bank',
   'Reincarnation Cache',
-  'Unknown'
+  'Other locations'
 ]
 
 const bindingLabels: Record<TroveHolding['binding'], string> = {
   character: 'Character-bound',
   transferable: 'Transferable',
-  unknown: 'Binding unknown'
+  unknown: ''
 }
 
 function storageLocation(location: string) {
-  // A character name can have its own parenthesized suffix before the storage label.
-  const opening = location.endsWith(')')
-    ? location.indexOf('(', location.lastIndexOf(')', location.length - 2) + 1)
-    : -1
-  const place = opening < 0 || opening === location.length - 2 ? location : location.slice(opening + 1, -1)
-  return storageLocations.find((key) => place === key || place.startsWith(key + ' ·')) ?? 'Unknown'
+  const [container] = location.split(' · ', 1)
+  if (storageLocations.includes(container)) return container
+  if (!location.endsWith(')')) return 'Other locations'
+  const [ownerAndContainer] = location.slice(0, -1).split(' · ', 1)
+  return storageLocations.find((key) => ownerAndContainer.endsWith(' (' + key)) ?? 'Other locations'
 }
 
 export function inventoryEntries(inventory: TroveInventory) {
@@ -36,8 +35,9 @@ export function inventoryEntries(inventory: TroveInventory) {
         ? holdings
         : legacyLocations.map((location) => ({
             location,
-            character: /^(.*?) \(/.exec(location)?.[1] ?? '',
+            character: legacyTroveCharacter(location),
             binding: 'unknown' as const,
+            minimumLevel: undefined,
             quantity: null
           }))
       return {

@@ -1,3 +1,4 @@
+import { weaponAllowsCentering } from '../characterBuilder/centeredWeapons'
 import { gearPlannerCharacterSlots } from './gearPlanner.types'
 import { abilityModifier, resolveCore, isCoreProfile, type CoreProfile } from '../characterBuilder/coreStats'
 import { abilities } from '../characterBuilder/model'
@@ -23,12 +24,15 @@ export interface BuildModifier {
 }
 export interface ImportedCharacter {
   core?: CoreProfile
-  sourceId: number
+  sourceId?: number
+  sourceGeneration?: string
   name: string
+  untrainedSkills?: string[]
+  trainedLevel?: number
   level: number
   classes: string
   modifiers: BuildModifier[]
-  abilityModifiers: { stat: string; ability: Ability; times: number }[]
+  abilityModifiers: { stat: string; ability: Ability; times: number; armorCheckPenaltyMultiplier?: number }[]
   issues?: { level: number; reason: string; selection?: string }[]
   skipped: number
 }
@@ -42,13 +46,15 @@ export function isImportedCharacter(value: unknown): value is ImportedCharacter 
   const text = (v: unknown) => typeof v === 'string' && Boolean(v.trim())
   return (
     (s.core === undefined || isCoreProfile(s.core)) &&
-    Number.isSafeInteger(s.sourceId) &&
-    Number(s.sourceId) > 0 &&
+    (s.sourceId === undefined || (Number.isSafeInteger(s.sourceId) && s.sourceId > 0)) &&
+    (s.sourceGeneration === undefined || text(s.sourceGeneration)) &&
     text(s.name) &&
     text(s.classes) &&
+    (s.untrainedSkills === undefined || (Array.isArray(s.untrainedSkills) && s.untrainedSkills.every(text))) &&
     Number.isInteger(s.level) &&
     Number(s.level) >= 1 &&
     Number(s.level) <= 36 &&
+    (s.trainedLevel === undefined || (Number.isInteger(s.trainedLevel) && s.trainedLevel >= 1 && s.trainedLevel <= Number(s.level))) &&
     Number.isSafeInteger(s.skipped) &&
     Number(s.skipped) >= 0 &&
     (s.issues === undefined ||
@@ -77,7 +83,8 @@ export function isImportedCharacter(value: unknown): value is ImportedCharacter 
     Array.isArray(s.abilityModifiers) &&
     s.abilityModifiers.every(
       (m) =>
-        m && text(m.stat) && abilities.includes(m.ability) && Number.isInteger(m.times) && m.times >= 1 && m.times <= 36
+        m && text(m.stat) && abilities.includes(m.ability) && Number.isInteger(m.times) && m.times >= 1 && m.times <= 36 &&
+        (m.armorCheckPenaltyMultiplier === undefined || (Number.isSafeInteger(m.armorCheckPenaltyMultiplier) && m.armorCheckPenaltyMultiplier >= 0))
     )
   )
 }
@@ -110,18 +117,6 @@ function blockingGearEffects(
   }
   return activeGear
 }
-function normalizeTypedPenalties(sources: GearPlannerEffectSource[]) {
-  // The character calculator stacks the strongest typed penalty separately from the strongest bonus.
-  for (const [index, source] of sources.entries()) {
-    const type = source.normalizedBonusType === 'insightful' ? 'insight' : source.normalizedBonusType
-    if (
-      source.comparisonValue < 0 &&
-      !['no type', 'character', 'reaper', 'mythic'].includes(source.normalizedBonusType)
-    ) {
-      sources[index] = { ...source, normalizedBonusType: type + ' penalty', typedPenalty: true }
-    } else if (type !== source.normalizedBonusType) sources[index] = { ...source, normalizedBonusType: type }
-  }
-}
 function applyCoreStats(
   profile: CoreProfile,
   sources: GearPlannerEffectSource[],
@@ -136,7 +131,7 @@ function applyCoreStats(
   )
   const total = (name: string) => totals.get(normalizeEffectName(name)) ?? 0
   const gearBonus = (name: string) => total(name) - (characterTotals.get(normalizeEffectName(name)) ?? 0)
-  function defenseItem(slot: 'Armor' | 'Off Hand') {
+  function defenseItem(slot: 'Armor' | 'Off Hand' | 'Main Hand') {
     const item = equipment[slot]
     if (!item) return
     const effects = activeGear.filter((e) => e.itemId === item.id && e.slot === slot)
@@ -144,12 +139,18 @@ function applyCoreStats(
       ? { ...item.source, enchantments: effects.map((e) => e.effect) }
       : item.source
   }
+  const acGroups = allTotals.find(s => s.normalizedName === 'armor class')?.groups
+  const typedAC = (type: string) => Math.max(0, acGroups?.find(g => g.bonusType === type)?.effectiveValue ?? 0)
+  const offhand = defenseItem('Off Hand')
+  const keepsCentering = weaponAllowsCentering(defenseItem('Main Hand'), profile.centeringWeapons) &&
+    weaponAllowsCentering(offhand, profile.centeringWeapons)
   const result = resolveCore(
-    profile,
+    keepsCentering ? profile : { ...profile, uncentered: true },
     Object.fromEntries(abilities.map((a) => [a, total(a)])),
     gearBonus,
     defenseItem('Armor'),
-    defenseItem('Off Hand')
+    offhand,
+    { armor: typedAC('armor'), shield: typedAC('shield') }
   )
   function finish(stat: string, value: number | undefined, source: string) {
     if (value === undefined) {
@@ -159,16 +160,18 @@ function applyCoreStats(
         id: 'unknown:' + stat,
         category: 'character',
         characterSource: source,
-        effect: { name: stat, modifier: 'Unknown', notes: source },
+        missingInput: source,
+        effect: { name: stat, modifier: source },
         normalizedName: normalizeEffectName(stat),
         normalizedBonusType: 'character',
         comparisonValue: 0
       })
     } else add({ stat, source, value: value - total(stat) })
   }
-  function component(stat: string, source: string, value: number) {
-    add({ stat, source, value })
-    totals.set(normalizeEffectName(stat), total(stat) + value)
+  function component(stat: string, source: string, value: number, bonus?: string) {
+    add({ stat, source, value, bonus })
+    const gain = bonus ? Math.max(0, value - typedAC(bonus.toLowerCase())) : value
+    totals.set(normalizeEffectName(stat), total(stat) + gain)
   }
   const spellStat = 'Maximum Spell Points'
   component(spellStat, 'Class spell point progression', profile.values.classSP)
@@ -188,13 +191,57 @@ function applyCoreStats(
   if (result.armorClass !== undefined) {
     component('Armor Class', 'Base Armor Class', profile.values.baseAC)
     component('Armor Class', 'Dexterity after caps', result.dexAC)
-    component('Armor Class', equipment.Armor?.source.name ?? 'Innate armor', result.armorAC)
-    component('Armor Class', equipment['Off Hand']?.source.name ?? 'Innate shield', result.shieldAC)
+    component('Armor Class', equipment.Armor?.source.name ?? 'Innate armor', result.armorAC, 'Armor')
+    component('Armor Class', equipment['Off Hand']?.source.name ?? 'Innate shield', result.shieldAC, 'Shield')
     component('Armor Class', 'Centered defenses', result.centeredAC)
     if (profile.blocking) component('Armor Class', 'Active blocking', result.blocking)
   }
   finish('Armor Class', result.armorClass, result.missing ?? 'Other defenses and final AC adjustment')
   finish('Blocking Armor Bonus', result.blocking, 'Character blocking base and feats')
+}
+
+// Snapshots saved before skill multipliers were exported used these published skill names.
+const legacyArmorMultipliers: Readonly<Partial<Record<string, number>>> = {
+  'Skill: Balance': 1, 'Skill: Hide': 1, 'Skill: Jump': 1, 'Skill: Move Silently': 1, 'Skill: Swim': 2, 'Skill: Tumble': 1
+}
+
+function applyArmorSkillPenalties(
+  skills: ImportedCharacter['abilityModifiers'],
+  activeGear: readonly GearPlannerEffectSource[],
+  equipment: GearPlannerEquipment,
+  add: (modifier: BuildModifier) => void
+) {
+  for (const slot of ['Armor', 'Off Hand'] as const) {
+    const item = equipment[slot]
+    const base = item?.source.baseStats?.Combat_SkillCheckPenalty
+    if (!item || typeof base !== 'number') continue
+    const adjustment = activeGear.filter(s => s.itemId === item.id && s.normalizedName === 'armor check penalty')
+      .reduce((sum, s) => sum + s.comparisonValue, 0)
+    const penalty = Math.min(0, base + adjustment)
+    if (!penalty) continue
+    for (const skill of skills) {
+      const multiplier = skill.armorCheckPenaltyMultiplier ?? legacyArmorMultipliers[skill.stat]
+      if (multiplier) add({ stat: skill.stat, value: penalty * multiplier, source: item.source.name + ' · Armor check penalty' })
+    }
+  }
+}
+
+function applyPoolPercentages(
+  core: CoreProfile | undefined,
+  sources: readonly GearPlannerEffectSource[],
+  add: (modifier: BuildModifier) => void
+) {
+  for (const name of poolStats) {
+    if (core && name === 'Maximum Spell Points') continue
+    const key = normalizeEffectName(name)
+    const percentKey = key + ' (%)'
+    if (!sources.some((s) => s.normalizedName === percentKey)) continue
+    const totals = aggregateEffectSummary(sources.filter((s) => [key, percentKey].includes(s.normalizedName)))
+    const points = totals.find((s) => s.normalizedName === key)?.total ?? 0
+    const percent = totals.find((s) => s.normalizedName === percentKey)?.total ?? 0
+    if (points && percent)
+      add({ stat: name, source: name + ' percentage bonuses', value: Math.floor((points * percent) / 100) })
+  }
 }
 
 export function combinedLoadoutEffects(
@@ -233,7 +280,7 @@ export function combinedLoadoutEffects(
     })
   }
   for (const m of snapshot.modifiers) if (!m.mediumArmor || equipment.Armor?.source.type === 'Medium Armor') add(m)
-  normalizeTypedPenalties(sources)
+  applyArmorSkillPenalties(snapshot.abilityModifiers, activeGear, equipment, add)
   const scores = new Map(
     aggregateEffectSummary(sources.filter((s) => abilityNames.has(s.normalizedName))).map((s) => [
       s.normalizedName,
@@ -252,16 +299,8 @@ export function combinedLoadoutEffects(
         ) * times
     })
   if (snapshot.core) applyCoreStats(snapshot.core, sources, activeGear, equipment, add)
-  for (const name of poolStats) {
-    if (snapshot.core && name === 'Maximum Spell Points') continue
-    const key = normalizeEffectName(name)
-    const percentKey = key + ' (%)'
-    if (!sources.some((s) => s.normalizedName === percentKey)) continue
-    const totals = aggregateEffectSummary(sources.filter((s) => [key, percentKey].includes(s.normalizedName)))
-    const points = totals.find((s) => s.normalizedName === key)?.total ?? 0
-    const percent = totals.find((s) => s.normalizedName === percentKey)?.total ?? 0
-    if (points && percent)
-      add({ stat: name, source: name + ' percentage bonuses', value: Math.floor((points * percent) / 100) })
-  }
-  return sources
+  applyPoolPercentages(snapshot.core, sources, add)
+  if (!snapshot.untrainedSkills?.length) return sources
+  const untrained = new Set(snapshot.untrainedSkills.map(normalizeEffectName))
+  return sources.map(source => untrained.has(source.normalizedName) ? { ...source, requiresTraining: true } : source)
 }

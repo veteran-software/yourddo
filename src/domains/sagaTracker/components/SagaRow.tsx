@@ -14,7 +14,7 @@ interface SagaRowProps {
   isQuestComplete: (questId: string) => boolean
   onToggleSaga: (checked: boolean) => void
   onToggleTurnedIn: (checked: boolean) => void
-  onToggleQuest: (questId: string, checked: boolean) => void
+  onToggleQuest: (quest: QuestDefinition, checked: boolean) => void
   onToggleExpanded: () => void
   onNewRun: () => void
 }
@@ -126,7 +126,7 @@ const SagaRow = ({
                 id={`quest-complete-${saga.id}-${quest.id}`}
                 checked={isQuestComplete(quest.id)}
                 onChange={(event) => {
-                  onToggleQuest(quest.id, event.currentTarget.checked)
+                  onToggleQuest(quest, event.currentTarget.checked)
                 }}
                 label={
                   <Group wrap='nowrap' gap='xs'>

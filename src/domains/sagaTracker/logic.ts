@@ -63,13 +63,26 @@ export const toggleQuest = (questDoneAt: Readonly<TimestampMap>, questId: string
   return Object.fromEntries(Object.entries(questDoneAt).filter(([id]) => id !== questId))
 }
 
+export function questCompletionTime(quest: QuestDefinition, cutoffs: Readonly<TimestampMap>, now: number) {
+  return Math.max(now, ...quest.sagas.map((id) => (cutoffs[id] ?? 0) + 1))
+}
+
 export const toggleSagaQuests = (
+  sagaId: string,
   questDoneAt: Readonly<TimestampMap>,
   quests: readonly QuestDefinition[],
   checked: boolean,
-  now: number
+  now: number,
+  cutoffs: Readonly<TimestampMap> = {}
 ): TimestampMap => {
-  if (checked) return { ...questDoneAt, ...Object.fromEntries(quests.map(({ id }) => [id, now])) }
+  if (checked) {
+    const next = { ...questDoneAt }
+    for (const quest of quests) {
+      if (!questCountsForSaga(sagaId, quest.id, questDoneAt, cutoffs))
+        next[quest.id] = questCompletionTime(quest, cutoffs, now)
+    }
+    return next
+  }
   const questIds = new Set(quests.map(({ id }) => id))
   return Object.fromEntries(Object.entries(questDoneAt).filter(([id]) => !questIds.has(id)))
 }

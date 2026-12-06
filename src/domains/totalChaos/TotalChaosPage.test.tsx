@@ -172,6 +172,9 @@ describe('TotalChaosPage', () => {
 
     expect(screen.getByText('Recommended presses completed')).toBeTruthy()
     expect(screen.getAllByRole('button', { name: /recommended solution press completed/ })).toHaveLength(5)
+    await user.click(recommended[0])
+    expect(screen.queryByText('Recommended presses completed')).toBeNull()
+    expect(screen.queryAllByRole('button', { name: /, recommended solution press/ })).toHaveLength(0)
   })
 
   it('invalidates a visible solution only when an active tile is edited', async () => {
@@ -180,7 +183,7 @@ describe('TotalChaosPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Switch to Play' }))
     await user.click(screen.getByRole('button', { name: 'Solve' }))
-    await user.click(tile(3, 3))
+    await user.click(screen.getAllByRole('button', { name: /recommended solution press not completed/ })[0])
     expect(screen.getByText('Solution generated')).toBeTruthy()
     expect(screen.getAllByRole('button', { name: /, recommended solution press/ })).toHaveLength(5)
 

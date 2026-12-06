@@ -47,6 +47,14 @@ export interface GearPlannerSetState {
   unresolvedDefinitionNames: readonly string[]
 }
 
+export function setTierOption(set: GearPlannerSetProgress, tier: GearPlannerSetThresholdState) {
+  const base = set.name + ' · ' + String(tier.threshold) + '-piece'
+  const member = set.memberships[0]
+  // The catalog keys same-name definitions by numeric ID. Identify the variant using an equipped member.
+  const variant = member?.setId !== undefined && tier.id.startsWith('item:' + String(member.setId) + ':')
+  return { value: tier.id, label: variant ? base + ' (' + member.itemName + ')' : base }
+}
+
 const equippedItems = (equipment: GearPlannerEquipment): readonly GearPlannerItem[] =>
   Object.values(equipment).filter((item): item is GearPlannerItem => item !== null)
 

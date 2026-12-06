@@ -1,3 +1,4 @@
+import { checklistStorageKeys } from '../checklistStorage'
 import { Accordion, Badge, Checkbox, Group, SegmentedControl, Stack, Text, Title } from '@mantine/core'
 import { useLocalStorage } from '@mantine/hooks'
 import { useMemo } from 'react'
@@ -25,11 +26,11 @@ export default function CraftingChecklist({
   importedAt?: string
 }>) {
   const [binding, setBinding] = useLocalStorage<EssenceBinding>({
-    key: 'yourddo:crafting-binding:' + setup.id,
+    key: checklistStorageKeys(setup.id).binding,
     defaultValue: 'bound'
   })
   const [checked, setChecked] = useLocalStorage<string[]>({
-    key: 'yourddo:crafting-progress:' + setup.id,
+    key: checklistStorageKeys(setup.id).craftingProgress,
     defaultValue: []
   })
   const items = useMemo(

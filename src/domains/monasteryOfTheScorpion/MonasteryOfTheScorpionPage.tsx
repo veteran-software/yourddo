@@ -39,7 +39,7 @@ const createMask = (): boolean[][] => Array.from({ length: ROWS }, () => new Arr
 
 const MonasteryOfTheScorpionPage = () => {
   const [mask, setMask] = useState(createMask)
-  const [board, setBoard] = useState<Board>(() => initBoard({ rows: ROWS, cols: COLUMNS, mask }))
+  const [board, setBoard] = useState<Board>(() => initBoard({ rows: ROWS, cols: COLUMNS, mask, pressRemoved: true }))
   const [solution, setSolution] = useState<Presses>(null)
   const [markedSolution, setMarkedSolution] = useState<Presses>(null)
   const [editMode, setEditMode] = useState(true)
@@ -47,7 +47,7 @@ const MonasteryOfTheScorpionPage = () => {
   const [showSolution, setShowSolution] = useState(false)
   const [solverStatus, setSolverStatus] = useState<SolverStatus>('idle')
 
-  const config: Config = { rows: ROWS, cols: COLUMNS, mask }
+  const config: Config = { rows: ROWS, cols: COLUMNS, mask, pressRemoved: true }
   const recommendedPresses = solution && showSolution ? countPresses(solution) : 0
 
   const clearSolution = () => {
@@ -55,12 +55,6 @@ const MonasteryOfTheScorpionPage = () => {
     setMarkedSolution(null)
     setShowSolution(false)
     setSolverStatus('idle')
-  }
-
-  const resetForMask = (nextMask: boolean[][]) => {
-    setMask(nextMask)
-    setBoard(initBoard({ rows: ROWS, cols: COLUMNS, mask: nextMask }))
-    clearSolution()
   }
 
   const handleSolve = () => {
@@ -85,23 +79,27 @@ const MonasteryOfTheScorpionPage = () => {
   }
 
   const handleClear = () => {
-    resetForMask(createMask())
+    setMask(createMask())
+    setEditMode(true)
+    setEditAction('toggle')
+    setBoard(initBoard(config))
+    clearSolution()
   }
 
   const handleEditCell = (row: number, column: number) => {
     if (!mask[row][column]) return
 
+    const nextBoard = board.map((boardRow) => boardRow.slice())
     if (editAction === 'toggle') {
-      const nextBoard = board.map((boardRow) => boardRow.slice())
       nextBoard[row][column] = nextBoard[row][column] ? 0 : 1
-      setBoard(nextBoard)
-      clearSolution()
-      return
+    } else {
+      const nextMask = mask.map((maskRow) => maskRow.slice())
+      nextMask[row][column] = false
+      setMask(nextMask)
+      nextBoard[row][column] = 0
     }
-
-    const nextMask = mask.map((maskRow) => maskRow.slice())
-    nextMask[row][column] = false
-    resetForMask(nextMask)
+    setBoard(nextBoard)
+    clearSolution()
   }
 
   const handlePlayCell = (row: number, column: number) => {
@@ -114,6 +112,8 @@ const MonasteryOfTheScorpionPage = () => {
         solutionRow.some((press, columnIndex) => press === 1 && nextMarked[solutionRowIndex][columnIndex] === 0)
       )
       if (!remaining) setSolverStatus('complete')
+    } else if (showSolution) {
+      clearSolution()
     }
 
     setBoard((currentBoard) => toggleCell(currentBoard, config, row, column))
@@ -130,9 +130,9 @@ const MonasteryOfTheScorpionPage = () => {
   return (
     <ToolLayout>
       <WorkspaceHeader
-        title='Monastery of the Scorpion'
+        title='Monastery of the Scorpion / Toxic Treatment'
         icon={IconBug}
-        description="The Reaver's Reach"
+        description='Recreate the 4 × 5 puzzle board to find the tiles to press.'
         actions={
           <Anchor
             href='https://github.com/veteran-software/yourddo/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22Puzzle%20Solvers%22'
@@ -191,7 +191,7 @@ const MonasteryOfTheScorpionPage = () => {
             />
           )}
         </Stack>
-        <Box className={styles.board} role='group' aria-label='Monastery 4 by 5 puzzle board'>
+        <Box className={styles.board} role='group' aria-label='4 by 5 puzzle board'>
           <SimpleGrid
             cols={COLUMNS}
             spacing={0}

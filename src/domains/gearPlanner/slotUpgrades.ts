@@ -1,3 +1,4 @@
+import { displayedGain } from './effectAmounts'
 import { compareFocus, focusChanges, type FocusChange } from './focusStats'
 import {
   applyRecommendedAugments,
@@ -32,7 +33,7 @@ export interface SlotReplacement {
 // Measure only the contribution that disappears when this slot is emptied.
 // For example, losing +12 with an overlapping +11 costs one point.
 function incumbentContributions(before: Snapshot, empty: Snapshot) {
-  return comparisonRows(empty.Stats, before.Stats).filter((row) => row.changed)
+  return comparisonRows(empty.Stats, before.Stats).filter((row) => row.changed && row.direction !== 'unavailable')
 }
 
 function retainedShare(contributions: Changes, before: Snapshot, empty: Snapshot, after: Snapshot) {
@@ -74,7 +75,7 @@ export function* findSlotReplacements(
   const goals = priority ? [priority, ...focuses] : focuses
   const recommend = createAugmentRecommender(
     setup,
-    data.reforging,
+    data,
     data.augments,
     goals,
     collectRecommendationEffects(setup, essence, data.reforging)
@@ -90,14 +91,14 @@ export function* findSlotReplacements(
     if (next === setup) return
     const augments = recommend(item)
     const after = snapshot(applyRecommendedAugments({ ...setup, ...next }, item, data.reforging, augments))
-    const changes = comparisonRows(before.Stats, after.Stats).filter((row) => row.changed)
+    const changes = comparisonRows(before.Stats, after.Stats).filter((row) => row.changed && row.direction !== 'unavailable')
     // A new numeric penalty can appear as an added row. Use its signed delta.
     const isGain = (row: Changes[number]) => row.delta.startsWith('+') || row.delta === 'Gained'
     const gains = changes.filter(isGain)
     // A changed nonnumeric effect needs review even when its name survives the swap.
     const losses = changes.filter((row) => !isGain(row))
-    const gainedSets = [...after.Sets.keys()].filter((key) => !before.Sets.has(key))
-    const lostSets = [...before.Sets.keys()].filter((key) => !after.Sets.has(key))
+    const gainedSets = [...after.Sets].flatMap(([key, tier]) => before.Sets.has(key) ? [] : [tier.label ?? key])
+    const lostSets = [...before.Sets].flatMap(([key, tier]) => after.Sets.has(key) ? [] : [tier.label ?? key])
     const displaced = ownerSlots[owner].flatMap((key) =>
       key !== slot && setup.equipment[key] && !next.equipment[key] ? [setup.equipment[key].source.name] : []
     )
@@ -114,8 +115,8 @@ export function* findSlotReplacements(
     if (!better && group !== 'Closest replacement') return
     const improvements = new Map<string, number>()
     for (const { label } of gains) {
-      const value = after.Stats.get(label)?.amount
-      if (value !== undefined) improvements.set(label, value - (before.Stats.get(label)?.amount ?? 0))
+      const value = after.Stats.get(label)
+      if (value?.amount !== undefined) improvements.set(label, displayedGain(before.Stats.get(label), value))
     }
     return {
       item,

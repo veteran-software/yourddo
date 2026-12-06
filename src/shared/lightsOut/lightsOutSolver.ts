@@ -1,7 +1,7 @@
 import {
   applyPlusToggle,
   applyWrapToggle,
-  backSubstitute,
+  minimumPressSolution,
   buildAugmentedMatrix,
   buildNeighborLists,
   buildRhs,
@@ -12,7 +12,7 @@ import {
 import type { Board, Config, Presses } from './types.ts'
 
 const solveInternal = (config: Config, indexOf: number[][], neighborLists: number[][], board: Board): Presses => {
-  const rhs = buildRhs(board, indexOf)
+  const rhs = buildRhs(board, indexOf, config.mask)
   const matrix = buildAugmentedMatrix(neighborLists, rhs)
   const pivots = forwardEliminate(matrix)
 
@@ -22,7 +22,7 @@ const solveInternal = (config: Config, indexOf: number[][], neighborLists: numbe
     }
   }
 
-  const solution = backSubstitute(matrix, pivots)
+  const solution = minimumPressSolution(matrix, pivots)
   const presses = initBoard(config)
 
   for (let row = 0; row < config.rows; row++) {
@@ -47,7 +47,7 @@ const solve = (board: Board, config: Config): Presses => {
 
   for (let row = 0; row < config.rows; row++) {
     for (let column = 0; column < config.cols; column++) {
-      if (config.mask[row][column]) indexOf[row][column] = nextIndex++
+      if (config.mask[row][column] || config.pressRemoved) indexOf[row][column] = nextIndex++
     }
   }
 

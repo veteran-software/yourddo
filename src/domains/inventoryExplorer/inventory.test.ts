@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TroveSnapshot } from '../gearPlanner/trove'
+import { troveCharacterNames, TroveSnapshot } from '../gearPlanner/trove'
 import { filterInventory, inventoryEntries } from './inventory'
 
 describe('Inventory Explorer', () => {
@@ -8,10 +8,24 @@ describe('Inventory Explorer', () => {
     inventory.set('item', ['Robin (Main) (Bank · Vault)', 'Robin (Inventory', 'Robin ()', 'Equipped'])
     expect(inventoryEntries(inventory)[0].rows.map((row) => row.storage)).toEqual([
       'Bank',
-      'Unknown',
-      'Unknown',
+      'Other locations',
+      'Other locations',
       'Equipped'
     ])
+  })
+
+  it('filters character and shared bank tabs whose names contain parentheses', () => {
+    const inventory = new TroveSnapshot()
+    inventory.record('Gem', 'Robin (Main) (Bank · Gear (Raid))', 'Robin (Main)', 2, 'BtC')
+    inventory.record('Gem', 'Shared Bank · Gear (Raid)', '', 3, 'BtA')
+    inventory.set('old gem', ['Shared Crafting Bank · Gear (Raid)', 'Finch (Alt) (Bank · Gear (Raid))'])
+    expect(troveCharacterNames(inventory)).toEqual(['Finch (Alt)', 'Robin (Main)'])
+    const entries = inventoryEntries(inventory)
+    expect(entries.find((entry) => entry.id === 'old gem')?.rows.map((r) => r.character)).toEqual(['', 'Finch (Alt)'])
+    const filters = { query: 'gem', character: null, binding: null }
+    expect(filterInventory(entries, { ...filters, storage: 'Bank' })[0].total).toBe(2)
+    expect(filterInventory(entries, { ...filters, storage: 'Shared Bank' })[0].total).toBe(3)
+    expect(filterInventory(entries, { ...filters, storage: 'Other locations' })).toEqual([])
   })
 
   it('totals the visible stock and leaves earlier imports with unknown quantities', () => {

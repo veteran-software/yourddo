@@ -1,3 +1,4 @@
+import { createCraftingSelection } from '../../shared/layout/craftingSession'
 import IngredientLabel from '../../shared/items/IngredientLabel'
 import { keyedEntries } from '../../shared/ui/keyedEntries'
 import {
@@ -41,10 +42,14 @@ function signedModifier(value: string | number) {
   return /^\d/.test(text) ? '+' + text : text
 }
 
+const useTier = createCraftingSelection<RecipeTier>(() => 'Heroic')
+const useCategory = createCraftingSelection(() => '')
+const useRecipe = createCraftingSelection<string | null>(() => null)
+
 const NearlyCompletePage = () => {
-  const [tier, setTier] = useState<RecipeTier>('Heroic')
-  const [category, setCategory] = useState('')
-  const [selectedName, setSelectedName] = useState<string | null>(null)
+  const [tier, setTier] = useTier()
+  const [chosenCategory, setCategory] = useCategory()
+  const [selectedName, setSelectedName] = useRecipe()
   const [recipesState, setRecipesState] = useState<RecipesState>({ status: 'loading' })
   const [itemsState, setItemsState] = useState<ItemsState>({ status: 'loading' })
   const [recipeLoadAttempt, setRecipeLoadAttempt] = useState(0)
@@ -52,6 +57,7 @@ const NearlyCompletePage = () => {
 
   const recipeDataset = useMemo(() => (recipesState.status === 'loaded' ? recipesState.recipes : []), [recipesState])
   const categories = useMemo(() => getRecipeCategories(recipeDataset, tier), [recipeDataset, tier])
+  const category = categories.includes(chosenCategory) ? chosenCategory : (categories[0] ?? '')
   const recipes = useMemo(() => getRecipes(recipeDataset, tier, category), [category, recipeDataset, tier])
   const selectedRecipe = recipes.find((recipe) => recipe.name === selectedName)
   const eligibleItems = useMemo(() => {
@@ -72,8 +78,6 @@ const NearlyCompletePage = () => {
         if (!active) return
 
         setRecipesState({ status: 'loaded', recipes: loadedRecipes })
-        setCategory(getRecipeCategories(loadedRecipes, 'Heroic')[0] ?? '')
-        setSelectedName(null)
       })
       .catch((cause: unknown) => {
         if (!active) return
@@ -239,7 +243,7 @@ const NearlyCompletePage = () => {
                 label='Completed Property'
                 placeholder='Select a property…'
                 data={recipes.map((recipe) => recipe.name)}
-                value={selectedName}
+                value={selectedRecipe?.name ?? null}
                 onChange={setSelectedName}
                 searchable
                 clearable

@@ -2,6 +2,7 @@
 
 import { MantineProvider } from '@mantine/core'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import LZString from 'lz-string'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,8 +10,12 @@ import { loadEssenceCraftingData, validateEssenceCraftingDataset } from './data.
 import { getAvailableEquipmentSlots } from './equipment.ts'
 import EssenceCraftingPage from './EssenceCraftingPage.tsx'
 import { decodeEssenceCraftingPermalink, encodeEssenceCraftingPermalink } from './permalink.ts'
-import { ESSENCE_CRAFTING_SESSION_STORAGE_KEY, loadEssenceCraftingPlan } from './plannerStorage.ts'
-import { formatEssencePlanJsonBackup, readEssencePlanBackup } from './planExport.ts'
+import {
+  ESSENCE_CRAFTING_SESSION_STORAGE_KEY,
+  saveEssenceCraftingPlan,
+  loadEssenceCraftingPlan
+} from './plannerStorage.ts'
+import { formatEssencePlanDiscordMarkdown, formatEssencePlanJsonBackup, readEssencePlanBackup } from './planExport.ts'
 import { hydrateEssencePlan } from './plannerTransitions.ts'
 import { createEssenceCraftingTestPayload } from './test-fixture.ts'
 
@@ -161,6 +166,20 @@ afterAll(() => {
 })
 
 describe('EssenceCraftingPage', () => {
+  it.each(['{broken', '{"version":2}'])('preserves an unreadable save until explicitly replaced (%s)', async (raw) => {
+    sessionStorage.setItem(ESSENCE_CRAFTING_SESSION_STORAGE_KEY, raw)
+    renderPage()
+    const replace = await screen.findByRole('button', { name: 'Replace saved copy with current plan' })
+    await activateSlot(userEvent.setup(), 'Helmet')
+    expect(sessionStorage.getItem(ESSENCE_CRAFTING_SESSION_STORAGE_KEY)).toBe(raw)
+    fireEvent.click(replace)
+    await waitFor(() => {
+      expect(JSON.parse(sessionStorage.getItem(ESSENCE_CRAFTING_SESSION_STORAGE_KEY) ?? 'null')).toMatchObject({
+        version: 1,
+        activeSlotIds: ['helmet']
+      })
+    })
+  })
   it('undoes and redoes affix edits and keeps a readable History tool after reloading', async () => {
     const user = userEvent.setup()
     renderPage()
@@ -187,7 +206,18 @@ describe('EssenceCraftingPage', () => {
 
   it('warns when storage is unavailable and clears the warning after a successful retry', async () => {
     const user = userEvent.setup()
-    renderPage()
+    const router = createMemoryRouter(
+      [
+        { path: '/planner', element: <EssenceCraftingPage /> },
+        { path: '*', element: <p>Another page</p> }
+      ],
+      { initialEntries: ['/before', '/planner', '/after'], initialIndex: 1 }
+    )
+    render(
+      <MantineProvider env='test'>
+        <RouterProvider router={router} />
+      </MantineProvider>
+    )
     await screen.findByRole('combobox', { name: 'Master ML' })
     const storageWrite = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('Storage is full')
@@ -198,10 +228,23 @@ describe('EssenceCraftingPage', () => {
       const beforeUnload = new Event('beforeunload', { cancelable: true })
       fireEvent(window, beforeUnload)
       expect(beforeUnload.defaultPrevented).toBe(true)
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      try {
+        for (const direction of [-1, 1]) {
+          await act(() => router.navigate(direction))
+          expect(screen.getByTestId('planned-item-main-hand')).toBeTruthy()
+          expect(router.state.location.pathname).toBe('/planner')
+        }
+        expect(confirm).toHaveBeenCalledTimes(2)
+      } finally {
+        confirm.mockRestore()
+      }
       storageWrite.mockRestore()
       await user.click(screen.getByRole('button', { name: 'Retry save' }))
       expect(screen.queryByText('Plan changes are unsaved')).toBeNull()
       expect(sessionStorage.getItem('yourddo:essence-crafting:edit-history:v1')).toContain('Added Main Hand')
+      await act(() => router.navigate(-1))
+      expect(router.state.location.pathname).toBe('/before')
     } finally {
       storageWrite.mockRestore()
     }
@@ -376,6 +419,25 @@ describe('EssenceCraftingPage', () => {
       plan
     })
     expect(readEssencePlanBackup(data, formatEssencePlanJsonBackup(data, plan, 'bound')).plan).toEqual(plan)
+  })
+
+  it('keeps internal ingredient and category keys out of shard details when labels are missing', async () => {
+    const user = userEvent.setup()
+    const data = createPageData()
+    const extra = data.enhancements.find(e => e.displayName === 'Main Hand Extra')
+    if (!extra) throw Error('Missing extra-affix fixture')
+    const broken = { ...data, indexes: { ...data.indexes, ingredientById: new Map() },
+      enhancements: data.enhancements.map(e => e === extra ? { ...extra,
+        placements: [{ position: 'extra' as const, itemCategoryIds: ['weapon', 'retired-category-key'] }]
+      } : e) }
+    vi.mocked(loadEssenceCraftingData).mockResolvedValue(broken)
+    renderPage()
+    await user.click(await screen.findByRole('tab', { name: 'Master Shard Lookup' }))
+    const lookup = screen.getByRole('tabpanel', { name: 'Master Shard Lookup' })
+    await user.type(within(lookup).getByRole('textbox', { name: 'Shard or effect' }), 'Main Hand Extra')
+    expect(lookup.textContent).toContain('extra-affix mark')
+    expect(lookup.textContent).toContain('Ingredient name missing from this recipe')
+    expect(lookup.textContent).not.toMatch(/ingredient-mark|ingredient-essence|retired-category-key/)
   })
 
   it('discloses the item level and mark changes needed to apply a shard', async () => {
@@ -587,6 +649,26 @@ describe('EssenceCraftingPage', () => {
     expect(getSelect('Suffix for Main Hand').value).toBe('')
   })
 
+  it.each([true, false])('preserves the current plan until the shared link is accepted (accept=%s)', async (accept) => {
+    const data = createPageData()
+    const current = hydrateEssencePlan(data, {
+      masterMinimumLevel: 2,
+      activeSlotIds: ['main-hand'],
+      itemsBySlotId: {},
+      collapsedSlotIds: []
+    })
+    const incoming = { ...current, masterMinimumLevel: 1 }
+    saveEssenceCraftingPlan(current)
+    window.history.replaceState({}, '', '/essence-crafting?cc=' + encodeEssenceCraftingPermalink(data, incoming))
+    renderPage()
+    const modal = await screen.findByRole('dialog', { name: 'Open shared crafting plan?' })
+    expect(loadEssenceCraftingPlan(data).plan.masterMinimumLevel).toBe(2)
+    await userEvent.click(
+      within(modal).getByRole('button', { name: accept ? 'Open shared plan' : 'Keep current plan' })
+    )
+    expect(loadEssenceCraftingPlan(data).plan.masterMinimumLevel).toBe(accept ? 1 : 2)
+    expect(window.location.search).toBe('')
+  })
   it('keeps the existing plan and cc parameter when a permalink is invalid', async () => {
     sessionStorage.setItem(
       ESSENCE_CRAFTING_SESSION_STORAGE_KEY,
@@ -641,6 +723,59 @@ describe('EssenceCraftingPage', () => {
 
     const recipes = await openRecipes(user)
     expect(within(recipes).getByRole<HTMLInputElement>('radio', { name: 'Unbound' }).checked).toBe(true)
+  })
+
+  it('copies a long Discord plan in complete, size-limited messages', async () => {
+    const payload = createEssenceCraftingTestPayload()
+    payload.ingredients[0].displayName = 'Magic Item Essence '.repeat(60).trim()
+    const data = validateEssenceCraftingDataset(payload)
+    vi.mocked(loadEssenceCraftingData).mockResolvedValue(data)
+    const user = userEvent.setup()
+    renderPage()
+    await activateSlot(user, 'Main Hand')
+    const tool = within(await openTool(user, 'Sharing'))
+    const select = tool.getByLabelText<HTMLSelectElement>('Discord message')
+    expect(select.options.length).toBeGreaterThan(1)
+    const messages = []
+    for (const option of select.options) {
+      await user.selectOptions(select, option)
+      await user.click(tool.getByRole('button', { name: 'Copy Discord message ' + String(option.index + 1) }))
+      const message = await navigator.clipboard.readText()
+      expect(message.length).toBeLessThanOrEqual(2000)
+      messages.push(message)
+    }
+    const plan = hydrateEssencePlan(data, { activeSlotIds: ['main-hand'] })
+    expect(messages.join('\n\n')).toBe(formatEssencePlanDiscordMarkdown(data, plan, 'bound'))
+  })
+
+  it('undoes and redoes binding independently of the previous equipment edit', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await activateSlot(user, 'Helmet')
+    await user.click(within(await openRecipes(user)).getByText('Unbound', { exact: true }))
+    await user.keyboard('{Escape}')
+    for (const [action, binding] of [['Undo', 'Bound'], ['Redo', 'Unbound'], ['Undo', 'Bound']]) {
+      await user.click(screen.getByRole('button', { name: action + ' plan edit' }))
+      expect(screen.getByTestId('planned-item-helmet')).toBeTruthy()
+      expect(within(await openRecipes(user)).getByRole<HTMLInputElement>('radio', { name: binding }).checked).toBe(true)
+      await user.keyboard('{Escape}')
+    }
+    await user.click(screen.getByRole('button', { name: 'Undo plan edit' }))
+    expect(screen.queryByTestId('planned-item-helmet')).toBeNull()
+  })
+
+  it('persists changes to recipe binding across reloads without editing equipment', async () => {
+    const user = userEvent.setup()
+    let page = renderPage()
+    for (const binding of ['Unbound', 'Bound']) {
+      const recipes = await openRecipes(user)
+      await user.click(within(recipes).getByText(binding, { exact: true }))
+      page.unmount()
+      page = renderPage()
+      const restored = await openRecipes(user)
+      expect(within(restored).getByRole<HTMLInputElement>('radio', { name: binding }).checked).toBe(true)
+      await user.keyboard('{Escape}')
+    }
   })
 
   it('renders every supported equipment slot in a responsive main-workspace selector', async () => {

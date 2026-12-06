@@ -93,21 +93,12 @@ function shelfEntries(saved: string[]) {
   })
 }
 
-async function readActiveSetupName() {
-  try {
-    const { GEAR_PLANNER_STORAGE_KEY, parsePersistedGearPlannerState } = await import('../gearPlanner/plannerStorage')
-    const saved = parsePersistedGearPlannerState(JSON.parse(localStorage.getItem(GEAR_PLANNER_STORAGE_KEY) ?? 'null'))
-    return saved.setups.find((s) => s.id === saved.activeSetupId)?.name
-  } catch {
-    return undefined
-  }
-}
 function ContinueLink({ tool, setup }: Readonly<{ tool: { path: string; label: string }; setup?: string }>) {
   return (
     <Anchor className={styles.continueLink} component={Link} to={tool.path}>
       <span>
         Continue {tool.label}
-        {setup && (
+        {tool.path === '/gear-planner' && setup && (
           <Text component='span' display='block' size='sm' c='dimmed'>
             {setup}
           </Text>
@@ -120,22 +111,60 @@ function ContinueLink({ tool, setup }: Readonly<{ tool: { path: string; label: s
 export default function HomePage() {
   const [pins, setPins] = useState(() => readShelf(pinsKey))
   const [recent, setRecent] = useState(() => readShelf(recentsKey))
+  useEffect(() => {
+    function refresh(event: StorageEvent) {
+      if (event.storageArea !== localStorage) return
+      if (event.key === pinsKey || event.key === null) setPins(readShelf(pinsKey))
+      if (event.key === recentsKey || event.key === null) setRecent(readShelf(recentsKey))
+    }
+    window.addEventListener('storage', refresh)
+    return () => {
+      window.removeEventListener('storage', refresh)
+    }
+  }, [])
+  function editPins(change: (current: string[]) => string[]) {
+    const commit = () => {
+      const next = change(readShelf(pinsKey))
+      if (writeShelf(pinsKey, next)) setPins(next)
+      else setPins(change)
+    }
+    if (navigator.locks)
+      void navigator.locks.request(pinsKey, commit).catch(() => {
+        setPins(change)
+      })
+    else commit()
+  }
   function togglePin(id: string) {
-    const next = pins.includes(id) ? pins.filter((pin) => pin !== id) : [id, ...pins]
-    setPins(next)
-    writeShelf(pinsKey, next)
+    const remove = pins.includes(id)
+    editPins((current) => {
+      const others = current.filter((pin) => pin !== id)
+      return remove ? others : [id, ...others]
+    })
   }
   const recentTools = shelfEntries(recent)
   const latest = recentTools[0]
   const [setup, setSetup] = useState<string>()
   useEffect(() => {
     if (latest?.path !== '/gear-planner') return
-    let active = true
-    void readActiveSetupName().then((name) => {
-      if (active) setSetup(name)
+    const controller = new AbortController()
+    void import('../gearPlanner/plannerStorage').then(({ GEAR_PLANNER_STORAGE_KEY, parsePersistedGearPlannerState }) => {
+      if (controller.signal.aborted) return
+      function refresh(event?: StorageEvent) {
+        if (event && (event.storageArea !== localStorage || (event.key !== null && event.key !== GEAR_PLANNER_STORAGE_KEY))) return
+        try {
+          const saved = parsePersistedGearPlannerState(JSON.parse(localStorage.getItem(GEAR_PLANNER_STORAGE_KEY) ?? 'null'))
+          setSetup(saved.setups.find((s) => s.id === saved.activeSetupId)?.name)
+        } catch {
+          setSetup(undefined)
+        }
+      }
+      window.addEventListener('storage', refresh, { signal: controller.signal })
+      refresh()
+    }).catch(() => {
+      if (!controller.signal.aborted) setSetup(undefined)
     })
     return () => {
-      active = false
+      controller.abort()
     }
   }, [latest?.path])
   return (
@@ -209,8 +238,10 @@ export default function HomePage() {
                       size='compact-xs'
                       aria-label={'Clear ' + label.toLowerCase()}
                       onClick={() => {
-                        ;(i ? setRecent : setPins)([])
-                        writeShelf(i ? recentsKey : pinsKey, [])
+                        if (i) {
+                          setRecent([])
+                          writeShelf(recentsKey, [])
+                        } else editPins(() => [])
                       }}
                     >
                       Clear

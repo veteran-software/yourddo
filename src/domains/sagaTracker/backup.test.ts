@@ -33,7 +33,7 @@ describe('Saga Tracker backups', () => {
         questDoneAt: { [oldQuestId]: 10, ...(both ? { [currentQuestId]: 30 } : {}) },
         turnedInAt: { [legacyId]: 5, ...(both ? { [currentId]: 0 } : {}) }
       }
-      const progress = parseBackup(backup, definitions, definitionQuests)
+      const { progress } = parseBackup(backup, definitions, definitionQuests)
       expect(progress.sagaStatus).toEqual({ [currentId]: { completed: !both, turnedIn: !both } })
       expect(progress.turnedInAt).toEqual({ [currentId]: both ? 0 : 5 })
       expect(progress.questDoneAt).toEqual({ [currentQuestId]: both ? 30 : 10 })
@@ -78,18 +78,22 @@ describe('Saga Tracker backups', () => {
         sagas,
         quests
       )
-    ).toEqual({
-      sagaStatus: {
-        first: { completed: true, turnedIn: false },
-        second: { completed: false, turnedIn: false }
-      },
-      questDoneAt: { quest: 10 },
-      turnedInAt: { first: 5 }
+    ).toMatchObject({
+      matched: 3,
+      total: 6,
+      progress: {
+        sagaStatus: {
+          first: { completed: true, turnedIn: false },
+          second: { completed: false, turnedIn: false }
+        },
+        questDoneAt: { quest: 10 },
+        turnedInAt: { first: 5 }
+      }
     })
   })
 
   it('round-trips the start of a run separately from its turn-in cutoff', () => {
-    const progress = parseBackup(
+    const { progress } = parseBackup(
       {
         ...valid,
         items: [{ id: 'first', completed: false, turnedIn: true, runStartedAt: 3 }]
@@ -122,7 +126,7 @@ describe('Saga Tracker backups', () => {
   })
 
   it('handles duplicate saga IDs deterministically with the last record winning', () => {
-    const result = parseBackup(
+    const { progress: result } = parseBackup(
       {
         ...valid,
         items: [

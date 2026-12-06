@@ -140,7 +140,7 @@ export default function LoadoutComparison({
               </thead>
               <tbody>
                 {visible.map((r) => (
-                  <tr key={r.label}>
+                  <tr key={r.key}>
                     <th scope='row'>{r.label}</th>
                     <td>{r.before}</td>
                     <td>{r.after}</td>

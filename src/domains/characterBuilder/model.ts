@@ -48,6 +48,7 @@ export const firstLife = (): CreationInputs => ({
 })
 export interface Build {
   version: 1
+  plannedLevel?: number
   name: string
   raceId: number | null
   iconicId: number | null
@@ -85,8 +86,11 @@ export type TreeSelection = Partial<
   Pick<Build, 'classTrees' | 'universalTrees' | 'destinySlots' | 'unlocks' | 'unlockedDestinyCount'>
 >
 export const newLevel = (classId: number | null = null): Level => ({ classId, decisions: [] })
-export const lastPlannedLevel = (levels: Level[]) =>
-  levels.findLastIndex((level) => level.classId !== null || level.decisions.length > 0) + 1
+export const lastPlannedLevel = ({ levels, plannedLevel = 0 }: Pick<Build, 'levels' | 'plannedLevel'>) =>
+  Math.max(
+    Math.min(plannedLevel, levels.length),
+    levels.findLastIndex((level) => level.classId !== null || level.decisions.length > 0) + 1
+  )
 export const newBuild = (): Build => ({
   version: 1,
   name: 'My character',
@@ -148,6 +152,7 @@ export function parseBuild(raw: string): Build {
   }
   if (
     b?.version !== 1 ||
+    (b.plannedLevel !== undefined && (!integer(b.plannedLevel) || b.plannedLevel < 1 || b.plannedLevel > lastLevel)) ||
     [b.sheetArmorId, b.sheetShieldId, b.negativeLevels, b.loadDexCap, b.bodyArmorBonus].some(
       (v) => v !== undefined && !integer(v)
     ) ||
@@ -223,4 +228,8 @@ export function ownedAbilityTome(b: Build, ability: string) {
 export function effectiveTome(owned: number, level: number) {
   const thresholds = [1, 1, 3, 7, 11, 15, 19, 22]
   return Math.min(owned, thresholds.filter((required) => level >= required).length)
+}
+
+export function trainedCharacterLevel(s: { level: number; trainedClassByLevel: ReadonlyMap<number, number> }) {
+  return s.trainedClassByLevel.size === 20 ? s.level : s.trainedClassByLevel.size
 }

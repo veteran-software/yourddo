@@ -1,3 +1,4 @@
+import { getSagaCompletionState, groupQuestsBySaga, toggleQuest } from './logic'
 import { createStore, getMany, setMany } from 'idb-keyval'
 import {
   canonicalQuestId,
@@ -140,7 +141,8 @@ export const requestPersistentStorage = async (): Promise<void> => {
 export const loadProgress = async (
   sagas: readonly SagaDefinition[],
   quests: readonly QuestDefinition[],
-  driver: StorageDriver = defaultDriver
+  driver: StorageDriver = defaultDriver,
+  requestPersistence = true
 ): Promise<LoadProgressResult> => {
   const pending = safeLocalRead(PENDING_PROGRESS_KEY)
   if (
@@ -158,7 +160,7 @@ export const loadProgress = async (
     }
   }
 
-  await requestPersistentStorage()
+  if (requestPersistence) await requestPersistentStorage()
   let idbValues: unknown[]
   let storageAvailable = true
   try {
@@ -182,7 +184,7 @@ export const loadProgress = async (
     Object.keys(questDoneAt ?? {}).some((id) => canonicalQuestId(id) !== id) ||
     Object.keys(turnedInAt ?? {}).some((id) => canonicalSagaId(id) !== id)
   if (restoredLocal || hasLegacyIds) {
-    const saved = await saveProgress(sagas, progress, driver)
+    const saved = await writeProgress(sagas, progress, driver)
     storageAvailable = storageAvailable && saved
   }
   return { progress, storageAvailable }
@@ -191,7 +193,7 @@ export const loadProgress = async (
 export const progressItems = (sagas: readonly SagaDefinition[], sagaStatus: Readonly<SagaStatusMap>) =>
   sagas.map(({ id }) => ({ id, ...(sagaStatus[id] ?? { completed: false, turnedIn: false }) }))
 
-export const saveProgress = async (
+const writeProgress = async (
   sagas: readonly SagaDefinition[],
   progress: SagaTrackerProgress,
   driver: StorageDriver = defaultDriver
@@ -228,6 +230,82 @@ export const saveProgress = async (
     // IndexedDB has committed even if localStorage cannot be accessed to clear the snapshot.
   }
   return true
+}
+
+function mergeEdits<T>(before: Record<string, T>, after: Record<string, T>, stored: Record<string, T>) {
+  const merged = new Map(Object.entries(stored))
+  for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (JSON.stringify(before[id]) === JSON.stringify(after[id])) continue
+    if (Object.hasOwn(after, id)) merged.set(id, after[id])
+    else merged.delete(id)
+  }
+  return Object.fromEntries(merged)
+}
+
+function sameRun(left: SagaTrackerProgress, right: SagaTrackerProgress, id: string) {
+  return left.sagaStatus[id]?.turnedIn === right.sagaStatus[id]?.turnedIn &&
+    left.sagaStatus[id]?.runStartedAt === right.sagaStatus[id]?.runStartedAt &&
+    left.turnedInAt[id] === right.turnedInAt[id]
+}
+
+function mergeQuestCompletions(
+  before: TimestampMap,
+  after: TimestampMap,
+  latest: TimestampMap,
+  onConflict?: (id: string, stored: number | undefined) => void
+) {
+  let questDoneAt = mergeEdits(before, after, latest)
+  for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const previous = before[id]
+    const next = after[id]
+    const stored = latest[id]
+    if (next === previous || stored === previous || stored === next) continue
+    // Undo only the completion originally seen. Concurrent completions keep the latest time.
+    if (next === undefined || (previous !== undefined && next < previous) || (stored !== undefined && stored > next)) {
+      questDoneAt = toggleQuest(questDoneAt, id, stored !== undefined, stored ?? 0)
+      onConflict?.(id, stored)
+    }
+  }
+  return questDoneAt
+}
+
+export function saveProgress(
+  sagas: readonly SagaDefinition[],
+  progress: SagaTrackerProgress,
+  driver: StorageDriver = defaultDriver,
+  edit?: {
+    before: SagaTrackerProgress
+    quests: readonly QuestDefinition[]
+    onRunConflict?: (id: string, stored: SagaStatus | undefined, cutoff: number | undefined) => void
+    onQuestConflict?: (id: string, stored: number | undefined) => void
+  }
+) {
+  async function commit() {
+    if (!edit) return writeProgress(sagas, progress, driver)
+    const { before, quests } = edit
+    const { progress: latest } = await loadProgress(sagas, quests, driver, false)
+    const questDoneAt = mergeQuestCompletions(before.questDoneAt, progress.questDoneAt, latest.questDoneAt, edit.onQuestConflict)
+    const turnedInAt: TimestampMap = {}
+    const sagaStatus = { ...latest.sagaStatus }
+    const grouped = groupQuestsBySaga(sagas, quests)
+    for (const { id } of sagas) {
+      const previous = before.sagaStatus[id]
+      const next = progress.sagaStatus[id]
+      const runEdited = !sameRun(before, progress, id)
+      const conflict = runEdited && !sameRun(before, latest, id) && !sameRun(progress, latest, id)
+      if (conflict) edit.onRunConflict?.(id, latest.sagaStatus[id], latest.turnedInAt[id])
+      const run = runEdited && !conflict ? progress : latest
+      const cutoff = run.turnedInAt[id]
+      if (cutoff !== undefined) turnedInAt[id] = cutoff
+      const manualStatus = previous?.completed === next?.completed ? latest.sagaStatus[id] : next
+      const completed = grouped[id].length
+        ? getSagaCompletionState(id, grouped[id], questDoneAt, turnedInAt) === 'complete'
+        : (manualStatus?.completed ?? false)
+      sagaStatus[id] = { turnedIn: false, ...run.sagaStatus[id], completed }
+    }
+    return writeProgress(sagas, { questDoneAt, sagaStatus, turnedInAt }, driver)
+  }
+  return navigator.locks ? navigator.locks.request(LOCAL_ITEMS_KEY, commit) : commit()
 }
 
 export const readActiveTab = (): 'heroic' | 'epic' | 'legendary' => {

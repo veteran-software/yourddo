@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { newBuild } from '../characterBuilder/model'
 import { TroveProvider } from './components/TroveInventory'
 import userEvent from '@testing-library/user-event'
 import { MantineProvider } from '@mantine/core'
@@ -22,15 +23,27 @@ import {
 } from './gearPlanner.types.ts'
 import { findSlotReplacements, shortlistReplacements } from './slotUpgrades'
 import { searchUpgradePaths, type PathRequest } from './upgradePaths'
-import { loadoutSnapshot } from './loadoutComparison'
+import { comparisonRows, loadoutSnapshot } from './loadoutComparison'
 import { gearPlannerPermalink } from './sharing'
-import { createGearPlannerSetup } from './setups'
+import { createDefaultGearPlannerState, createGearPlannerSetup } from './setups'
+import BuildDataChangesTool from './tools/BuildDataChangesTool'
 import GearPlannerPage from './GearPlannerPage.tsx'
 import { readTroveInventory, serializeTroveInventory, troveStorageKey, TroveSnapshot } from './trove'
 import { pendingTroveEquippedKey } from './troveV5'
 import { createGearPlannerExport, GEAR_PLANNER_STORAGE_KEY, parsePersistedGearPlannerState } from './plannerStorage.ts'
 import { createGearPlannerReforgingData, emptyGearPlannerReforgingData } from './reforging.ts'
 import type { ReforgingEntry } from '../nearlyFinished/nearlyFinished.types.ts'
+
+it('distinguishes catalog refreshes within one game release without exposing revision IDs', () => {
+  const revision = { gameVersion: '82.1.0', dataVersion: 1796264686 }
+  const sections = { Stats: [], Equipment: [], Augments: [], 'Set tiers': [] }
+  render(<MantineProvider env='test'><BuildDataChangesTool hasGear revision={revision} report={{ key: 'test',
+    comparison: { before: { revision: { ...revision, dataVersion: 1796264000 }, sections }, after: { revision, sections } }
+  }} /></MantineProvider>)
+  expect(screen.getByText('Previous catalog · U82.1.0')).toBeTruthy()
+  expect(screen.getByText('Current catalog · U82.1.0')).toBeTruthy()
+  expect(document.body.textContent).not.toContain('1796264')
+})
 
 const essenceData = validateEssenceCraftingDataset(createEssenceCraftingTestPayload())
 
@@ -220,7 +233,9 @@ describe('GearPlannerPage', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Clear setup…' }))
     confirm = await screen.findByRole('dialog', { name: 'Clear setup?' })
     fireEvent.click(within(confirm).getByRole('button', { name: 'Clear setup' }))
-    expect(localStorage.getItem('yourddo:gear-planner:edit-history:v1')).toBeNull()
+    await waitFor(() => {
+      expect(localStorage.getItem('yourddo:gear-planner:edit-history:v1')).toBeNull()
+    })
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo plan edit' }).disabled).toBe(true)
   })
 
@@ -248,11 +263,44 @@ describe('GearPlannerPage', () => {
     expect(checkbox.checked).toBe(false)
   })
 
+  it('labels same-level gear changes with a distinguishing published effect or value', () => {
+    const name = "Epic Treasure Hunter's Spyglass"
+    const gear = (id: string, effect: string, modifier: number) => {
+      const setup = createGearPlannerSetup('test', 'Test')
+      setup.equipment.Trinket = item(id, 'Trinket', name, 20, [{ name: 'True Seeing' }, { name: effect, modifier }])
+      return loadoutSnapshot(setup, 'Character', data, essenceData).Gear
+    }
+    const repair = gear('one', 'Repair', 5)
+    for (const [effect, value] of [['Use Magic Device', 5], ['Repair', 7]] as const) {
+      expect(comparisonRows(repair, gear('two', effect, value))[0]).toMatchObject({
+        before: name + ' · Repair 5', after: name + ' · ' + effect + ' ' + String(value), changed: true
+      })
+    }
+    expect(comparisonRows(repair, repair)[0]).toMatchObject({ before: name, after: name, changed: false })
+  })
+
+  it('distinguishes level variants and preserves unchanged gear in milestone comparisons', () => {
+    const name = 'Ring of the Stalker'
+    const snapshot = (id: string, ml: number) => {
+      const setup = createGearPlannerSetup('test', 'Test')
+      setup.equipment['First Finger'] = item(id, 'First Finger', name, ml)
+      return loadoutSnapshot(setup, 'Character', data, essenceData).Gear
+    }
+    const early = snapshot('low', 3)
+    expect(comparisonRows(early, snapshot('high', 15))).toMatchObject([
+      { changed: true, before: name + ' (ML 3)', after: name + ' (ML 15)' }
+    ])
+    expect(comparisonRows(early, snapshot('low', 3))[0].changed).toBe(false)
+    expect(comparisonRows(early, snapshot('different-id', 3))[0].changed).toBe(true)
+  })
+
   it('links saved setups in level order and opens a milestone setup', async () => {
-    const earlyHelm = item('early-helm', 'Head', 'Early Helm')
+    const earlyHelm = item('early-helm', 'Head', 'Early Helm', 1, [], [], [{ augmentType: 'Blue' }])
+    const diamond = { name: 'Balance Diamond', augmentType: 'Colorless', minLevel: 28, effectsAdded: [], source: { id: 123 } }
     const laterHelm = item('later-helm', 'Head', 'Later Helm', 25)
     const early = createGearPlannerSetup('default', 'Early build')
     early.equipment.Head = earlyHelm
+    early.slottedAugments = { [earlyHelm.id]: { 0: diamond } }
     const later = createGearPlannerSetup('later', 'Later build')
     later.equipment.Head = laterHelm
     localStorage.setItem(
@@ -264,7 +312,7 @@ describe('GearPlannerPage', () => {
         })
       )
     )
-    await renderReadyPage(dataWithItems([earlyHelm, laterHelm]))
+    await renderReadyPage(dataWithItems([earlyHelm, laterHelm], [diamond]))
     fireEvent.click(screen.getByRole('button', { name: 'Level milestones' }))
     const add = () => fireEvent.click(screen.getByRole('button', { name: 'Add milestone' }))
     const level = screen.getByRole('textbox', { name: 'Character level' })
@@ -274,7 +322,9 @@ describe('GearPlannerPage', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Later build' }))
     fireEvent.change(level, { target: { value: '20' } })
     add()
-    expect(screen.getByRole('button', { name: /Level 10 · Early build/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Level 10 · Early build/ }))
+    expect(screen.getByText('Early Helm (ML 28)')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Level 10 · Early build/ }))
     fireEvent.click(screen.getByRole('button', { name: /Level 20 · Later build/ }))
     expect(await screen.findByText('Early Helm → Later Helm')).toBeTruthy()
     expect(screen.getByText('Later Helm (ML 25)')).toBeTruthy()
@@ -343,6 +393,98 @@ describe('GearPlannerPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back to results' }))
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Search items' }).value).toBe('concentration')
     expect(screen.queryByRole('button', { name: 'Equip Plain Goggles in Eyes' })).toBeNull()
+  })
+
+  it('lists each ring record once and equips it on either finger from the same search', async () => {
+    const rings = [1, 2].flatMap((catalogId) => (['First Finger', 'Second Finger'] as const).map((slot) => {
+      const ring = item(String(catalogId) + slot, slot, 'Deathwarden', 10, [{ name: 'Deathblock' }], ['Mists'])
+      return { ...ring, source: { ...ring.source, catalogId } }
+    }))
+    await renderReadyPage(dataWithItems(rings))
+    fireEvent.click(screen.getByRole('button', { name: 'Find gear' }))
+    fireEvent.change(screen.getByLabelText('Search items'), { target: { value: 'Mists' } })
+    const browser = within(screen.getByTestId('gear-item-browser'))
+    expect(browser.getByText('2 items')).toBeTruthy()
+    expect(browser.getAllByText('Deathwarden')).toHaveLength(2)
+    expect(browser.getAllByLabelText('Deathwarden enchantments')).toHaveLength(2)
+    const first = 'Equip to First Finger: Deathwarden'
+    const second = 'Equip to Second Finger: Deathwarden'
+    fireEvent.click(browser.getAllByRole('button', { name: second })[1])
+    expect(screen.getByTestId('gear-slot-Second Finger').textContent).toContain('Deathwarden')
+    fireEvent.click(screen.getByRole('button', { name: 'Back to results' }))
+    fireEvent.click(browser.getAllByRole('button', { name: first })[0])
+    expect(screen.getByTestId('gear-slot-First Finger').textContent).toContain('Deathwarden')
+    expect(screen.getByTestId('gear-slot-Second Finger').textContent).toContain('Deathwarden')
+  })
+
+  it('hides filled destinations in Find Gear while keeping the other finger available', async () => {
+    const rings = (['First Finger', 'Second Finger'] as const).map((slot) => item(slot, slot, 'Mists Ring'))
+    const hats = [item('low', 'Head', 'Mists Helm'), item('high', 'Head', 'Mists Crown', 20)]
+    await renderReadyPage(dataWithItems([...rings, ...hats, item('neck', 'Neck', 'Mists Pendant', 20)]))
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+    click('Select Head')
+    expect(screen.queryByRole('checkbox', { name: 'Hide filled slots' })).toBeNull()
+    click('Equip Mists Helm')
+    click('Select First Finger')
+    click('Equip Mists Ring')
+    click('Find gear')
+    fireEvent.change(screen.getByLabelText('Search items'), { target: { value: 'Mists' } })
+    const browser = within(screen.getByTestId('gear-item-browser'))
+    expect(browser.getByText('4 items')).toBeTruthy()
+    const toggle = () => fireEvent.click(browser.getByRole('checkbox', { name: 'Hide filled slots' }))
+    toggle()
+    expect(browser.getByText('2 items')).toBeTruthy()
+    expect(browser.queryByText('Mists Helm')).toBeNull()
+    expect(browser.queryByRole('button', { name: 'Equip to First Finger: Mists Ring' })).toBeNull()
+    fireEvent.change(browser.getByLabelText('Maximum level'), { target: { value: '15' } })
+    click('Show 1 hidden by filters')
+    expect(browser.getByText('Mists Pendant')).toBeTruthy()
+    expect(browser.queryByText('Mists Crown')).toBeNull()
+    click('Hide filtered results')
+    click('Equip to Second Finger: Mists Ring')
+    click('Back to results')
+    expect(browser.getByText('0 items')).toBeTruthy()
+    toggle()
+    expect(browser.getByText('2 items')).toBeTruthy()
+    expect(browser.getByRole('button', { name: 'Equip to First Finger: Mists Ring' })).toBeTruthy()
+  })
+
+  it('groups dual-wield weapons, preserves hand restrictions, and hides occupied hand destinations', async () => {
+    const blades = (['Main Hand', 'Off Hand'] as const).map((slot) => {
+      const blade = item('blade-' + slot, slot, 'Practice Dagger')
+      return { ...blade, source: { ...blade.source, type: 'Dagger', catalogId: 37 } }
+    })
+    const greatsword = { ...item('greatsword', 'Main Hand', 'Practice Greatsword'), sourceFile: 'greatSword.json' }
+    const shield = item('shield', 'Off Hand', 'Practice Shield')
+    await renderReadyPage(dataWithItems([...blades, greatsword, shield]))
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+    click('Find gear')
+    fireEvent.change(screen.getByLabelText('Search items'), { target: { value: 'Practice' } })
+    const browser = within(screen.getByTestId('gear-item-browser'))
+    expect(browser.getByText('3 items')).toBeTruthy()
+    expect(browser.getAllByText('Practice Dagger')).toHaveLength(1)
+    for (const name of ['Practice Dagger', 'Practice Greatsword', 'Practice Shield']) {
+      const actions = browser.getByRole('group', { name: 'Equip options for ' + name })
+      const card = actions.closest('li')
+      expect(card?.children[1]).toBe(actions)
+      expect(within(actions).getAllByRole('button')).toHaveLength(name === 'Practice Dagger' ? 2 : 1)
+    }
+    expect(browser.getByRole('button', { name: 'Equip Practice Shield in Off Hand' })).toBeTruthy()
+    expect(browser.getByRole('button', { name: 'Equip to Off Hand: Practice Dagger' })).toBeTruthy()
+    click('Equip Practice Greatsword in Main Hand')
+    click('Back to results')
+    expect(browser.queryByRole('button', { name: 'Equip to Off Hand: Practice Dagger' })).toBeNull()
+    expect(browser.queryByText('Practice Shield')).toBeNull()
+    click('Equip to Main Hand: Practice Dagger')
+    click('Back to results')
+    fireEvent.click(browser.getByRole('checkbox', { name: 'Hide filled slots' }))
+    expect(browser.queryByRole('button', { name: 'Equip to Main Hand: Practice Dagger' })).toBeNull()
+    click('Equip to Off Hand: Practice Dagger')
+    click('Back to results')
+    expect(browser.getByText('0 items')).toBeTruthy()
+    for (const slot of ['Main Hand', 'Off Hand']) {
+      expect(screen.getByTestId('gear-slot-' + slot).textContent).toContain('Practice Dagger')
+    }
   })
 
   it('previews the level range during a drag and saves once on release', async () => {
@@ -542,16 +684,17 @@ describe('GearPlannerPage', () => {
       within(screen.getByTestId('gear-item-editor')).getByLabelText('Known in-game discrepancies').textContent
     ).toContain('30%')
     click('Find gear')
-    const equipped = () => row('Equip Test Ring in ' + ring.slot)
-    expect(equipped().getByText('Equipped')).toBeTruthy()
+    const equipped = () => row('Equip to First Finger: Test Ring')
+    const finger = (slot: string) => within(equipped().getByRole('group', { name: slot }))
+    expect(finger('First Finger').getByText('Currently equipped')).toBeTruthy()
     expect(equipped().getByText('Material · Silver (metal)')).toBeTruthy()
-    expect(row('Equip Test Ring in ' + gearPlannerSlots.secondFinger).queryByText('Equipped')).toBeNull()
+    expect(finger('Second Finger').queryByText('Currently equipped')).toBeNull()
     fireEvent.click(screen.getByRole('combobox', { name: 'Item set' }))
     fireEvent.click(screen.getByRole('option', { name: 'Winter' }))
     expect(equipped().queryByText('Set via Lost Purpose')).toBeNull()
-    const alternate = () => row('Equip Alternate Ring in ' + ring.slot)
+    const alternate = () => row('Equip to First Finger: Alternate Ring')
     expect(alternate().getByText('Replaces Test Ring · Member of Winter')).toBeTruthy()
-    expect(row('Equip Test Ring in ' + gearPlannerSlots.secondFinger).getByText('Empty slot')).toBeTruthy()
+    expect(finger('Second Finger').getByText('Empty slot')).toBeTruthy()
     fireEvent.click(alternate().getByRole('button', { name: 'Winter' }))
     fireEvent.click(screen.getByRole('combobox', { name: 'Item set' }))
     fireEvent.click(screen.getByRole('option', { name: 'Summer' }))
@@ -700,6 +843,27 @@ describe('GearPlannerPage', () => {
     expect(screen.queryByRole('list', { name: 'Drop locations' })).toBeNull()
   })
 
+  it('scopes restored ownership badges to the server in an older equipped setup', async () => {
+    const helm = item('helm', 'Head', 'Quiet Helm')
+    const stock = new TroveSnapshot()
+    stock.server = 'moonsea'
+    stock.record('Quiet Helm', 'Shared Bank', '', 1, 'BtA')
+    localStorage.setItem(troveStorageKey, serializeTroveInventory(stock, '2026-12-01T12:00:00Z'))
+    const state = createDefaultGearPlannerState()
+    const setup = createGearPlannerSetup('trove-equipped:["cormyr","finch"]:one', 'Cormyr Finch')
+    setup.equipment.Head = helm
+    const exported = createGearPlannerExport({ setups: [...state.setups, setup], activeSetupId: setup.id })
+    localStorage.setItem(GEAR_PLANNER_STORAGE_KEY, JSON.stringify(exported))
+    await renderReadyPage(dataWithItems([helm]))
+    expect(await screen.findByText(/Import Trove for cormyr to check ownership/i)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Find gear' }))
+    expect(screen.queryByText('Shared Bank')).toBeNull()
+    expect(readTroveInventory().server).toBe('moonsea')
+    fireEvent.click(screen.getByRole('tab', { name: /Default Setup/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Find gear' }))
+    expect(await screen.findByText('Shared Bank')).toBeTruthy()
+  })
+
   it('preserves Trove owners in inventory search, the equipped editor, and browser storage', async () => {
     await renderReadyPage(dataWithItems([item('helm', gearPlannerSlots.head, 'Quiet Helm')]))
     fireEvent.click(screen.getByRole('button', { name: 'Import Trove' }))
@@ -754,7 +918,7 @@ describe('GearPlannerPage', () => {
             Container: 'Equipped',
             EquipsTo: ['Head'],
             MinimumLevel: 20,
-            Effects: [{ Name: 'Mythic Head Boost +2' }],
+            Effects: [{ Name: 'Mythic Head Boost +1' }],
             AugmentSlots: [{ Name: 'Green Augment Slot', Effect: { Name: 'Topaz of Electric Resistance 10' } }]
           },
           { Name: 'Quiet Ring', Container: 'Equipped', EquipsTo: ['Finger2'] },
@@ -802,7 +966,7 @@ describe('GearPlannerPage', () => {
     const details = picker.getByText('Upgrades and augments')
     fireEvent.click(details)
     expect(details.closest('details')?.open).toBe(true)
-    expect(picker.getByText('Mythic Head Boost +2')).toBeTruthy()
+    expect(picker.getByText('Mythic Head Boost +1')).toBeTruthy()
     expect(picker.getByText('Green Augment Slot · Topaz of Electric Resistance 10')).toBeTruthy()
     expect(picker.getByRole<HTMLButtonElement>('button', { name: 'Create setups' }).disabled).toBe(true)
     fireEvent.click(picker.getByRole('checkbox', { name: 'Robin' }))
@@ -931,6 +1095,57 @@ describe('GearPlannerPage', () => {
     } finally {
       window.history.replaceState(null, '', previous)
     }
+  })
+
+  it('requires a local character choice before replacing a shared snapshot with a colliding library ID', async () => {
+    const build = newBuild()
+    build.name = 'Local Wizard'
+    build.levels[0].classId = 1879048206
+    localStorage.setItem('yourddo:character-builder:v1', JSON.stringify({
+      active: 1, nextId: 2, characters: [{ id: 1, build }]
+    }))
+    const setup = createGearPlannerSetup('link', 'Shared loadout')
+    setup.importedCharacter = {
+      sourceId: 1, name: 'Shared Fighter', classes: 'Fighter 1', level: 1, skipped: 0, modifiers: [], abilityModifiers: []
+    }
+    const url = window.location.href
+    try {
+      window.history.replaceState(null, '', gearPlannerPermalink(setup, url))
+      await renderReadyPage(data)
+      await screen.findByRole('tab', { name: 'Shared loadout' })
+      fireEvent.click(screen.getByRole('button', { name: 'Character setup' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh or change build' }))
+      const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Saved character' })
+      const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Import character' })
+      expect(select.selectedOptions[0].text).toBe('Choose a saved character')
+      expect(submit.disabled).toBe(true)
+      fireEvent.change(select, { target: { value: '1' } })
+      expect(select.selectedOptions[0].text).toContain('Local Wizard')
+      expect(submit.disabled).toBe(false)
+      expect(screen.queryByRole('button', { name: 'Refresh snapshot' })).toBeNull()
+    } finally {
+      window.history.replaceState(null, '', url)
+    }
+  })
+
+  it('requires a new character choice after library recovery reuses the snapshot ID', async () => {
+    const build = newBuild()
+    build.levels[0].classId = 1879048302
+    localStorage.setItem('yourddo:character-builder:v1', JSON.stringify({
+      generation: 'recovered', active: 2, nextId: 3, characters: [{ id: 2, build }]
+    }))
+    const state = createDefaultGearPlannerState()
+    state.setups[0].importedCharacter = {
+      sourceId: 2, name: 'Earlier Wizard', classes: 'Wizard 1', level: 1, skipped: 0, modifiers: [], abilityModifiers: []
+    }
+    localStorage.setItem(GEAR_PLANNER_STORAGE_KEY, JSON.stringify(createGearPlannerExport(state)))
+    await renderReadyPage(data)
+    fireEvent.click(screen.getByRole('button', { name: 'Character setup' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh or change build' }))
+    const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Saved character' })
+    expect(select.value).toBe('0')
+    fireEvent.change(select, { target: { value: '2' } })
+    expect(screen.getByRole('button', { name: 'Import character' })).toBeTruthy()
   })
 
   it('opens the Trove import guide and copies the path for the selected format', async () => {
@@ -1298,6 +1513,35 @@ describe('GearPlannerPage', () => {
     expect(resultOrder()).toEqual(ranked)
   })
 
+  it('recommends a Constitution augment for the actual imported HP gain', async () => {
+    const socket = item('socket', 'Head', 'Bulwark Helm', 8, [], [], [{ augmentType: 'Blue' }])
+    const effectsAdded = [{ name: 'Constitution', bonus: 'Enhancement', modifier: 1 }]
+    const source = { name: 'Diamond of Constitution +1', augmentType: 'Colorless', minLevel: 1, effectsAdded }
+    const setup = createGearPlannerSetup('a', 'Fighter')
+    setup.character.focusStats = ['Maximum Hit Points']
+    setup.importedCharacter = {
+      name: 'Fighter',
+      classes: 'Fighter 8',
+      sourceId: 1,
+      skipped: 0,
+      level: 8,
+      modifiers: [
+        { stat: 'Constitution', source: 'Base', value: 9 },
+        { stat: 'Maximum Hit Points', source: 'Base HP', value: 119 }
+      ],
+      abilityModifiers: [{ stat: 'Maximum Hit Points', ability: 'Constitution', times: 8 }]
+    }
+    setup.equipment.Head = socket
+    localStorage.setItem(
+      GEAR_PLANNER_STORAGE_KEY,
+      JSON.stringify(createGearPlannerExport({ setups: [setup], activeSetupId: 'a' }))
+    )
+    await renderReadyPage(dataWithItems([socket], [{ ...source, source }]))
+    fireEvent.click(within(screen.getByTestId('augment-slot-socket-0')).getByRole('combobox'))
+    expect(
+      within(screen.getByRole('dialog', { name: 'Blue' })).getByText('+8 Maximum Hit Points for your loadout')
+    ).toBeTruthy()
+  })
   it('projects compatible augment gains in browse results and applies them only on request', async () => {
     const jump = (modifier: number, bonus: string) => ({ name: 'Skill: Jump', modifier, bonus })
     const augment = (
@@ -1347,8 +1591,9 @@ describe('GearPlannerPage', () => {
     await renderReadyPage(catalog)
     fireEvent.click(screen.getByRole('button', { name: 'Select Head' }))
     const results = screen.getByTestId('gear-item-browser')
-    expect(within(results).getByText('With suggested augments · #1 Skill: Jump +8')).toBeTruthy()
-    expect(within(results).getByText('Blue 1 · Compatible Jump Augment')).toBeTruthy()
+    expect(within(results).getAllByText('Suggested augments')).toHaveLength(1)
+    expect(within(results).queryByText(/With suggested augments/i)).toBeNull()
+    expect(within(results).getByText('Blue 1 · Compatible Jump Augment · +7 Skill: Jump')).toBeTruthy()
     expect(within(results).queryByText(/Wrong Color|Too High|Covered Jump Augment/)).toBeNull()
     expect(
       within(results)
@@ -1356,9 +1601,17 @@ describe('GearPlannerPage', () => {
         .getAttribute('aria-label')
     ).toBe('Equip Socket Helm')
 
-    fireEvent.click(within(results).getByRole('button', { name: 'Equip with augments' }))
+    const actions = within(results).getByRole('group', { name: 'Equip options for Socket Helm' })
+    expect(actions.closest('li')?.children[1]).toBe(actions)
+    expect(within(actions).getByRole('button', { name: 'Equip Socket Helm' })).toBeTruthy()
+    fireEvent.click(within(actions).getByRole('button', { name: 'Equip with augments' }))
     expect(screen.getByTestId('gear-slot-Head').textContent).toContain('Socket Helm')
     expect(screen.getByTestId('augment-slot-socket-0').textContent).toContain(best.name)
+    fireEvent.click(screen.getByRole('button', { name: 'Select Head' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Change item' }))
+    const equippedResult = within(screen.getByRole('group', { name: 'Equip options for Socket Helm' }))
+    expect(equippedResult.queryByText('Suggested augments')).toBeNull()
+    expect(equippedResult.queryByRole('button', { name: 'Equip with augments' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Undo plan edit' }))
     expect(screen.getByTestId('gear-slot-Head').textContent).toContain('Empty')
 
@@ -1380,8 +1633,9 @@ describe('GearPlannerPage', () => {
     expect(slot.getByRole('combobox', { name: 'Blue' }).textContent).toBe(best.name)
     fireEvent.click(slot.getByRole('combobox', { name: 'Blue' }))
     expect(
-      within(screen.getByRole('dialog', { name: 'Blue' })).getByText(/Keep equipped · \+7 Skill: Jump/)
+      within(screen.getByRole('dialog', { name: 'Blue' })).getByText('No upgrade over the slotted augment for your Focus Stats.')
     ).toBeTruthy()
+    expect(within(screen.getByRole('dialog', { name: 'Blue' })).queryByText('Recommended')).toBeNull()
   })
 
   it('includes suggested sockets in upgrade projections and Trove availability', () => {
@@ -1477,6 +1731,7 @@ describe('GearPlannerPage', () => {
     const pathsFor = (option: GearPlannerAugment) => {
       const catalog = dataWithItems([helm, belt], [option])
       catalog.standardSets = new Map([
+        ['Acrobat Set', { name: 'Acrobat Set', thresholds: [{ threshold: 1, effects: [{ name: 'Dexterity', modifier: 2, bonus: 'Artifact' }] }] }],
         [
           'Jump Set',
           {
@@ -1500,7 +1755,26 @@ describe('GearPlannerPage', () => {
     expect(pathsFor(augment)).toMatchObject([{ name: 'Socket Helm', augments: [] }])
     expect(
       pathsFor({ ...augment, setBonus: [{ name: 'Another Set' }] }).map(({ augments }) => augments.length)
-    ).toEqual([0, 1])
+    ).toEqual([0])
+    expect(pathsFor({ ...augment, setBonus: [{ name: 'Acrobat Set' }] }).map(({ augments }) => augments.length))
+      .toEqual(expect.arrayContaining([0, 1]))
+  })
+
+  it('scores only usable skill changes when finding replacements', () => {
+    const key = item('key', 'Trinket', 'Skeleton Key', 7, [{ name: 'Skill: Open Lock', modifier: 7 }])
+    const gem = item('gem', 'Trinket', 'Gem', 7, [{ name: 'Jump', modifier: 3 }])
+    const setup = createGearPlannerSetup('a', 'Fighter')
+    setup.importedCharacter = { name: 'Fighter', classes: 'Fighter 7', level: 7, skipped: 0, modifiers: [], abilityModifiers: [], untrainedSkills: ['Skill: Open Lock'] }
+    const catalog = dataWithItems([key, gem])
+    const rows = () => [...findSlotReplacements(setup, 'Trinket', catalog, essenceData)].filter(r => r !== undefined)
+    expect(rows().map(r => r.item.id)).toEqual(['gem'])
+    setup.equipment.Trinket = key
+    expect(rows()).toMatchObject([{ group: 'Straight upgrade', losses: [], comparable: false }])
+    const stats = loadoutSnapshot(setup, 'Character', catalog, essenceData).Stats
+    expect(comparisonRows(new Map(), stats)).toContainEqual(expect.objectContaining({ after: 'Requires training', delta: '—' }))
+    setup.equipment.Trinket = null
+    setup.importedCharacter.untrainedSkills = []
+    expect(rows().map(r => r.item.id)).toEqual(['key', 'gem'])
   })
 
   it('compares same-slot replacements against overlapping bonuses and preserves unique effect losses', () => {
@@ -1645,20 +1919,22 @@ describe('GearPlannerPage', () => {
     const inventory = new TroveSnapshot()
     inventory.record('Greatsword', 'Alt (Backpack)', 'Alt', 1, 'BtC')
     inventory.record('Sapphire', 'Shared Bank', '', 1, 'BtA')
-    const run = (request: PathRequest) => {
-      const search = searchUpgradePaths(setup, 'Character', catalog, essenceData, request, inventory)
+    const run = (request: PathRequest, stock = inventory, imported = stock.size > 0) => {
+      const search = searchUpgradePaths(setup, 'Character', catalog, essenceData, request, stock, imported)
       let step = search.next()
       while (!step.done) step = search.next()
       return step.value
     }
+    expect(run(base, new TroveSnapshot()).every(p => p.availability === undefined)).toBe(true)
+    expect(run(base, new TroveSnapshot(), true).map(p => p.availability)).toEqual(['Farm', 'Farm'])
     expect(run(base).map((p) => [p.name, p.delta])).toEqual([
       ['Greatsword', '+3'],
       ['Sapphire', '+2']
     ])
     expect(run({ ...base, locked: ['Off Hand'] }).map((p) => p.name)).toEqual(['Sapphire'])
-    expect(run({ ...base, protectedTiers: ['Test set · 1-piece'] }).map((p) => p.name)).toEqual(['Sapphire'])
+    expect(run({ ...base, protectedTiers: ['item:Test set:0'] }).map((p) => p.name)).toEqual(['Sapphire'])
     expect(run({ ...base, locked: ['Off Hand', 'Head'] })).toEqual([])
-    expect(run({ ...base, kind: 'Set tier', objective: 'Test set · 2-piece' }).map((p) => p.name)).toEqual(['Sapphire'])
+    expect(run({ ...base, kind: 'Set tier', objective: 'item:Test set:1' }).map((p) => p.name)).toEqual(['Sapphire'])
     const [bound, bank] = run({ ...base, character: 'Main' })
     expect(bound.availability).toBe('Farm')
     expect(bound.losses).toContain('Unequips Shield')
@@ -2621,6 +2897,10 @@ describe('GearPlannerPage', () => {
     expect(screen.queryByRole('tab', { name: 'Imported setup', hidden: true })).toBeNull()
     fireEvent.click(within(review).getByRole('button', { name: 'Cancel' }))
     expect(screen.getByRole('tab', { name: 'Default Setup', hidden: true })).toBeTruthy()
+    const remote = createGearPlannerSetup('remote', 'Other tab setup')
+    const saved = createGearPlannerExport(createDefaultGearPlannerState())
+    const remoteSave = createGearPlannerExport({ setups: [remote], activeSetupId: remote.id })
+    localStorage.setItem(GEAR_PLANNER_STORAGE_KEY, JSON.stringify({ ...saved, setups: [...saved.setups, ...remoteSave.setups] }))
     const paste = screen.getByLabelText<HTMLTextAreaElement>('Paste Gear Planner JSON')
     fireEvent.change(paste, { target: { value: paste.value + '\n' } })
     fireEvent.click(screen.getByRole('button', { name: 'Review backup' }))
@@ -2628,6 +2908,12 @@ describe('GearPlannerPage', () => {
     expect(await screen.findByRole('tab', { name: 'Imported setup' })).toBeTruthy()
     expect(screen.getByTestId('gear-slot-Head').textContent).toContain('Imported Helm')
     expect(screen.queryByRole('tab', { name: 'Default Setup' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo plan edit' }))
+    expect(await screen.findByRole('tab', { name: 'Other tab setup' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Default Setup' })).toBeTruthy()
+    await waitFor(() => {
+      expect(localStorage.getItem(GEAR_PLANNER_STORAGE_KEY)).toContain('Other tab setup')
+    })
   })
 
   it('recalculates set tools from the newly active setup', async () => {
@@ -2662,4 +2948,51 @@ describe('GearPlannerPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enchantments' }))
     expect(await screen.findByText('Dexterity')).toBeTruthy()
   })
+})
+
+it('distinguishes same-name set tiers in upgrade choices and comparison rows', async () => {
+  const { resolveGearPlannerSetState, setTierOption } = await import('./sets')
+  const name = 'Find the balance...'
+  const definitions = new Map([64, 65].map(id => [id, { name, thresholds: [{ threshold: 1, effects: [] }] }]))
+  const member = (id: number, slot: 'Main Hand' | 'Off Hand', label: string) => {
+    const base = item(String(id), slot, label, 15)
+    return { ...base, source: { ...base.source, setBonus: [{ id, name }] } }
+  }
+  const first = member(64, 'Main Hand', 'Sunken Obscurity')
+  const second = member(65, 'Off Hand', 'Sunken Blasphemy')
+  const setup = createGearPlannerSetup('sunken', 'Sunken')
+  const equipment = { ...setup.equipment, 'Main Hand': first, 'Off Hand': second }
+  const options = resolveGearPlannerSetState(equipment, {}, definitions).sets.map(s => setTierOption(s, s.thresholds[0]))
+  expect(new Set(options.map(o => o.value)).size).toBe(2)
+  expect(new Set(options.map(o => o.label)).size).toBe(2)
+  const catalog = { ...dataWithItems([first, second]), standardSets: definitions }
+  const snapshot = (hand: 'Main Hand' | 'Off Hand') =>
+    loadoutSnapshot({ ...setup, equipment: { ...equipment, [hand]: null } }, 'Character', catalog, essenceData).Sets
+  expect(comparisonRows(snapshot('Off Hand'), snapshot('Main Hand')).map(r => r.delta).sort()).toEqual(['Gained', 'Lost'])
+})
+
+it.each([
+  ['%', 9.875, 10.25, '+1%'],
+  ['%', 9.25, 9.875, ''],
+  ['[W]', 1.5, 2, '+0.5[W]']
+] as const)('uses the visible change for stat and focus paths (%s, %s to %s)', (unit, from, to, expected) => {
+  const stat = unit === '%' ? 'Dodge' : 'Weapon Damage'
+  const helm = (name: string, amount: number) => item(name, 'Head', name, 1,
+    [{ name: stat, modifier: String(amount) + unit, calculationValue: amount, bonus: 'Enhancement' }])
+  const old = helm('Original', from)
+  const next = helm('Replacement', to)
+  const setup = createGearPlannerSetup('test', 'Test')
+  setup.equipment.Head = old
+  setup.character.focusStats = [stat]
+  for (const kind of ['Stat', 'Focus stats'] as const) {
+    const search = searchUpgradePaths(setup, 'Character', dataWithItems([old, next]), essenceData,
+      { kind, objective: stat, locked: [], protectedTiers: [], character: '' }, new Map())
+    let result = search.next()
+    while (!result.done) result = search.next()
+    expect(result.value).toHaveLength(expected ? 1 : 0)
+    if (expected) {
+      expect(result.value[0].focus[0].delta).toBe(parseFloat(expected))
+      if (kind === 'Stat') expect(result.value[0].delta).toBe(expected)
+    }
+  }
 })

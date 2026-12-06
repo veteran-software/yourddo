@@ -317,7 +317,7 @@ describe('Gear Planner filigree set memberships', () => {
 
   it('counts equipped pieces per grouping, retains partial progress, and activates each reached threshold', () => {
     const main = filigreeHost('main', gearPlannerSlots.mainHand)
-    const off = filigreeHost('off', gearPlannerSlots.offHand)
+    const artifact = { ...filigreeHost('artifact', gearPlannerSlots.trinket), source: { name: 'Artifact', artifactType: 'Minor' } }
     const first = filigree('first', 'First')
     const duplicate = filigree('duplicate', 'First')
     const second = filigree('second', 'Second')
@@ -326,11 +326,11 @@ describe('Gear Planner filigree set memberships', () => {
       gearPlannerSlots.mainHand,
       main
     )
-    selection = equipGearPlannerItemInSelection(selection, gearPlannerSlots.offHand, off)
+    selection = equipGearPlannerItemInSelection(selection, gearPlannerSlots.trinket, artifact)
     selection = setGearPlannerUnlockedFiligreeSlots(selection, main.id, 2)
-    selection = setGearPlannerUnlockedFiligreeSlots(selection, off.id, 2)
+    selection = setGearPlannerUnlockedFiligreeSlots(selection, artifact.id, 2)
     selection = setGearPlannerSlottedFiligree(selection, main.id, 0, first)
-    selection = setGearPlannerSlottedFiligree(selection, off.id, 0, duplicate)
+    selection = setGearPlannerSlottedFiligree(selection, artifact.id, 0, duplicate)
 
     let resolved = resolveGearPlannerSetState(
       selection.equipment,

@@ -36,6 +36,7 @@ export function SheetDefenses({
     [snapshot]
   )
   const labels = [
+    'Maximum Hit Points',
     'Maximum Spell Points',
     'Maximum Ki',
     'Armor Class',
@@ -44,10 +45,11 @@ export function SheetDefenses({
     'Save: Reflex',
     'Save: Will'
   ]
-  if (totals.has('Temporary Spell Points')) labels.splice(1, 0, 'Temporary Spell Points')
+  if (totals.has('Temporary Spell Points')) labels.splice(2, 0, 'Temporary Spell Points')
   function displayedTotal(name: string) {
     const stat = totals.get(name)
-    if (stat?.groups.some((g) => g.entries.some((e) => e.effect.modifier === 'Unknown'))) return 'Unknown'
+    const missing = stat?.groups.flatMap(g => g.entries).find(entry => entry.missingInput)
+    if (missing?.missingInput) return missing.missingInput
     if (name === 'Maximum Ki' && !hasKiPool(snapshot.core)) return 'No Ki pool'
     return stat?.total ?? 0
   }
@@ -57,7 +59,7 @@ export function SheetDefenses({
           .filter((e) => e.isEffective)
           .map((e) => {
             const [name, ...context] = (e.characterSource ?? e.itemName ?? e.effect.name).split(' · ')
-            return { name, detail: context.join(' · '), amount: e.effect.modifier }
+            return { name, detail: context.join(' · '), amount: e.missingInput ? '—' : e.effect.modifier }
           })
       ) ?? [])
     : []
@@ -164,7 +166,7 @@ export function SheetDefenses({
                     ['negativeLevels', 'Negative levels', '0'],
                     ['loadDexCap', 'Load Dexterity cap', 'Unrestricted'],
                     ...(snapshot.core?.bodyCap !== undefined
-                      ? [['bodyArmorBonus', 'Body armor contribution', 'Unknown']]
+                      ? [['bodyArmorBonus', 'Body armor contribution', 'Enter armor bonus']]
                       : [])
                   ] as [keyof Pick<Build, 'negativeLevels' | 'loadDexCap' | 'bodyArmorBonus'>, string, string][]
                 ).map(([key, label, placeholder]) => (

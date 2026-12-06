@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { CraftingSession } from '../../shared/layout/craftingSession'
 
 import { TroveProvider } from '../gearPlanner/components/TroveInventory'
 import { type MantineColorScheme, MantineProvider } from '@mantine/core'
@@ -64,11 +65,13 @@ const dataset: NearlyFinishedDataset = {
   ]
 }
 
-const renderPage = (defaultColorScheme: MantineColorScheme = 'auto') =>
+const renderPage = (defaultColorScheme: MantineColorScheme = 'auto', session = {}) =>
   render(
     <MantineProvider env='test' defaultColorScheme={defaultColorScheme}>
       <TroveProvider>
-        <NearlyFinishedPage />
+        <CraftingSession.Provider value={session}>
+          <NearlyFinishedPage />
+        </CraftingSession.Provider>
       </TroveProvider>
     </MantineProvider>
   )
@@ -406,4 +409,17 @@ describe('NearlyFinishedPage workflow', () => {
     expect(screen.getByRole('combobox', { name: 'Item' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Shopping List' })).toBeTruthy()
   })
+})
+
+it('resumes the recipe when returning in the same workspace', async () => {
+  const user = userEvent.setup()
+  const session = {}
+  const page = renderPage('auto', session)
+  await selectOption(user, 'Item category', 'Heroic')
+  await selectOption(user, 'Item', 'Heroic Choice Item')
+  await selectOption(user, 'Property choice', 'Dexterity +8')
+  page.unmount()
+  renderPage('auto', session)
+  expect(await screen.findByRole('heading', { name: 'Heroic Choice Item' })).toBeTruthy()
+  expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Property choice' }).value).toBe('Dexterity +8')
 })

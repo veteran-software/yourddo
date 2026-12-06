@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { MantineProvider } from '@mantine/core'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { calculateFinishedItem, calculateIngredients, getSelectedAugments } from '../logic.ts'
@@ -85,4 +85,24 @@ describe('SharingTool', () => {
     await user.click(screen.getByRole('button', { name: 'Copy Forum' }))
     expect((await screen.findByRole('alert')).textContent).toContain('Copy failed')
   })
+})
+
+it('copies a long Discord export in ordered messages and offers the full attachment', async () => {
+  const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+  const user = userEvent.setup()
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  const setup = build()
+  const warnings = Array.from({ length: 120 }, (_, i) => 'Unique detailed crafting warning number ' + String(i))
+  render(<MantineProvider env='test'><SharingTool {...setup} finished={{ ...setup.finished, warnings }} /></MantineProvider>)
+  const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Discord message' })
+  expect(select.options.length).toBeGreaterThan(1)
+  for (let index = 0; index < select.options.length; index++) {
+    fireEvent.change(select, { target: { value: String(index) } })
+    await user.click(screen.getByRole('button', { name: 'Copy Discord message ' + String(index + 1) }))
+  }
+  const messages = writeText.mock.calls.map(([text]) => text)
+  expect(messages.every(m => m.length > 0 && m.length <= 2000)).toBe(true)
+  expect(messages.join('\n').split('\n').filter(line => line.includes('Unique detailed'))).toEqual(warnings.map(w => '- ' + w))
+  await user.click(screen.getByText('Download share text'))
+  expect(screen.getByRole('button', { name: 'Download Discord Markdown' })).toBeTruthy()
 })

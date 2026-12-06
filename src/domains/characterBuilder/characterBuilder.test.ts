@@ -1,8 +1,13 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MantineProvider } from '@mantine/core'
+import { SheetDefenses } from './SheetDefenses'
 import { combinedLoadoutEffects, isImportedCharacter } from '../gearPlanner/importedCharacter'
 import { createEmptyGearPlannerEquipment } from '../gearPlanner/planner'
 import { aggregateEffectSummary, collectEquippedEffects } from '../gearPlanner/effects'
 import { abilityModifier, coreProfile, resolveCore, castingAbilities } from './coreStats'
 import { loadItemCatalog } from '../gearPlanner/itemCatalog'
+import { statValue } from '../gearPlanner/loadoutComparison'
 import { snapshotCharacter } from '../gearPlanner/characterImport'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
@@ -34,12 +39,12 @@ import {
 
 it('counts class training and later decisions toward the last planned level', () => {
   const { levels } = newBuild()
-  expect(lastPlannedLevel(levels)).toBe(0)
+  expect(lastPlannedLevel({ levels })).toBe(0)
   levels[0].classId = 1879048302
   levels[20].decisions.push({ kind: 'feat', slot: 'Epic', id: 1 })
-  expect(lastPlannedLevel(levels)).toBe(21)
+  expect(lastPlannedLevel({ levels })).toBe(21)
   levels[20].decisions = []
-  expect(lastPlannedLevel(levels)).toBe(1)
+  expect(lastPlannedLevel({ levels })).toBe(1)
 })
 
 it('round-trips build decisions and rejects invalid imported purchases', () => {
@@ -91,6 +96,68 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
   function build(classes: number[]): Build {
     return { ...newBuild(), raceId: 1879048432, levels: classes.map((id) => newLevel(id)) }
   }
+  it('rejects impossible starting scores in gear and text exports while allowing unfinished allocations', () => {
+    const b = build([warlock])
+    for (const [cha, con, valid] of [[40, 8, false], [18, 18, false], [16, 8, true]] as const) {
+      b.abilities.Charisma = cha
+      b.abilities.Constitution = con
+      const restored = parseBuild(JSON.stringify(b))
+      const sheet = calculate(restored, data)
+      for (const output of [() => snapshotCharacter(1, restored, 1, data), () => characterExport(restored, data, sheet)]) {
+        if (valid) expect(output).not.toThrow()
+        else expect(output).toThrow(/starting/i)
+      }
+    }
+  })
+  it('scales per-level bonuses by attained levels on the sheet and imported snapshot', () => {
+    const b = newBuild()
+    b.raceId = 1879048432
+    b.levels[0].classId = fighter
+    const feat = [...data.feats.values()].find((f) => f.name === 'Toughness')
+    if (!feat) throw Error('Missing Toughness')
+    const catalog = { ...data, feats: new Map(data.feats) }
+    catalog.feats.set(feat.id, {
+      ...feat,
+      statChanges: [
+        ...(feat.statChanges ?? []),
+        {
+          statId: data.sheetRules.spellPoints.featStatId,
+          operation: 'Add',
+          value: 2,
+          perCharacterLevel: 1
+        }
+      ]
+    })
+    b.levels[0].decisions.push({ kind: 'feat', slot: 'General', id: feat.id })
+    for (const [trained, expected] of [
+      [1, 3],
+      [2, 4],
+      [20, 38]
+    ]) {
+      for (const row of b.levels.slice(0, trained)) row.classId = fighter
+      const snapshot = snapshotCharacter(1, b, 36, catalog)
+      expect(snapshot.modifiers).toContainEqual(
+        expect.objectContaining({ source: 'Toughness', stat: 'Maximum Hit Points', value: expected })
+      )
+      expect(snapshot.core.values.featSP).toBe(expected)
+    }
+  })
+  it('requires earned levels for heroic and epic ability increases in the picker and verified replay', () => {
+    const b = newBuild()
+    b.raceId = 1879048432
+    b.levels[0].classId = fighter
+    for (const level of [4, 24, 32, 36]) {
+      expect(calculate(b, data, level, true, true).abilityAvailable).toBe(false)
+      b.levels[level - 1].decisions.push({ kind: 'ability', ability: 'Constitution' })
+    }
+    b.levels[3].classId = fighter
+    const invalid = calculate(b, data, 36, true, true)
+    expect(invalid.stats.Constitution).toBe(b.abilities.Constitution)
+    expect(invalid.issues.filter((issue) => issue.index === 0).map((issue) => issue.level)).toEqual([4, 24, 32, 36])
+    for (const row of b.levels.slice(0, 20)) row.classId = fighter
+    expect(calculate(b, data, 36, true, true).stats.Constitution).toBe(b.abilities.Constitution + 4)
+    expect(calculate(b, data, 28, true, true).abilityAvailable).toBe(true)
+  })
   function rank(tree: number, location: number, n = 1, branch = 0): Extract<Decision, { kind: 'rank' }> {
     const treeKind = data.treeIndex.get(tree)?.kind
     const node = data.trees.get(tree)?.nodes.find((v) => v.location === location)
@@ -233,6 +300,83 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(totals().get('Blocking Armor Bonus')).toBe(2)
     expect((totals().get('Save: Reflex') ?? 0) - (standing.get('Save: Reflex') ?? 0)).toBe(5)
   }, 60000)
+  it('applies each equipped armor check penalty to the published skills and older imported scores', () => {
+    const b = build([fighter])
+    b.abilities.Strength = 14
+    const snapshot = snapshotCharacter(1, b, 1, data)
+    const legacy = { ...snapshot, abilityModifiers: snapshot.abilityModifiers.map(({ stat, times, ability }) => ({ stat, times, ability })) }
+    const equipment = createEmptyGearPlannerEquipment()
+    const scores = (character = snapshot) => {
+      const totals = new Map(aggregateEffectSummary(combinedLoadoutEffects(collectEquippedEffects(equipment), character, equipment, 'Character')).map(s => [s.name, s.total]))
+      return ['Jump', 'Swim', 'Spot'].map(name => totals.get('Skill: ' + name))
+    }
+    expect(scores()).toEqual([2, 2, -1])
+    equipment.Armor = { id: 'plate', slot: 'Armor', sourceFile: '', minimumLevel: 1, source: {
+      name: 'Plate', baseStats: { Combat_SkillCheckPenalty: -6 }, enchantments: [{ name: 'Armor Check Penalty', modifier: 1 }]
+    } }
+    expect(scores()).toEqual([-3, -8, -1])
+    equipment['Off Hand'] = { id: 'shield', slot: 'Off Hand', sourceFile: '', minimumLevel: 1, source: {
+      name: 'Shield', baseStats: { Combat_SkillCheckPenalty: -2 }
+    } }
+    expect(scores()).toEqual([-5, -12, -1])
+    expect(scores(legacy)).toEqual(scores())
+    equipment.Armor = null
+    expect(scores()).toEqual([0, -2, -1])
+    equipment['Off Hand'].source.baseStats = { Combat_SkillCheckPenalty: 0 }
+    expect(scores()).toEqual([2, 2, -1])
+  })
+
+  it('uses the stronger armor and shield bonuses while retaining other AC types', () => {
+    const b = build([fighter])
+    b.abilities.Dexterity = 10
+    const snapshot = snapshotCharacter(1, b, 1, data)
+    const equipment = createEmptyGearPlannerEquipment()
+    const ac = () => aggregateEffectSummary(combinedLoadoutEffects(
+      collectEquippedEffects(equipment), snapshot, equipment, 'Character'
+    )).find(s => s.name === 'Armor Class')
+    equipment.Wrists = { id: 'bracers', slot: 'Wrists', sourceFile: 'test', minimumLevel: 1,
+      source: { name: 'Black Widow Bracers', enchantments: [{ name: 'Armor Class', bonus: 'Armor', modifier: 4 }] } }
+    expect(ac()?.total).toBe(14)
+    equipment.Armor = { id: 'armor', slot: 'Armor', sourceFile: 'test', minimumLevel: 1,
+      source: { name: 'Armor of the Amok', type: 'Medium Armor', baseStats: { [snapshot.core.armorField]: 4 },
+        enchantments: [{ name: 'Enhancement Bonus', modifier: 3 }] } }
+    expect(ac()?.total).toBe(17)
+    expect(ac()?.groups.find(g => g.bonusType === 'armor')?.entries.filter(e => e.isEffective)).toHaveLength(1)
+    equipment['Off Hand'] = { id: 'shield', slot: 'Off Hand', sourceFile: 'test', minimumLevel: 1,
+      source: { name: 'Shield', type: 'Shield', baseStats: { [snapshot.core.shieldField]: 2 } } }
+    equipment.Head = { id: 'helm', slot: 'Head', sourceFile: 'test', minimumLevel: 1, source: { name: 'Helm',
+      enchantments: [{ name: 'Armor Class', bonus: 'Shield', modifier: 5 }, { name: 'Armor Class', bonus: 'Deflection', modifier: 1 }] } }
+    expect(ac()?.total).toBe(23)
+  })
+  it('recalculates centered AC for both hands, trained exceptions, and explicitly uncentered builds', () => {
+    const b = build([1879075829])
+    b.alignment = 'Lawful Good'
+    b.abilities.Wisdom = 16
+    b.abilities.Dexterity = 10
+    const snapshot = snapshotCharacter(1, b, 1, data)
+    const equipment = createEmptyGearPlannerEquipment()
+    const ac = () => aggregateEffectSummary(combinedLoadoutEffects([], snapshot, equipment, 'Character'))
+      .find(s => s.name === 'Armor Class')?.total
+    expect(ac()).toBe(13)
+    const weapon = (type: string, slot: 'Main Hand' | 'Off Hand') =>
+      ({ id: type, source: { name: type, type }, slot, sourceFile: 'test', minimumLevel: 1 })
+    equipment['Main Hand'] = weapon('Great Sword', 'Main Hand')
+    expect(ac()).toBe(10)
+    const sheet = calculate(b, data, 1, true)
+    sheet.feats.set(1879177591, 1) // One With The Blade alone does not confer every focus.
+    snapshot.core = coreProfile(sheet, b, data)
+    expect(ac()).toBe(10)
+    sheet.feats.set(1879177079, 1)
+    snapshot.core = coreProfile(sheet, b, data)
+    expect(ac()).toBe(13)
+    equipment['Main Hand'] = weapon('Kama', 'Main Hand')
+    equipment['Off Hand'] = weapon('Dagger', 'Off Hand')
+    expect(ac()).toBe(10)
+    equipment['Off Hand'].source.enchantments = [{ name: 'Ki Weapon' }]
+    expect(ac()).toBe(13)
+    snapshot.core.uncentered = true
+    expect(ac()).toBe(10)
+  })
   it('scales only effect SP, changes casting abilities with gear, and applies conversions in order', () => {
     const b = build([1879098830, fighter])
     b.abilities.Charisma = 12
@@ -422,6 +566,8 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     feats.set(jumpFocus.id, {
       ...jumpFocus,
       statChanges: [
+        { statId: 989876543, operation: 'LogicalOr', value: 1 },
+        { statId: 989876544, operation: 'Add', value: 4 },
         { statId: 268438125, displayName: 'Internal activation', internal: true, operation: 'Add', value: 3 },
         { statId: 268438125, displayName: 'Independent activation bonus', operation: 'Add', value: 2 },
         {
@@ -437,6 +583,7 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     const b = build([fighter])
     b.levels[0].decisions.push({ kind: 'feat', id: jumpFocus.id, slot: 'General' })
     const s = calculate(b, { ...data, feats }, 1, true)
+    expect([...s.totals.keys()].some(label => /98987654|Stat undefined/.test(label))).toBe(false)
     expect(s.totals.has('Internal activation')).toBe(false)
     expect(s.totals.get('Independent activation bonus')).toBe(2)
     expect(s.totals.get('Rune Arm: Charge Rate (%)')).toBe(5)
@@ -483,6 +630,30 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     b.levels[0].decisions.push({ kind: 'toggle', id: 1879049404, active: true })
     expect(power(calculate(b, data, 1, true), 'Melee Power')).toEqual([])
   })
+  it('identifies the missing body armor input and accepts an explicitly entered zero', () => {
+    const b = build([fighter])
+    b.raceId = 1879048436
+    b.levels[0].decisions = [{ kind: 'feat', slot: 'General', id: 1879056424 }]
+    const render = () => renderToStaticMarkup(createElement(MantineProvider, {
+      children: createElement(SheetDefenses, { build: b, sheet: calculate(b, data), data, update: vi.fn() })
+    }))
+    expect(render()).toContain('Enter the body armor contribution in Combat conditions.')
+    b.bodyArmorBonus = 0
+    expect(render()).not.toContain('Enter the body armor contribution in Combat conditions.')
+  })
+  it('shows final Maximum Hit Points and offers its calculation on the character sheet', () => {
+    const b = build(Array<number>(4).fill(fighter))
+    b.abilities.Constitution = 9
+    const sheet = calculate(b, data, 4)
+    expect(sheet.classHP.subtotal).toBe(70)
+    const html = renderToStaticMarkup(
+      createElement(MantineProvider, {
+        children: createElement(SheetDefenses, { build: b, sheet, data, update: vi.fn() })
+      })
+    )
+    expect(html).toMatch(/Maximum Hit Points<\/span>.*?<b>66<\/b>/)
+    expect(html).toContain('aria-label="Show calculation for Maximum Hit Points"')
+  })
   it('trains all three Reaper trees from level 4 using a shared RP budget and Reaper-only bonuses', async () => {
     const trees = [...data.treeIndex.values()].filter((tree) => tree.kind === 'reaper')
     expect(trees.map((tree) => tree.name).sort()).toEqual(['Dire Thaumaturge', 'Dread Adversary', 'Grim Barricade'])
@@ -508,6 +679,24 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
       rank(dire, 1),
       rank(dire, 1, 2)
     ]
+    const incomplete = { ...b, levels: b.levels.map((l, i) => (i > 0 && i < 4 ? { ...l, classId: null } : l)) }
+    const untrained = calculate(incomplete, data, 4, true)
+    expect(untrained.spent.size).toBe(0)
+    expect(untrained.pools['Reaper Points']).toBe(0)
+    expect(untrained.issues.some((issue) => issue.reason.includes('level 4'))).toBe(true)
+    incomplete.levels.push(newLevel(fighter))
+    expect(calculate(incomplete, data, 7, true).pools['Reaper Points']).toBe(10)
+    const tomeBuild = {
+      ...newBuild(),
+      tomes: { Strength: 8 },
+      skillTomes: { [data.skills.keys().next().value ?? -1]: 8 }
+    }
+    for (let i = 0; i < 4; i++) tomeBuild.levels[i] = newLevel(fighter)
+    for (const level of [4, 22]) {
+      const sheet = calculate(tomeBuild, data, level, true)
+      expect(sheet.tomes.get('Strength')).toBe(3)
+      expect([...sheet.skillTomes.values()]).toEqual([3])
+    }
     const s = calculate(b, data, 4)
     expect(s.issues).toEqual([])
     expect(s.pools['Reaper Points']).toBe(0)
@@ -526,6 +715,22 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
         sources.reduce((sum, source) => sum + source.value, 0),
         label
       ).toBeCloseTo(total)
+    }
+    b.abilities.Constitution = 9
+    for (const [inReaper, con, hp, fortitude] of [
+      [false, 9, 66, 3],
+      [true, 10, 120, 4]
+    ] as const) {
+      const snapshot = snapshotCharacter(1, { ...b, inReaper }, 4, data)
+      const totals = new Map(
+        aggregateEffectSummary(
+          combinedLoadoutEffects([], snapshot, createEmptyGearPlannerEquipment(), 'Character')
+        ).map((row) => [row.name, row.total])
+      )
+      expect(totals.get('Constitution')).toBe(con)
+      expect(totals.get('Maximum Hit Points')).toBe(hp)
+      expect(totals.get('Save: Fortitude')).toBe(fortitude)
+      expect(snapshot.modifiers.some((m) => m.stat.includes('Reaper only'))).toBe(false)
     }
     expect(s.totals.get('Maximum Reaper Charges')).toBe(1)
     expect(rankPurchase(rank(dire, 1, 3), s, b, data)).toContain('Costs 1 Reaper Points')
@@ -620,6 +825,59 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(sheet.tierFive.heroic?.id).toBe(goals.find((g) => g.node.tier === 5)?.tree.id)
     expect(sheet.capstone?.id).toBe(goals.find((g) => g.node.tier === 0)?.tree.id)
     expect(goals.every((g) => sheet.ownedChoices.has(g.choice))).toBe(true)
+  })
+  it('fills the Kensei capstone spending gate while reserving Tier 5 for Stalwart Defender', async () => {
+    const goals = await Promise.all(
+      [
+        ['Stalwart Defender (Ftr)', 'The Thick of Battle'],
+        ['Kensei (Ftr)', 'Alacrity']
+      ].map(async ([treeName, target]) => {
+        const entry = [...data.treeIndex.values()].find((t) => t.name === treeName)
+        if (!entry) throw Error('Missing ' + treeName)
+        const tree = await data.loadTree(entry.id)
+        const node = tree.nodes.find((n) => n.name === target)
+        if (!node) throw Error('Missing ' + target)
+        return { tree, node, choice: node.ranks[0].choices[0].id }
+      })
+    )
+    const catalog = { ...data, trees: new Map(goals.map((g) => [g.tree.id, g.tree])) }
+    const draft = previewQuickStart(newBuild(), catalog, {
+      classId: fighter,
+      raceId: 1879048432,
+      goals,
+      primary: null,
+      secondary: null,
+      increases: null,
+      skills: [],
+      through: 20
+    })
+    const sheet = calculate(parseBuild(JSON.stringify(draft.build)), catalog, 20, true)
+    expect(sheet.issues).toEqual([])
+    expect(goals.map((g) => sheet.ownedChoices.has(g.choice))).toEqual([true, true])
+    expect(sheet.spent.get(goals[0].tree.id)).toBe(31)
+    expect(sheet.spent.get(goals[1].tree.id)).toBe(41)
+  })
+  it.each([
+    [30, null],
+    [30, 'Strength'],
+    [36, null]
+  ] as const)('retains a Quick Start target of %i when level-up increases are %s', (through, increases) => {
+    const draft = previewQuickStart(newBuild(), data, {
+      classId: fighter,
+      raceId: 1879048432,
+      goals: [],
+      primary: null,
+      secondary: null,
+      increases,
+      skills: [],
+      through
+    })
+    const restored = parseBuild(JSON.stringify(draft.build))
+    expect(lastPlannedLevel(restored)).toBe(through)
+    expect(draft.sheet.level).toBe(through)
+    expect(characterExport(restored, data, draft.sheet).discord).toContain(' · L' + String(through))
+    expect(draft.sheet.classHP.postHeroic).toBe((through - 20) * 10)
+    expect(restored.levels[through - 1].decisions).toEqual([])
   })
   it('trains Kensei prerequisite feats at their first legal levels and reserves AP for a second tree', async () => {
     const entries = [...data.treeIndex.values()].filter((t) => t.classIds?.includes(fighter) && t.kind === 'class')
@@ -838,6 +1096,53 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(draft.sheet.ownedChoices.has(charisma.id)).toBe(true)
     expect(draft.sheet.issues).toEqual([])
   })
+  it('reserves rank capacity for hand-picked skill points on a later level', () => {
+    const b = newBuild()
+    const spellcraft = 1879048602
+    const existing = { kind: 'skill', id: spellcraft, points: 2 } as const
+    b.levels[1].decisions.push(existing)
+    const draft = previewQuickStart(b, data, {
+      classId: warlock,
+      raceId: 1879048432,
+      primary: null,
+      secondary: null,
+      increases: null,
+      through: 20,
+      skills: [spellcraft],
+      goals: []
+    })
+    expect(draft.training[0].points).toEqual([3])
+    expect(draft.build.levels[1].decisions).toEqual([existing])
+    expect(calculate(draft.build, data, 2).skills.get(spellcraft)).toBe(5)
+    expect(draft.sheet.issues).toEqual([])
+  })
+  it('retains an imported capstone at its purchased level when Quick Start requests it again', () => {
+    const tree = data.trees.get(scholar)
+    const node = tree?.nodes.find((n) => n.name === 'Heretical Lore')
+    if (!tree || !node) throw Error('Missing Heretical Lore')
+    const choice = node.ranks[0].choices[0].id
+    const options = {
+      classId: warlock,
+      raceId: 1879048432,
+      primary: null,
+      secondary: null,
+      increases: null,
+      through: 20,
+      skills: [],
+      goals: [{ tree, node, choice }]
+    }
+    const b = previewQuickStart(newBuild(), data, options).build
+    const heroic = b.levels[19].decisions
+    const index = heroic.findIndex((d) => d.kind === 'rank' && d.choice === choice)
+    expect(index).toBeGreaterThanOrEqual(0)
+    b.levels[20].decisions.push(...heroic.splice(index, 1))
+    const imported = parseBuild(JSON.stringify(b))
+    const draft = previewQuickStart(imported, data, options)
+    expect(draft.build.levels).toEqual(imported.levels)
+    expect(draft.sheet.spent.get(scholar)).toBe(41)
+    expect(draft.sheet.ownedChoices.has(choice)).toBe(true)
+    expect(draft.sheet.issues).toEqual([])
+  })
   it('previews a Warlock caster with two enhancement goals and preserves hand-picked levels', async () => {
     const base = newBuild()
     base.levels[3].decisions.push({ kind: 'ability', ability: 'Intelligence' })
@@ -952,6 +1257,22 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(adjusted.pools['Racial AP']).toBe(16)
     expect(human.ids.map((id) => adjusted.feats.get(id) ?? 0)).toEqual([1, 1, 0])
   })
+  it('awards completionist only when training reaches the qualifying level', () => {
+    const b = build(Array<number>(20).fill(fighter))
+    b.levels.push(...Array.from({ length: 16 }, () => newLevel()))
+    const { rows } = pastLifeProgress(data, [])
+    b.pastLives = [
+      ...rows.Heroic.filter(row => !row.name.includes('(')).map(row => row.id),
+      ...rows.Epic.flatMap(row => Array<number>(row.max).fill(row.id))
+    ]
+    expect(calculate(b, data, 36).feats.get(1879201601)).toBe(4)
+    b.levels[1].classId = null
+    expect(calculate(b, data, 3).feats.has(1879106761)).toBe(false)
+    const sheet = calculate(b, data, 36)
+    expect(sheet.automatic.get(1879106761)).toEqual([4])
+    expect(sheet.feats.has(1879201601)).toBe(false)
+  })
+
   it('tracks unfinished choices by level and clears the marker when available training is complete', () => {
     const b = build(Array<number>(20).fill(wizard))
     b.levels.push(...Array.from({ length: 4 }, () => newLevel()))
@@ -980,6 +1301,31 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     b.levels[0].decisions.push({ kind: 'spell', ...options[0] })
     b.levels[1].decisions.push({ kind: 'spell', ...options[1] })
     expect(progress().get(2)).not.toContain('Choose spells')
+  })
+
+  it('reports trained and planned levels separately when importing a partial build', () => {
+    const b = build([sorcerer])
+    while (b.levels.length < 36) b.levels.push(newLevel())
+    b.plannedLevel = 36
+    const snapshot = snapshotCharacter(1, b, 36, data)
+    expect(snapshot).toMatchObject({ trainedLevel: 1, level: 36, classes: 'Sorcerer 1' })
+    expect(isImportedCharacter(snapshot)).toBe(true)
+    expect(isImportedCharacter({ ...snapshot, trainedLevel: 37 })).toBe(false)
+  })
+
+  it('cannot bank Sorcerer 1 spell choices for Sorcerer 2', () => {
+    const b = build([sorcerer, sorcerer])
+    const book = data.books.get(data.classes.get(sorcerer)?.spellcasting?.spellbookFile ?? '')
+    if (!book) throw Error('Missing Sorcerer spellbook')
+    const granted = calculate(b, data, 2).granted
+    const choices = book.spellsByLevel[1].filter(ref => !granted.has(ref.castingId)).slice(0, 3)
+    b.levels[1].decisions = choices.map(ref => ({ kind: 'spell', ...ref }))
+    const sheet = calculate(b, data, 2, true, false, { levelProgress: true })
+    expect(sheet.learned).toHaveLength(1)
+    expect(sheet.issues.filter(i => i.reason.includes('No more choices'))).toHaveLength(2)
+    expect(sheet.incompleteLevels.get(1)).toContain('Choose spells')
+    b.levels[0].decisions = b.levels[1].decisions.splice(0, 2)
+    expect(calculate(b, data, 2, true).learned).toHaveLength(3)
   })
 
   it('starts a Dark Bargainer as one Warlock with its linked race and spellbook', () => {
@@ -1218,6 +1564,35 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     iconic.abilities.Intelligence = 14
     expect(calculate(iconic, data, 1).skillPointBudget).toBe(20)
   })
+  it('rejects feats and skill ranks that a sparse heroic plan has not earned', () => {
+    const b = build(Array<number>(18).fill(fighter))
+    for (const level of b.levels.slice(1, 17)) level.classId = null
+    b.abilities.Intelligence = 14
+    const skill = [...data.skills.values()].find((v) => v.name === 'Intimidate')
+    const feat = [...data.feats.values()].find((v) => v.name === 'Toughness')
+    if (!skill || !feat) throw Error('Missing Fighter training records')
+    b.levels[0].decisions = [{ kind: 'skill', id: skill.id, points: 4 }]
+    b.levels[17].classId = fighter
+    b.levels[17].decisions = [
+      { kind: 'skill', id: skill.id, points: 4 },
+      { kind: 'feat', id: feat.id, slot: 'General' }
+    ]
+    const sparse = calculate(b, data, 18, true, true)
+    expect(sparse.skills.get(skill.id)).toBe(4)
+    expect(skillTraining(sparse, skill, data)?.cap).toBe(5)
+    expect(sparse.feats.has(feat.id)).toBe(false)
+    const report = characterExport(b, data, sparse)
+    for (const text of [report.discord, report.forum]) {
+      expect(text).not.toContain('Toughness')
+      expect(text).toContain('L2 · Planned through L18')
+      expect(text).toContain('L1 Fighter · L18 Fighter')
+    }
+    for (const level of b.levels.slice(1, 17)) level.classId = fighter
+    const complete = calculate(b, data, 18, true, true)
+    expect(complete.skills.get(skill.id)).toBe(8)
+    expect(complete.feats.get(feat.id)).toBe(1)
+    expect(characterExport(b, data, complete).discord).toContain('Toughness')
+  })
   it('uses the full class history for rank caps and the training class for skill prices', () => {
     const b = build([1879048305, fighter])
     const lock = data.skills.get(1879048608)
@@ -1227,6 +1602,25 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(skillTraining(s, lock, data)).toMatchObject({ cap: 5, gain: 0.5 })
     expect(skillTraining(s, spellcraft, data)).toMatchObject({ cap: 2.5, gain: 0.5 })
     expect(s.skillPointBudget).toBe(2)
+  })
+  it('awards AP and Fate SP only for trained levels, including gear imports', () => {
+    const b = build(Array<number>(20).fill(warlock))
+    b.inherentFate = 6
+    const trained = snapshotCharacter(1, b, 20, data)
+    expect(trained.core.values.fateSP).toBe(6 * data.destinyRules.maxSpellPointsPerFatePoint)
+    for (const level of b.levels.slice(1)) level.classId = null
+    expect(calculate(b, data, 20, true).pools['Ordinary AP']).toBe(4)
+    b.levels[19].decisions = [
+      rank(scholar, 31),
+      rank(scholar, 1),
+      rank(scholar, 1, 2),
+      rank(scholar, 1, 3),
+      rank(scholar, 5)
+    ]
+    const sheet = calculate(b, data, 20, true)
+    expect(sheet.ordinarySpent).toBe(4)
+    expect(sheet.issues.some((issue) => issue.reason.includes('0 available at level 20'))).toBe(true)
+    expect(snapshotCharacter(1, b, 20, data).core.values.fateSP).toBe(0)
   })
   it('earns four ordinary AP per planned heroic level and carries the remaining balance forward', () => {
     const b = build(Array<number>(20).fill(warlock))
@@ -1348,6 +1742,11 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     const gate = data.treeIndex.get(1879183296)
     if (!gate) throw Error('Missing racial Arcane Archer')
     const s = calculate(b, data, 1)
+    expect(treeProblem({ ...gate, unlockedByRankIds: [987654321] }, s, b, b.raceId, data)).toMatch(/^Requires enhancement [^0-9]+$/)
+    const focus = data.feats.get(1879052461)
+    if (!focus) throw Error('Missing Skill Focus: Jump')
+    expect(treeProblem({ ...gate, unlockedByRankIds: [focus.id] }, s, b, b.raceId, data)).toContain(focus.name)
+    expect(treeProblem({ ...gate, classIds: [987654321] }, s, b, b.raceId, data)).toBe('Requires a qualifying class')
     s.ownedChoices.add(1879152322)
     expect(treeProblem(gate, s, b, b.raceId, data)).toBeUndefined()
   })
@@ -1456,6 +1855,30 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     const legendary = calculate(b, data, 32)
     expect(legendary.automatic.get(1879281084)).toEqual([31, 32])
     expect(legendary.automatic.get(1879281083)).toEqual([32])
+  })
+
+  it('preserves Perform bonuses without granting a usable score until the character trains ranks', () => {
+    const skill = [...data.skills.values()].find(s => s.name === 'Perform')
+    const bard = [...data.classes.values()].find(c => c.name === 'Bard')
+    if (!skill || !bard) throw Error('Missing Perform or Bard')
+    const b = build([warlock, bard.id])
+    b.abilities.Charisma = 18
+    b.skillTomes[skill.id] = 1
+    b.levels[1].decisions = [{ kind: 'skill', id: skill.id, points: 1 }]
+    const equipment = createEmptyGearPlannerEquipment()
+    equipment.Head = { id: 'hat', slot: 'Head', minimumLevel: 1, sourceFile: '', source: { name: 'Hat', enchantments: [{ name: 'Skill: Perform', modifier: 2, bonus: 'Competence' }] } }
+    const gear = collectEquippedEffects(equipment)
+    for (const level of [1, 2]) {
+      const score = skillScore(calculate(b, data, level), skill)
+      const snapshot = snapshotCharacter(1, b, level, data)
+      expect(isImportedCharacter(snapshot)).toBe(true)
+      expect(score.total).toBe(level === 1 ? null : 6)
+      const totals = aggregateEffectSummary(combinedLoadoutEffects(gear, snapshot, equipment, 'Character'))
+      const perform = totals.find(row => row.name === 'Skill: Perform')
+      if (!perform) throw Error('Missing Perform summary')
+      expect(perform.groups.flatMap(g => g.entries).some(e => e.characterSource === 'Skill tome')).toBe(true)
+      expect(statValue(perform).text).toBe(level === 1 ? 'Requires training' : '8')
+    }
   })
 
   it('combines half ranks, the adjusted governing ability and skill bonuses without counting a tome twice', () => {
@@ -1962,11 +2385,36 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     b.levels[2].decisions.pop()
     expect(calculate(b, data).descriptionSLAs.size).toBe(0)
   })
+  it('requires trained heroic levels before slotting a destiny or spending its points', async () => {
+    const shadow = 1879263441
+    data.trees.set(shadow, await data.loadTree(shadow))
+    const b = epic()
+    const core = rank(shadow, 31)
+    b.levels[19].decisions.push({ kind: 'slotTree', tree: shadow }, core)
+    b.levels.push(newLevel())
+    for (const level of b.levels.slice(1, 20)) level.classId = null
+    for (const through of [20, 21]) {
+      const sheet = calculate(b, data, through, true)
+      expect(sheet.destinyPointBudget).toBe(0)
+      expect(sheet.slotted.size).toBe(0)
+      expect(sheet.ownedChoices.has(core.choice)).toBe(false)
+      expect(sheet.spent.has(shadow)).toBe(false)
+      expect(sheet.issues.filter((issue) => issue.index >= 0).map((issue) => issue.reason)).toEqual([
+        'Train 20 heroic class levels to unlock Epic Destinies.',
+        'Train 20 heroic class levels to unlock Epic Destinies.'
+      ])
+    }
+    for (const level of b.levels.slice(1, 20)) level.classId = fighter
+    const complete = calculate(b, data, 20, true)
+    expect(complete.issues).toEqual([])
+    expect(complete.ownedChoices.has(core.choice)).toBe(true)
+    expect(complete.spent.get(shadow)).toBe(1)
+  })
   it('keeps a purchased Shadowdancer spell separate from a trained Dimension Door when replaying a build', async () => {
     const shadow = 1879263441
     data.trees.set(shadow, await data.loadTree(shadow))
     const b = epic()
-    b.levels[9].decisions.push({ kind: 'spell', spellId: 1879072302, castingId: 1879212504 })
+    b.levels[6].decisions.push({ kind: 'spell', spellId: 1879072302, castingId: 1879212504 })
     b.levels.push(newLevel(), newLevel(), newLevel())
     b.levels[22].decisions.push(
       { kind: 'slotTree', tree: shadow },
@@ -1995,6 +2443,39 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(refunded.granted.has(1879162540)).toBe(false)
     expect(refunded.learned).toEqual(sheet.learned)
   })
+  it('rejects a trainable feat entered as a past life while retaining selectable passive lives', () => {
+    const b = build([fighter])
+    const active = 1879106174 // Acolyte of Divine Secrets
+    const passive = 1879103416 // Favored Soul
+    b.pastLives = [passive]
+    const baseline = calculate(b, data)
+    b.pastLives.push(active)
+    const imported = parseBuild(JSON.stringify(b))
+    const sheet = calculate(imported, data)
+    expect(sheet.issues.map(issue => issue.reason)).toContain('Remove the unavailable saved selection in Past Lives.')
+    expect(sheet.feats.has(active)).toBe(false)
+    expect(sheet.feats.get(passive)).toBe(1)
+    expect(sheet.totals.get('Diplomacy')).toBe(baseline.totals.get('Diplomacy'))
+    const { selectableIds } = pastLifeProgress(data, imported.pastLives)
+    expect(imported.pastLives.filter(id => selectableIds.has(id))).toEqual([passive])
+    const share = characterExport(imported, data, sheet)
+    for (const text of [share.discord, share.forum]) expect(text).not.toContain('Acolyte of Divine Secrets')
+  })
+
+  it('explains retired creation selections and omits them from both share formats', () => {
+    const b = build([fighter])
+    b.skillTomes = { 987654321: 2 }
+    b.pastLives = [987654321]
+    b.levels[0].decisions.push({ kind: 'feat', slot: 'General', id: 987654321 })
+    const sheet = calculate(b, data)
+    expect(sheet.issues.map(i => i.reason)).toEqual(expect.arrayContaining([
+      'Remove the unavailable saved selection in Past Lives.', 'Remove the unavailable skill tome in Tomes.',
+      'Choose a replacement feat at this level. The saved feat is missing from the catalog.'
+    ]))
+    const share = characterExport(b, data, sheet)
+    for (const text of [share.discord, share.forum]) expect(text).not.toMatch(/987654321|unknown|past lives|tomes:/i)
+  })
+
   it('exports the complete level plan, purchased ranks, spends and consumed tomes in both share formats', () => {
     const b = epic()
     b.name = 'Mira [b] [/CODE] ``` @everyone'
@@ -2043,6 +2524,35 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(characterExport(empty, data, calculate(empty, data)).discord).not.toMatch(
       /Tomes:|Level choices|Skill points/
     )
+  })
+  it('shares only accepted class levels and keeps a trained class with unrelated creation errors', () => {
+    const b = build([1879048303, 1879048299, fighter])
+    b.alignment = 'Lawful Good'
+    b.raceId = null
+    const sheet = calculate(b, data)
+    expect(sheet.issues.map((issue) => issue.level)).toEqual(expect.arrayContaining([1, 2]))
+    const report = characterExport(b, data, sheet)
+    for (const text of [report.forum, report.discord]) {
+      expect(text).toContain('L1 Paladin · L3 Fighter')
+      expect(text).not.toContain('Barbarian')
+    }
+  })
+  it('identifies the damage die of the selected Venomed Blades in each sharing format', () => {
+    const b = build([fighter])
+    for (const [id, die] of [
+      [1879175323, '1d4'],
+      [1879175326, '1d6']
+    ] as const) {
+      b.levels[0].decisions = [{ kind: 'feat', slot: 'General', id }]
+      const sheet = calculate(b, data)
+      expect(sheet.issues).toEqual([])
+      const report = characterExport(b, data, sheet)
+      for (const text of [report.discord, report.forum]) {
+        expect(text).toContain('Venomed Blades')
+        expect(text).toContain(die)
+        expect(text).not.toContain(String(id))
+      }
+    }
   })
   it('omits stance activation history and keeps the levels that purchased a stance', () => {
     const b = build([warlock])

@@ -67,6 +67,7 @@ export function pastLifeProgress(data: Catalog, saved: number[]) {
   const epic = rows.Epic.reduce((total, row) => total + count(row), 0)
   return {
     rows,
+    selectableIds: new Set(Object.values(rows).flatMap(group => group.flatMap(row => row.ids))),
     count,
     epic,
     racial,

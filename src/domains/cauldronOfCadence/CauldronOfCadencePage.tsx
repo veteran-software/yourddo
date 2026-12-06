@@ -1,3 +1,4 @@
+import { createCraftingSelection } from '../../shared/layout/craftingSession'
 import IngredientLabel from '../../shared/items/IngredientLabel'
 import {
   Alert,
@@ -49,12 +50,16 @@ const secondaryTextColor = 'light-dark(var(--mantine-color-gray-7), var(--mantin
 const formatBinding = ({ type, to, from }: CauldronRecipes[number]['binding']): string =>
   [type, to && 'to ' + to, from && 'on ' + from].filter(Boolean).join(' ')
 
+const useCategory = createCraftingSelection(() => 'augments')
+const useSelectedItem = createCraftingSelection<string | null>(() => null)
+const useSelectedSetBonus = createCraftingSelection<string | null>(() => null)
+
 const CauldronOfCadencePage = () => {
   const [recipesState, setRecipesState] = useState<RecipesState>({ status: 'loading' })
-  const [category, setCategory] = useState('augments')
+  const [category, setCategory] = useCategory()
   const [loadAttempt, setLoadAttempt] = useState(0)
-  const [selectedItem, setSelectedItem] = useState<string | null>(null)
-  const [selectedSetBonus, setSelectedSetBonus] = useState<string | null>(null)
+  const [selectedItem, setSelectedItem] = useSelectedItem()
+  const [selectedSetBonus, setSelectedSetBonus] = useSelectedSetBonus()
 
   const recipes = useMemo(() => (recipesState.status === 'loaded' ? recipesState.catalog.augments : []), [recipesState])
   const itemOptions = useMemo(() => getItemOptions(recipes, selectedItem), [recipes, selectedItem])
@@ -70,8 +75,6 @@ const CauldronOfCadencePage = () => {
         if (!active) return
 
         setRecipesState({ status: 'loaded', catalog: loadedRecipes })
-        setSelectedItem(null)
-        setSelectedSetBonus(null)
       })
       .catch((cause: unknown) => {
         if (!active) return

@@ -1,3 +1,4 @@
+import { useCraftingPermalink } from '../../shared/layout/useCraftingPermalink'
 import ItemIcon from '../../shared/items/ItemIcon'
 import { createCraftingSelection } from '../../shared/layout/craftingSession'
 import {
@@ -42,7 +43,7 @@ import {
   resolveSpell
 } from './logic.ts'
 import { toHgsSelectOptions } from './selectOptions.ts'
-import { decodeHgsPermalink, HGS_PERMALINK_QUERY_PARAMETER, validateHgsBuild } from './sharing.ts'
+import { decodeHgsPermalink, encodeHgsPermalink, HGS_PERMALINK_QUERY_PARAMETER, validateHgsBuild } from './sharing.ts'
 import BuildSummaryTool from './tools/BuildSummaryTool.tsx'
 import CraftingBreakdownTool from './tools/CraftingBreakdownTool.tsx'
 import IngredientsTool from './tools/IngredientsTool.tsx'
@@ -125,8 +126,8 @@ function TierAvailability({
   children
 }: TierAvailabilityProps) {
   if (!hasBase) return baseItemPrompt
-  if (pending(state) || pending(prerequisite)) return <Loading>{loading}</Loading>
   if (state.status === 'error') return <LoadError message={error} cause={state.cause} retry={retry} />
+  if (pending(state) || pending(prerequisite)) return <Loading>{loading}</Loading>
   if (prerequisite.status === 'error') return <Alert color='yellow'>{unavailable}</Alert>
   return children
 }
@@ -170,12 +171,10 @@ const HeroicGreenSteelPage = () => {
   const [selection, setSelection] = useSelection()
   const [permalinkError, setPermalinkError] = useState<string | null>(null)
   const handledPermalink = useRef<string | null>(null)
-  const permalink =
-    typeof window === 'undefined'
-      ? null
-      : new URLSearchParams(window.location.search).get(HGS_PERMALINK_QUERY_PARAMETER)
+  const { permalink, edit: editSelection } = useCraftingPermalink(HGS_PERMALINK_QUERY_PARAMETER, encodeHgsPermalink, setSelection)
 
   const initial = initialState.status === 'loaded' ? initialState.data : null
+  const needsTiers = selection.selectedBaseItemId !== null || Boolean(permalink)
   const tier2Data = tier2State.status === 'loaded' ? tier2State.data : null
   const tier3Data = tier3State.status === 'loaded' ? tier3State.data : null
   const baseItem = initial?.baseItemById.get(selection.selectedBaseItemId ?? -1)
@@ -202,7 +201,7 @@ const HeroicGreenSteelPage = () => {
   }, [initialAttempt])
 
   useEffect(() => {
-    if ((selection.selectedBaseItemId === null && !permalink) || tier2State.status === 'loaded') return
+    if (!needsTiers) return
     let active = true
     setTier2State({ status: 'loading' })
     loadHeroicGreenSteelTier2Data()
@@ -215,10 +214,10 @@ const HeroicGreenSteelPage = () => {
     return () => {
       active = false
     }
-  }, [permalink, selection.selectedBaseItemId, tier2Attempt, tier2State.status])
+  }, [needsTiers, tier2Attempt])
 
   useEffect(() => {
-    if ((selection.selectedBaseItemId === null && !permalink) || tier3State.status === 'loaded') return
+    if (!needsTiers) return
     let active = true
     setTier3State({ status: 'loading' })
     loadHeroicGreenSteelTier3Data()
@@ -231,7 +230,7 @@ const HeroicGreenSteelPage = () => {
     return () => {
       active = false
     }
-  }, [permalink, selection.selectedBaseItemId, tier3Attempt, tier3State.status])
+  }, [needsTiers, tier3Attempt])
 
   const validCombinations = useMemo(
     () =>
@@ -303,16 +302,16 @@ const HeroicGreenSteelPage = () => {
   )
 
   const updateSelection = <K extends keyof HgsSelection>(field: K, value: HgsSelection[K]) => {
-    setSelection((current) =>
-      initial && validCombinations
-        ? applyHgsSelection(current, field, value, validCombinations, initial.baseItemById)
-        : { ...current, [field]: value }
-    )
+    if (initial) editSelection(applyHgsSelection(selection, field, value, validCombinations, initial.baseItemById))
   }
 
   useEffect(() => {
+    if (!permalink) {
+      handledPermalink.current = null
+      setPermalinkError(null)
+      return
+    }
     if (
-      !permalink ||
       handledPermalink.current === permalink ||
       !initial ||
       !tier2Data ||
@@ -321,6 +320,7 @@ const HeroicGreenSteelPage = () => {
     )
       return
     handledPermalink.current = permalink
+    setPermalinkError(null)
     try {
       setSelection(
         validateHgsBuild(decodeHgsPermalink(permalink), {
@@ -348,7 +348,7 @@ const HeroicGreenSteelPage = () => {
               tier2={tier2Data ?? undefined}
               tier3={tier3Data ?? undefined}
               combinations={validCombinations ?? undefined}
-              onImport={setSelection}
+              onImport={editSelection}
             />
           )
         },
@@ -395,6 +395,7 @@ const HeroicGreenSteelPage = () => {
     setTier3State({ status: 'loading' })
     setTier3Attempt((value) => value + 1)
   }
+  const hasBaseForTier = (status: LoadState<unknown>['status']) => Boolean(baseItem) || (Boolean(permalink) && status === 'error')
   const renderAltars = () => {
     if (initialState.status === 'loading') return <Loading>Loading Heroic Green Steel base options…</Loading>
     if (initialState.status === 'error')
@@ -403,7 +404,7 @@ const HeroicGreenSteelPage = () => {
           message='We could not load the Heroic Green Steel catalog. Check your connection and try again.'
           cause={initialState.cause}
           retry={() => {
-            setSelection(emptyHgsSelection)
+            editSelection(emptyHgsSelection)
             setInitialState({ status: 'loading' })
             setInitialAttempt((value) => value + 1)
           }}
@@ -468,7 +469,7 @@ const HeroicGreenSteelPage = () => {
             <Grid gap='md'>
               <Grid.Col span={{ base: 12, md: 5 }}>
                 <TierAvailability
-                  hasBase={Boolean(baseItem)}
+                  hasBase={hasBaseForTier(tier2State.status)}
                   state={tier2State}
                   prerequisite={tier3State}
                   loading='Loading available spells…'
@@ -544,7 +545,7 @@ const HeroicGreenSteelPage = () => {
                   {altarLabels.tier2}
                 </Title>
                 <TierAvailability
-                  hasBase={Boolean(baseItem)}
+                  hasBase={hasBaseForTier(tier2State.status)}
                   state={tier2State}
                   prerequisite={tier3State}
                   loading='Loading Tier 2 upgrades and spells…'
@@ -581,7 +582,7 @@ const HeroicGreenSteelPage = () => {
                   {altarLabels.tier3}
                 </Title>
                 <TierAvailability
-                  hasBase={Boolean(baseItem)}
+                  hasBase={hasBaseForTier(tier3State.status)}
                   state={tier3State}
                   prerequisite={tier2State}
                   loading='Loading Tier 3 upgrades…'
@@ -649,7 +650,7 @@ const HeroicGreenSteelPage = () => {
                 color='gray'
                 disabled={!hasSelection}
                 onClick={() => {
-                  setSelection(emptyHgsSelection)
+                  editSelection(emptyHgsSelection)
                 }}
               >
                 Reset build

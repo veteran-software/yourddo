@@ -160,7 +160,7 @@ export function readEssencePlanBackup(data: EssenceCraftingData, text: string) {
       return [id, { ...item, augmentSlots }]
     })
   )
-  const restored = hydrateEssencePlan(data, { ...plan, itemsBySlotId })
+  const restored = hydrateEssencePlan(data, { ...plan, itemsBySlotId }, true)
   const normalized = createEssencePlanBackup(data, restored, backup.recipeBinding)
   // Verify every exported field survived hydration, including augment selections.
   if (!matchesBackup(normalized.plan, plan)) throw invalid()
@@ -175,7 +175,7 @@ export const formatEssencePlanJsonBackup = (
 ): string => `${JSON.stringify(createEssencePlanBackup(data, plan, recipeBinding), null, 2)}\n`
 
 const formatEffect = ({ effect, modifier, bonusType }: EssenceEffectDisplayData): string => {
-  const formattedModifier = formatResolvedEffectModifier(modifier, { truncateDecimals: true })
+  const formattedModifier = formatResolvedEffectModifier(modifier)
   return `${effect.displayName}${formattedModifier ? ': ' + formattedModifier : ''}${
     bonusType ? ' (' + bonusType.displayName + ')' : ''
   }`

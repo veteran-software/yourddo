@@ -1,24 +1,36 @@
-import { TroveSnapshot, troveOwner } from './trove.ts'
+import { mythicEffectNames } from './mythicCrafting'
+import { TroveSnapshot, troveMinimumLevel, troveOwner } from './trove.ts'
 
 interface TroveSlottedAugment {
   name: string
+  description?: string
   socket?: string
 }
 
 export interface TroveEquippedItem {
+  server?: string
   character: string
   name: string
   slots: string[]
+  gameItemId?: number
   minimumLevel?: number
   upgrades?: readonly string[]
   effectNames?: readonly string[]
   slottedAugments?: readonly TroveSlottedAugment[]
 }
 
+export const troveServerFolders = ['Shadowdale', 'Thrane', 'Cormyr', 'Moonsea']
+const serverNames = new Set(troveServerFolders.map((name) => name.toLowerCase()))
+
 export const pendingTroveEquippedKey = 'yourddo:gear-planner:trove-equipped-pending:v1'
 export const emptyTroveEquipped: readonly TroveEquippedItem[] = []
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
+
+function gameRecordId(value: unknown): number | undefined {
+  const id = typeof value === 'string' && /^(?:0x[\da-f]+|\d+)$/i.test(value.trim()) ? Number(value) : value
+  return typeof id === 'number' && Number.isInteger(id) && id > 0 && id <= 0xffffffff ? id : undefined
+}
 
 function isSlottedAugment(value: unknown): value is TroveSlottedAugment {
   return (
@@ -26,6 +38,7 @@ function isSlottedAugment(value: unknown): value is TroveSlottedAugment {
     value !== null &&
     'name' in value &&
     isText(value.name) &&
+    (!('description' in value) || isText(value.description)) &&
     (!('socket' in value) || isText(value.socket))
   )
 }
@@ -34,6 +47,7 @@ function isEquippedItem(value: unknown): value is TroveEquippedItem {
   return (
     typeof value === 'object' &&
     value !== null &&
+    (!('server' in value) || isText(value.server)) &&
     'character' in value &&
     typeof value.character === 'string' &&
     'name' in value &&
@@ -42,6 +56,7 @@ function isEquippedItem(value: unknown): value is TroveEquippedItem {
     'slots' in value &&
     Array.isArray(value.slots) &&
     value.slots.every((slot: unknown) => typeof slot === 'string') &&
+    (!('gameItemId' in value) || (typeof value.gameItemId === 'number' && gameRecordId(value.gameItemId) !== undefined)) &&
     (!('effectNames' in value) || (Array.isArray(value.effectNames) && value.effectNames.every(isText))) &&
     (!('upgrades' in value) || (Array.isArray(value.upgrades) && value.upgrades.every(isText))) &&
     (!('slottedAugments' in value) ||
@@ -75,7 +90,11 @@ function equippedModifications(name: string, { Effects, AugmentSlots }: Readonly
   const version = /\(([^()]*\bUpgraded|Unsuppressed)\)\s*$/i.exec(name)?.[1]
   if (version) upgrades.add(version)
   const effectNames = (Array.isArray(Effects) ? Effects : [])
-    .map((effect) => optionalRecord(effect).Name)
+    .map((effect) => {
+      const row = optionalRecord(effect)
+      const id = gameRecordId(row.EffectId ?? row.effectId ?? row.Id ?? effect)
+      return (id === undefined ? undefined : mythicEffectNames.get(id)) ?? row.Name
+    })
     .filter(isText)
     .map((label) => label.trim())
   for (const label of effectNames) {
@@ -84,11 +103,11 @@ function equippedModifications(name: string, { Effects, AugmentSlots }: Readonly
   const slottedAugments: TroveSlottedAugment[] = (Array.isArray(AugmentSlots) ? AugmentSlots : []).flatMap(
     (value: unknown) => {
       const slot = optionalRecord(value)
-      const augment = optionalRecord(slot.Effect).Name
+      const { Name: augment, Description: description } = optionalRecord(slot.Effect)
       if (!isText(augment)) return []
       const colorSlot = isText(slot.Color) ? slot.Color + ' Augment Slot' : undefined
       const socket = isText(slot.Name) ? slot.Name : colorSlot
-      return [{ name: augment.trim(), ...(socket && { socket: socket.trim() }) }]
+      return [{ name: augment.trim(), ...(socket && { socket: socket.trim() }), ...(isText(description) && { description: description.trim() }) }]
     }
   )
   return {
@@ -122,35 +141,48 @@ function collectItems(
   character: unknown,
   location: string,
   bankDetails: readonly string[] | ((item: Record<string, unknown>) => readonly string[]) = [],
-  equipped?: TroveEquippedItem[]
+  equipped?: TroveEquippedItem[],
+  scannedCharacters?: Set<string>
 ) {
   if (!Array.isArray(rows)) throw new Error('Expected an item list')
   for (const row of rows) {
     const item = record(row)
     const { Name, Quantity, CharacterName, Container, Binding } = item
     if (typeof Name !== 'string' || !Name.trim()) throw new Error('Expected an item name')
-    if (Quantity !== undefined && (typeof Quantity !== 'number' || !Number.isFinite(Quantity))) {
+    if (Quantity !== undefined && (typeof Quantity !== 'number' || !Number.isSafeInteger(Quantity) || Quantity < 0)) {
       throw new Error('Expected a numeric quantity')
     }
+    const owner = character ?? CharacterName
+    if (isText(owner)) scannedCharacters?.add(owner.trim().toLowerCase())
     // Equipped and other single items can omit Quantity.
     if (Quantity !== undefined && Quantity <= 0) continue
     const where = location === 'Inventory' && Container === 'Equipped' ? 'Equipped' : location
-    const owner = character ?? CharacterName
+    const minimumLevel = troveMinimumLevel(item.MinimumLevel ?? item.MinLevel)
+    const modifications = equippedModifications(Name, item)
     if (where === 'Equipped' && equipped) {
-      const { EquipsTo, MinimumLevel, MinLevel } = item
-      const level = MinimumLevel ?? MinLevel
-      const minimumLevel = typeof level === 'number' || typeof level === 'string' ? Number(level) : 0
+      // Trove ItemId identifies the instance. WeenieId identifies its game record.
+      const gameItemId = gameRecordId(item.WeenieId)
+      const { EquipsTo } = item
       const slots = Array.isArray(EquipsTo) ? EquipsTo : [EquipsTo]
       equipped.push({
         character: typeof owner === 'string' && !/^[-—–]$/.test(owner.trim()) ? owner.trim() : '',
         name: Name.trim(),
+        ...(gameItemId !== undefined && { gameItemId }),
         slots: slots.filter((slot): slot is string => typeof slot === 'string' && slot.trim() !== ''),
-        ...(Number.isSafeInteger(minimumLevel) && minimumLevel > 0 && { minimumLevel }),
-        ...equippedModifications(Name, item)
+        ...(minimumLevel !== undefined && { minimumLevel }),
+        ...modifications
       })
     }
     const details = itemDetails(where, item, typeof bankDetails === 'function' ? bankDetails(item) : bankDetails)
-    inventory.record(Name, troveOwner(owner, where, details), owner, Quantity ?? 1, Binding)
+    inventory.record(
+      Name,
+      troveOwner(owner, where, details),
+      owner,
+      Quantity ?? 1,
+      Binding,
+      minimumLevel,
+      { installedAugments: modifications.slottedAugments?.map((augment) => augment.name), effectNames: modifications.effectNames }
+    )
   }
 }
 
@@ -199,15 +231,31 @@ export async function importTroveV5(files: readonly File[]) {
     throw new Error(
       'No Trove v5 snapshots found. Choose your server folder or select its inventory and bank JSON files.'
     )
+  const servers = new Set<string>()
+  for (const file of snapshots) {
+    const folders = (file.webkitRelativePath ?? '').toLowerCase().split('/').slice(0, -1)
+    const root = folders.indexOf('trove')
+    const server = root >= 0 ? folders[root + 1] : folders.find((folder) => serverNames.has(folder))
+    if (server) servers.add(server)
+  }
+  if (servers.size > 1)
+    throw new Error(
+      'Snapshots from multiple servers were found. Choose one server folder. Your previous inventory was kept.'
+    )
+  const filenames = new Set(snapshots.map(file => file.name.toLowerCase()))
+  if (filenames.size !== snapshots.length)
+    throw new Error('Duplicate Trove snapshot. Select files from one server and one export.')
   const inventory = new TroveSnapshot()
   const equipped: TroveEquippedItem[] = []
+  const scannedCharacters = new Set<string>()
   // Read one snapshot at a time. An account bank alone can be several megabytes.
   async function importSnapshot(file: File) {
     try {
       const data = record(JSON.parse((await file.text()).replace(/^\uFEFF/, '')))
       const character = typeof data.Name === 'string' && data.Name.trim() ? data.Name : undefined
       if (/-inventory\.json$/i.test(file.name)) {
-        collectItems(data.Inventory, inventory, character, 'Inventory', [], equipped)
+        if (character) scannedCharacters.add(character.trim().toLowerCase())
+        collectItems(data.Inventory, inventory, character, 'Inventory', [], equipped, scannedCharacters)
       } else {
         collectSnapshotBanks(file.name, data, inventory, character)
       }
@@ -216,5 +264,18 @@ export async function importTroveV5(files: readonly File[]) {
     }
   }
   await snapshots.reduce((previous, file) => previous.then(() => importSnapshot(file)), Promise.resolve())
-  return { inventory, equipped, fileCount: snapshots.length }
+  const [server] = servers
+  inventory.server = server
+  return { inventory, equipped, scannedCharacters, server, fileCount: snapshots.length }
+}
+
+export function replaceScannedEquipment(
+  previous: readonly TroveEquippedItem[],
+  rows: readonly TroveEquippedItem[],
+  scannedCharacters: ReadonlySet<string>,
+  server?: string
+) {
+  const scanned = new Set([...scannedCharacters, ...rows.map((row) => row.character.toLowerCase())])
+  const retained = previous.filter(row => row.server === server && !scanned.has(row.character.toLowerCase()))
+  return [...retained, ...(server ? rows.map(row => ({ ...row, server })) : rows)]
 }

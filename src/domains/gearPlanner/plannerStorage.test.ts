@@ -1,3 +1,4 @@
+import { milestoneItemLevel } from './levelMilestones'
 import type { ImportedCharacter } from './importedCharacter'
 import { setImportedCharacter } from './setups'
 import rawCurses from './fixtures/deckOfManyCurses.json'
@@ -26,6 +27,7 @@ import {
 import type { GearPlannerCharacterSlot } from './planner.ts'
 import {
   createGearPlannerExport,
+  gearPlannerSessionSave,
   GEAR_PLANNER_PERSISTED_VERSION,
   GEAR_PLANNER_STORAGE_KEY,
   type GearPlannerStorage,
@@ -39,6 +41,7 @@ import {
 import { collectActiveSetEffectSources, resolveGearPlannerSetState } from './sets.ts'
 import {
   addGearPlannerSetup,
+  deleteGearPlannerSetup,
   createDefaultGearPlannerState,
   equipGearPlannerSetupItem,
   type GearPlannerSetupsState,
@@ -173,6 +176,15 @@ describe('Gear Planner setup serialization', () => {
     >
     const restored = restorePersistedGearPlannerState(parsePersistedGearPlannerState(exported), catalog).state.setups[0]
     expect(restored.importedCharacter).toEqual(snapshot)
+    const legacy = { ...snapshot, issues: [{ level: 1, selection: 'Unknown feat', reason: 'Invalid past life 987654321' }],
+      modifiers: [...snapshot.modifiers, { stat: 'Stat 268444444 (%)', value: 1, source: 'Saved feat' }]
+    }
+    const repaired = parsePersistedGearPlannerState({ ...exported, setups: [
+      { ...exported.setups[0], importedCharacter: legacy }
+    ] }).setups[0].importedCharacter
+    expect(repaired?.modifiers).toEqual(snapshot.modifiers)
+    expect(repaired?.issues?.[0].reason).toMatch(/Past Lives.*refresh/)
+    expect(JSON.stringify(repaired)).not.toMatch(/268444444|987654321|Unknown feat/)
     expect(read(restored).get('Constitution')?.amount).toBe(20)
     expect(read(restored).get('Maximum Hit Points')?.amount).toBe(217)
     expect(read(restored).get('Save: Fortitude')?.amount).toBe(5)
@@ -234,6 +246,21 @@ describe('Gear Planner setup serialization', () => {
     const unresolved = importGearPlannerState(saved, data([updated, ambiguous], [ruby]))
     expect(unresolved.state.setups[0].equipment[ring.slot]).toBeNull()
     expect(unresolved.issues.map(({ kind }) => kind)).toContain('missing-item')
+  })
+
+  it('keeps the first Minor Artifact per owner and reports the skipped item on import', () => {
+    const items = [item('crown', 'Head'), item('breath', 'Neck'), item('collar', 'Wolf Companion Weapon')]
+    const payload = createGearPlannerExport(createDefaultGearPlannerState())
+    for (const artifact of items) {
+      artifact.source.artifactType = 'Minor Artifact'
+      payload.setups[0].equipment[artifact.slot] = artifact.id
+    }
+    const { state, issues } = importGearPlannerState(JSON.stringify(payload), data(items))
+    expect(state.setups[0].equipment.Head).toBe(items[0])
+    expect(state.setups[0].equipment.Neck).toBeNull()
+    expect(state.setups[0].equipment['Wolf Companion Weapon']).toBe(items[2])
+    expect(issues.map(issue => issue.kind)).toEqual(['duplicate-minor-artifact'])
+    expect(issues[0].message).toContain('breath')
   })
 
   it('restores the main-hand weapon and reports an incompatible saved off-hand item', () => {
@@ -755,8 +782,8 @@ describe('Gear Planner filigree persistence', () => {
     expect(comparisonRows(before.Stats, after.Stats)).toContainEqual(
       expect.objectContaining({ label: 'Melee Power', delta: '-5' })
     )
-    expect(after.Sets.has('Prowess · 3-piece')).toBe(false)
-    expect(after.Sets.has('Prowess · 2-piece')).toBe(true)
+    expect(after.Sets.has('filigree:Prowess:1')).toBe(false)
+    expect(after.Sets.has('filigree:Prowess:0')).toBe(true)
     state = equipGearPlannerSetupItem(state, first.slot, first)
     expect(loadoutSnapshot(state.setups[0], 'Character', catalog, essence)).toEqual(before)
   })
@@ -1038,4 +1065,138 @@ describe('Gear Planner production persistence', () => {
       )
     }
   )
+})
+
+it('merges stale-tab additions and renames, and preserves a conflicting setup', async () => {
+  const disk = storage(),
+    original = createDefaultGearPlannerState()
+  const a = gearPlannerSessionSave(original, false, disk),
+    b = gearPlannerSessionSave(original, false, disk)
+  const added = addGearPlannerSetup(original, 'extra')
+  expect(await a.save(added)).toBe(true)
+  const renamed = { ...original, setups: original.setups.map((s) => ({ ...s, name: 'New name' })) }
+  expect(await b.save(renamed)).toBe(true)
+  const saved = () => loadGearPlannerState(data([]), disk).state.setups.map((s) => s.name)
+  expect(saved()).toEqual(['New name', 'New Setup 2'])
+  expect(b.backup(renamed).setups.map((s) => s.name)).toEqual(saved())
+  const pending = { ...renamed, setups: renamed.setups.map((s) => ({ ...s, name: 'Unsaved edit' })) }
+  expect(b.backup(pending).setups.map((s) => s.name)).toEqual(['Unsaved edit', 'New Setup 2'])
+  expect(saved()).toEqual(['New name', 'New Setup 2'])
+  await expect(async () =>
+    a.save({ ...added, setups: added.setups.map((s) => (s.id === 'default' ? { ...s, name: 'Stale name' } : s)) })
+  ).rejects.toThrow(/Another tab/)
+  expect(saved()).toEqual(['New name', 'New Setup 2'])
+})
+
+it('recovers a damaged save only on explicit replacement and resumes autosaving', async () => {
+  const disk = storage({ [GEAR_PLANNER_STORAGE_KEY]: '{broken' })
+  const original = createDefaultGearPlannerState()
+  const session = gearPlannerSessionSave(original, false, disk)
+  const restored = addGearPlannerSetup(original, 'restored')
+  await expect(async () => session.save(restored)).rejects.toThrow()
+  expect(disk.getItem(GEAR_PLANNER_STORAGE_KEY)).toBe('{broken')
+  await session.replace(restored, session.reviewReplacement(original))
+  expect(loadGearPlannerState(data([]), disk).state).toEqual(restored)
+  const edited = addGearPlannerSetup(restored, 'later')
+  expect(await session.save(edited)).toBe(true)
+  expect(loadGearPlannerState(data([]), disk).state).toEqual(edited)
+})
+
+it('replaces exactly the setups reviewed and requires review again after another tab writes', async () => {
+  const disk = storage()
+  const initial = createDefaultGearPlannerState()
+  const a = gearPlannerSessionSave(initial, false, disk)
+  const b = gearPlannerSessionSave(initial, false, disk)
+  const firstReview = b.reviewReplacement(initial)
+  expect(firstReview.snapshot.setups).toHaveLength(1)
+  const extra = addGearPlannerSetup(initial, 'from-other-tab')
+  await a.save(extra)
+  await expect(async () => b.replace(initial, firstReview)).rejects.toThrow(/review the backup again/)
+  expect(loadGearPlannerState(data([]), disk).state).toEqual(extra)
+  const secondReview = b.reviewReplacement(initial)
+  expect(secondReview.snapshot.setups).toHaveLength(2)
+  await b.replace(initial, secondReview)
+  expect(loadGearPlannerState(data([]), disk).state).toEqual(initial)
+  expect(b.backup(initial).setups).toHaveLength(1)
+})
+
+it('detaches a reused milestone ID on replacement and restores its link on undo', async () => {
+  const storedMilestones = JSON.stringify([{ level: 4, setupId: 'default' }])
+  const disk = storage({ 'yourddo:gear-planner:level-milestones:v1': storedMilestones })
+  const original = createDefaultGearPlannerState()
+  const session = gearPlannerSessionSave(original, false, disk)
+  await session.save(original)
+  const incoming = { ...original, setups: original.setups.map(s => ({ ...s, name: 'Raid Monk' })) }
+  const restored = await session.replace(incoming, session.reviewReplacement(original))
+  expect(restored.activeSetupId).toBe(restored.setups[0].id)
+  expect(restored.activeSetupId).not.toBe('default')
+  expect(loadGearPlannerState(data([]), disk).state).toEqual(restored)
+  await session.save(original)
+  expect(loadGearPlannerState(data([]), disk).state).toEqual(original)
+  expect(disk.getItem('yourddo:gear-planner:level-milestones:v1')).toBe(storedMilestones)
+  expect(await session.replace(original, session.reviewReplacement(original))).toEqual(original)
+})
+
+it('preserves another tab’s active setup on edits and backups until this tab switches', async () => {
+  const disk = storage()
+  const setups = addGearPlannerSetup(addGearPlannerSetup(createDefaultGearPlannerState(), 'raid'), 'solo')
+  const initial = { ...setups, activeSetupId: 'default' }
+  const a = gearPlannerSessionSave(initial, false, disk)
+  const b = gearPlannerSessionSave(initial, false, disk)
+  await b.save({ ...initial, activeSetupId: 'raid' })
+  const edit = { ...initial, setups: initial.setups.map(s => s.id === 'default' ? { ...s, name: 'Leveling' } : s) }
+  expect(a.backup(edit).activeSetupId).toBe('raid')
+  await a.save(edit)
+  const read = () => loadGearPlannerState(data([]), disk).state
+  expect(read().activeSetupId).toBe('raid')
+  expect(read().setups[0].name).toBe('Leveling')
+  await a.save({ ...edit, activeSetupId: 'solo' })
+  expect(read().activeSetupId).toBe('solo')
+  await b.save({ ...initial, activeSetupId: 'raid', setups: initial.setups.filter(s => s.id !== 'solo') })
+  expect(read().activeSetupId).toBe('raid')
+})
+
+it.each(['farming-character', 'farming-progress', 'crafting-binding', 'crafting-progress'])(
+  'isolates %s when a different backup reuses a setup ID', async (kind) => {
+    const key = 'yourddo:' + kind + ':default'
+    const disk = storage({ [key]: JSON.stringify('previous value') })
+    const original = createDefaultGearPlannerState()
+    const session = gearPlannerSessionSave(original, false, disk)
+    await session.save(original)
+    expect(await session.replace(original, session.reviewReplacement(original))).toEqual(original)
+    const incoming = { ...original, setups: original.setups.map(s => ({ ...s, name: 'Raid Monk' })) }
+    const restored = await session.replace(incoming, session.reviewReplacement(original))
+    expect(restored.activeSetupId).not.toBe('default')
+    expect(restored.setups[0].id).toBe(restored.activeSetupId)
+    expect(disk.getItem('yourddo:' + kind + ':' + restored.activeSetupId)).toBeNull()
+    expect(disk.getItem(key)).toBe(JSON.stringify('previous value'))
+  }
+)
+
+it('uses the edited Essence crafting level for milestones before and after restoration', () => {
+  const essence = validateEssenceCraftingDataset(createEssenceCraftingTestPayload())
+  const helmet = getEssenceCraftedGearPlannerItems('Head', 20)[0]
+  let state = equipGearPlannerSetupItem(createDefaultGearPlannerState(), 'Head', helmet, essence)
+  state = setGearPlannerSetupEssenceCraftingConfiguration(state, helmet.id, { kind: 'minimum-level', minimumLevel: 2 }, essence)
+  const restored = restorePersistedGearPlannerState(serializeGearPlannerState(state), data([]), essence)
+  for (const setup of [state.setups[0], restored.state.setups[0]]) {
+    const equipped = setup.equipment.Head
+    if (!equipped) throw new Error('Missing crafted helmet')
+    expect(milestoneItemLevel(setup, equipped)).toBe(2)
+    setup.slottedAugments = { [equipped.id]: { 0: { ...augment('Diamond'), minLevel: 12 } } }
+    expect(milestoneItemLevel(setup, equipped)).toBe(12)
+  }
+})
+
+it('exports the visible setup when opposite tab deletions would leave an empty backup', async () => {
+  const disk = storage()
+  const initial = addGearPlannerSetup(createDefaultGearPlannerState(), 'second')
+  saveGearPlannerState(initial, disk)
+  const a = gearPlannerSessionSave(initial, false, disk)
+  const b = gearPlannerSessionSave(initial, false, disk)
+  const local = deleteGearPlannerSetup(initial, 'second')
+  expect(await a.save(deleteGearPlannerSetup(initial, 'default'))).toBe(true)
+  expect(await b.save(local)).toBe(false)
+  expect(importGearPlannerState(JSON.stringify(b.backup(local)), data([])).state).toEqual(local)
+  expect(loadGearPlannerState(data([]), disk).state.activeSetupId).toBe('second')
 })

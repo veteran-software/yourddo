@@ -63,12 +63,9 @@ export function readWorlds(xml: Document): World[] {
 
 export function readAvailability(xml: Document): Availability {
   if (xml.documentElement.localName !== 'Status') return 'unknown'
-  const allowed = new Set(
-    xml
-      .querySelector('allow_billing_role')
-      ?.textContent.split(',')
-      .map((role) => role.trim())
-  )
+  const roles = xml.querySelector('allow_billing_role')
+  if (!roles) return 'unknown'
+  const allowed = new Set(roles.textContent.split(',').map(role => role.trim()))
   // The launcher reports login roles. Legacy considers a world public when three recognized roles are allowed.
   return billingRoles.filter((role) => allowed.has(role)).length >= 3 ? 'online' : 'offline'
 }

@@ -34,6 +34,7 @@ import {
   abilities,
   featSlots,
   lastPlannedLevel,
+  trainedCharacterLevel,
   maxClassTrees,
   maxUniversalTrees,
   ownedAbilityTome,
@@ -93,6 +94,7 @@ function initial(b: Build, pointBuy: PointBuy, universalTrees: Set<number>) {
     baseSaves: { fortitude: 0, reflex: 0, will: 0 },
     capstone: null as Index | null,
     classes: new Map<number, number>(),
+    trainedClassByLevel: new Map<number, number>(),
     pointBuy,
     universalTrees,
     classTrees: [] as number[],
@@ -113,6 +115,7 @@ function initial(b: Build, pointBuy: PointBuy, universalTrees: Set<number>) {
     sources: new Map<number, { feature: Feature; count: number; treeName?: string; treeRank?: number }>(),
     skills: new Map<number, number>(),
     skillPointsSpent: new Map<number, number>(),
+    learnedAtLevelStart: 0,
     learned: [] as { classId: number; spellId: number; castingId: number; spellLevel: number }[],
     granted: new Map<number, GrantedSpell[]>(),
     descriptionSLAs: new Map<number, TreeSpellSource & { description: string }>(),
@@ -145,14 +148,22 @@ export type Sheet = ReturnType<typeof initial>
 
 export function skillScore(s: Pick<Sheet, 'skills' | 'stats' | 'totals' | 'modifierSources'>, skill: Skill) {
   const ranks = s.skills.get(skill.id) ?? 0
+  const usable = skill.canUseUntrained || ranks > 0
   const abilityModifier = Math.floor(((s.stats[skill.keyAbility] ?? 10) - 10) / 2)
   const bonuses = s.totals.get(skill.name) ?? 0
   const breakdown: ModifierContribution[] = [
     { name: 'Trained ranks', value: ranks },
-    { name: skill.keyAbility + ' modifier', value: abilityModifier },
+    ...(usable ? [{ name: skill.keyAbility + ' modifier', value: abilityModifier }] : []),
     ...(s.modifierSources.get(skill.name) ?? [])
   ]
-  return { abilityModifier, breakdown, total: ranks + abilityModifier + bonuses }
+  return { abilityModifier, breakdown, total: usable ? ranks + abilityModifier + bonuses : null }
+}
+
+export function destinyLevelProblem(s: Sheet, data: Catalog) {
+  const unlock = data.destinyRules.fateBonusesMinimumCharacterLevel
+  if (s.level < unlock) return 'Destinies unlock at level ' + String(unlock)
+  if (trainedCharacterLevel(s) < unlock)
+    return 'Train ' + String(Math.min(unlock, 20)) + ' heroic class levels to unlock Epic Destinies.'
 }
 
 export function treeProblem(
@@ -163,12 +174,14 @@ export function treeProblem(
   data: Catalog,
   refundingTree?: number | null
 ) {
-  if (tree.kind === 'reaper' && s.level < reaperUnlockLevel)
+  if (tree.kind === 'reaper' && trainedCharacterLevel(s) < reaperUnlockLevel)
     return 'Reaper Points unlock at level ' + String(reaperUnlockLevel)
   if (tree.kind === 'universal' && refundingTree === undefined && !s.universalTrees.has(tree.id))
     return 'Select ' + tree.name + ' as one of your three universal trees'
-  if (tree.kind === 'epic-destiny' && s.level < data.destinyRules.fateBonusesMinimumCharacterLevel)
-    return 'Destinies unlock at level ' + String(data.destinyRules.fateBonusesMinimumCharacterLevel)
+  if (tree.kind === 'epic-destiny') {
+    const reason = destinyLevelProblem(s, data)
+    if (reason) return reason
+  }
 
   const ownership = treeOwnershipProblem(tree, s, raceId, data)
   if (ownership) return ownership
@@ -183,15 +196,15 @@ export function treeProblem(
       id !== refundingTree &&
       (tree.excludedTreeIds?.includes(id) === true || data.trees.get(id)?.excludedTreeIds?.includes(tree.id))
   )
-  if (conflict !== undefined) return 'Conflicts with ' + (data.treeIndex.get(conflict)?.name ?? String(conflict))
+  if (conflict !== undefined) return 'Conflicts with ' + (data.treeIndex.get(conflict)?.name ?? 'another purchased tree')
 }
 function treeOwnershipProblem(tree: Index, s: Sheet, raceId: number | undefined, data: Catalog) {
   if (tree.classIds?.length && !tree.classIds.some((id) => s.classes.has(id)))
-    return 'Requires ' + tree.classIds.map((id) => data.classes.get(id)?.name ?? id).join(' or ')
+    return 'Requires ' + tree.classIds.map((id) => data.classes.get(id)?.name ?? 'a qualifying class').join(' or ')
   if (tree.raceIds?.length && !tree.raceIds.includes(raceId ?? -1))
-    return 'Requires ' + tree.raceIds.map((id) => data.races.get(id)?.name ?? id).join(' or ')
+    return 'Requires ' + tree.raceIds.map((id) => data.races.get(id)?.name ?? 'a qualifying race').join(' or ')
   if (tree.unlockedByRankIds?.length && !tree.unlockedByRankIds.some((id) => s.ownedChoices.has(id)))
-    return 'Requires enhancement ' + tree.unlockedByRankIds.join(' or ')
+    return 'Requires enhancement ' + tree.unlockedByRankIds.map(id => requirementName(id, data)).join(' or ')
 }
 
 function ownedWeaponProficiency(f: Feature | undefined, s: Sheet, data: Catalog) {
@@ -229,7 +242,8 @@ function prerequisite(
   eligibleClassIds: readonly number[] = []
 ) {
   if (!p) return
-  if (p.characterLevel && s.level < p.characterLevel) return 'Requires character level ' + String(p.characterLevel)
+  if (p.characterLevel && trainedCharacterLevel(s) < p.characterLevel)
+    return 'Requires character level ' + String(p.characterLevel)
 
   return (
     classRequirement(p, s, data, eligibleClassIds) ??
@@ -252,13 +266,13 @@ function classRequirement(p: Requirements, s: Sheet, data: Catalog, eligibleClas
     return 0
   }
   if (p.classId && !classLevels(p.classId))
-    return 'Requires ' + (data.classes.get(p.classId)?.name ?? String(p.classId))
+    return 'Requires ' + (data.classes.get(p.classId)?.name ?? 'a qualifying class')
   const requiredLevels = p.classLevels
   if (requiredLevels?.length && !requiredLevels.some((c) => classLevels(c.classId) >= c.level)) {
     const levels = (actual: boolean) =>
       requiredLevels.map(
         (c) =>
-          (data.classes.get(c.classId)?.name ?? String(c.classId)) +
+          (data.classes.get(c.classId)?.name ?? 'a qualifying class') +
           ' ' +
           String(actual ? classLevels(c.classId) : c.level)
       )
@@ -286,7 +300,7 @@ function trainingRequirement(p: Requirements, s: Sheet, data: Catalog) {
 function speciesRequirement(p: Requirements, species: number | undefined, data: Catalog) {
   const raceNames = (ids: number[]) =>
     ids
-      .map((id) => [...data.races.values()].find((r) => r.speciesId === id)?.name ?? 'species ' + String(id))
+      .map((id) => [...data.races.values()].find((r) => r.speciesId === id)?.name ?? 'a race specified by this feature')
       .join(' or ')
   if (p.requiredSpeciesIds?.length && !p.requiredSpeciesIds.includes(species ?? -1))
     return 'Requires ' + raceNames(p.requiredSpeciesIds)
@@ -393,7 +407,7 @@ export function skillTraining(s: Sheet, skill: Skill, data: Catalog) {
     usable: skill.canUseUntrained || ranks > 0,
     gain: classSkill(s.trainingClass) ? rules.classSkillRanksPerPoint : rules.crossClassSkillRanksPerPoint,
     cap:
-      (s.level + rules.classSkillCapLevelOffset) *
+      (trainedCharacterLevel(s) + rules.classSkillCapLevelOffset) *
       ([...s.classes.keys()].some(classSkill) ? 1 : rules.crossClassSkillCapMultiplier)
   }
 }
@@ -447,6 +461,38 @@ export function featVariant(feat: Feature, data: Catalog) {
     .filter(Boolean)
     .join(' · ')
 }
+
+// Use the same qualifiers in Training and share text, even when only one variant is currently eligible.
+export function featChoiceDetails(data: Catalog) {
+  const labels = new Map<number, string>()
+  const byName = Map.groupBy(
+    [...data.feats.values()].filter((f) => !f.hidden),
+    (f) => f.name
+  )
+  for (const siblings of byName.values()) {
+    if (siblings.length < 2) continue
+    const byRequirement = Map.groupBy(siblings, (f) => featVariant(f, data))
+    for (const [requirement, group] of byRequirement) {
+      const byEffect = Map.groupBy(group, (f) => (group.length > 1 ? shortFeatEffect(f.description) : ''))
+      for (const [effect, matches] of byEffect) {
+        matches
+          .toSorted((a, b) => a.id - b.id)
+          .forEach((feat, i) => {
+            const option = matches.length > 1 ? 'Option ' + String(i + 1) : ''
+            labels.set(feat.id, [requirement, effect, option].filter(Boolean).join(' · '))
+          })
+      }
+    }
+  }
+  return labels
+}
+
+function shortFeatEffect(description = '') {
+  const dice = /\b\d+d\d+(?: \w+ damage)?\b/i.exec(description)
+  if (dice) return dice[0]
+  const first = description.split(/[.!?\n]/, 1)[0].trim()
+  return first.length <= 64 ? first : ''
+}
 const alignments = ['Lawful Good', 'Neutral Good', 'Chaotic Good', 'Lawful Neutral', 'True Neutral', 'Chaotic Neutral']
 function alignmentProblem(cls: Class, alignment: string, data: Catalog) {
   const rules = cls.trainingRestrictions ?? data.classes.get(cls.baseClassId ?? -1)?.trainingRestrictions
@@ -488,7 +534,7 @@ function classProblem(cls: Class, alignment: string, s: Sheet, data: Catalog) {
     (id) => (data.classes.get(id)?.baseClassId ?? id) === (cls.baseClassId ?? cls.id)
   )
   if (sameBase !== undefined)
-    return cls.name + ' shares a class family with ' + (data.classes.get(sameBase)?.name ?? String(sameBase))
+    return cls.name + ' shares a class family with ' + (data.classes.get(sameBase)?.name ?? 'another trained class')
   if (s.classes.size >= 3) return cls.name + ' would be a fourth heroic class'
   const grants = cls.classLevels?.find((row) => row.level === 1)?.grantedFeats ?? []
   for (const id of s.feats.keys()) {
@@ -498,7 +544,7 @@ function classProblem(cls: Class, alignment: string, s: Sheet, data: Catalog) {
         owned?.prerequisites?.excludedFeatIds?.includes(f.id) === true ||
         data.feats.get(f.id)?.prerequisites?.excludedFeatIds?.includes(id)
     )
-    if (conflict) return cls.name + ' grants ' + conflict.name + ', which conflicts with ' + (owned?.name ?? String(id))
+    if (conflict) return cls.name + ' grants ' + conflict.name + ', which conflicts with ' + (owned?.name ?? 'an owned feat')
   }
 }
 function tierFiveCategory(tree: Index) {
@@ -651,7 +697,7 @@ function initializeSheet(b: Build, data: Catalog, race: Race | undefined, iconic
 
 function applyAbilityTomes(s: Sheet, ownedTomes: Record<string, number>) {
   for (const ability of abilities) {
-    const bonus = effectiveTome(ownedTomes[ability], s.level)
+    const bonus = effectiveTome(ownedTomes[ability], trainedCharacterLevel(s))
     s.stats[ability] += bonus - (s.tomes.get(ability) ?? 0)
     s.tomes.set(ability, bonus)
   }
@@ -663,8 +709,12 @@ function applyPastLives(s: Sheet, b: Build, data: Catalog) {
   const passiveLives = b.pastLives.filter((id) => !completionistIds.has(id) && !lives.racialIds.has(id))
   for (const id of [...passiveLives, ...lives.racialFeats]) {
     const f = data.feats.get(id)
-    if (!f?.file.startsWith('feat/past-life/') || (s.feats.get(id) ?? 0) >= (f.maxAcquisitions ?? 1)) {
-      s.issues.push({ level: 1, index: -1, reason: 'Invalid past life ' + String(id) })
+    if (!f || !lives.selectableIds.has(id)) {
+      s.issues.push({ level: 1, index: -1, reason: 'Remove the unavailable saved selection in Past Lives.' })
+      continue
+    }
+    if ((s.feats.get(id) ?? 0) >= (f.maxAcquisitions ?? 1)) {
+      s.issues.push({ level: 1, index: -1, reason: 'Reduce the number of ' + f.name + ' acquisitions in Past Lives.' })
       continue
     }
     s.feats.set(id, (s.feats.get(id) ?? 0) + 1)
@@ -678,13 +728,13 @@ function applyPastLives(s: Sheet, b: Build, data: Catalog) {
   return lives
 }
 
-function grantLevelBenefits(s: Sheet, b: Build, data: Catalog, lives: ReturnType<typeof pastLifeProgress>) {
-  if (s.level === reaperUnlockLevel) s.pools['Reaper Points'] = b.reaperPoints
-  if (s.level === 1 && lives.rows.Racial.length > 0 && lives.racial === lives.rows.Racial.length)
+function grantLevelBenefits(s: Sheet, data: Catalog, lives: ReturnType<typeof pastLifeProgress>) {
+  const level = trainedCharacterLevel(s)
+  if (level === 1 && lives.rows.Racial.length > 0 && lives.racial === lives.rows.Racial.length)
     grant(s, racialCompletionist, data)
-  if (s.level === 3 && lives.heroicTotal > 0 && lives.heroicFamilies === lives.heroicTotal)
+  if (level === 3 && lives.heroicTotal > 0 && lives.heroicFamilies === lives.heroicTotal)
     grant(s, heroicCompletionist, data)
-  if (s.level === data.destinyRules.fateBonusesMinimumCharacterLevel) {
+  if (level === data.destinyRules.fateBonusesMinimumCharacterLevel) {
     const r = data.destinyRules
     const epicCompletionistCount = Math.floor(lives.epic / r.epicPastLivesPerCompletionistPoint)
     for (let copy = 0; copy < epicCompletionistCount; copy++) grant(s, epicCompletionist, data, true)
@@ -717,9 +767,7 @@ function validateCreation(
     )
   if (race?.iconicClassId && race.iconicClassId !== iconic?.id) fail(race.name + ' requires its iconic origin')
   if (!alignments.includes(b.alignment)) fail('Select a playable alignment')
-  if (s.pointBuy.invalid.length) fail('Starting purchases must be between 8 and 18')
-  if (s.pointBuy.remaining !== null && s.pointBuy.remaining < 0)
-    fail('Remove ' + String(-s.pointBuy.remaining) + ' starting ability points')
+  if (s.pointBuy.error) fail(s.pointBuy.error)
 }
 
 function addStartingClassTrees(s: Sheet, cls: Class, data: Catalog) {
@@ -752,6 +800,7 @@ function trainHeroicClass(
   }
   s.classHP.heroic += cls.hitDie ?? 0
   s.classes.set(cls.id, classLevel)
+  s.trainedClassByLevel.set(s.level, cls.id)
   if (classLevel === 1 && s.classTrees.length < maxClassTrees) addStartingClassTrees(s, cls, data)
   for (const f of row.grantedFeats ?? []) grant(s, f.id, data, true)
   return true
@@ -773,7 +822,10 @@ function setSkillBudget(
   trained: boolean,
   ownedTomes: Record<string, number>
 ) {
-  const abilityIncrease = s.level % 4 === 0 ? l.decisions.find((decision) => decision.kind === 'ability') : undefined
+  const abilityIncrease =
+    trainedCharacterLevel(s) === s.level && s.level % 4 === 0
+      ? l.decisions.find((decision) => decision.kind === 'ability')
+      : undefined
   const intelligenceIncrease = abilityIncrease?.ability === 'Intelligence' ? 1 : 0
   // A skill purchase uses that level's permanent Intelligence even if it was entered before the increase.
   const intelligenceTome = l.decisions.reduce(
@@ -783,7 +835,8 @@ function setSkillBudget(
         : bonus,
     ownedTomes.Intelligence
   )
-  const tomeIncrease = s.level === 1 ? 0 : effectiveTome(intelligenceTome, s.level) - (s.tomes.get('Intelligence') ?? 0)
+  const tomeIncrease =
+    s.level === 1 ? 0 : effectiveTome(intelligenceTome, trainedCharacterLevel(s)) - (s.tomes.get('Intelligence') ?? 0)
   const intelligence = s.stats.Intelligence + intelligenceIncrease + tomeIncrease
   const skillBase = cls?.baseSkillPointsPerLevel
 
@@ -808,7 +861,7 @@ function updateClassTotals(s: Sheet, b: Build, data: Catalog) {
       for (const k of ['fortitude', 'reflex', 'will'] as const) s.baseSaves[k] += cur[k]
     }
   }
-  const dp = destinyPoints(s.fate, s.feats.get(epicCompletionist) ?? 0, b.destinyTomes, s.level, data)
+  const dp = destinyPoints(s.fate, s.feats.get(epicCompletionist) ?? 0, b.destinyTomes, trainedCharacterLevel(s), data)
   s.permanent = dp.permanent
   s.destinyPointBudget = dp.total
   s.pools['Destiny Points'] =
@@ -844,22 +897,26 @@ function hasAutomaticRoster(cls: Class | undefined, classLevel: number) {
   return (cls?.id === 1879048301 || cls?.baseClassId === 1879048301) && [5, 9, 14].includes(classLevel)
 }
 
+function classFeatOptions(ctx: LevelContext) {
+  const roster = ctx.trained ? (ctx.row?.featOptions?.map((f) => f.id) ?? []) : []
+  if (!hasAutomaticRoster(ctx.cls, ctx.classLevel)) return roster
+  grantAutomaticRoster(roster, ctx)
+  return []
+}
+
 function featAwards(ctx: LevelContext) {
   const { s, cls, classLevel, race, iconic, trained, row } = ctx
   // Common level awards follow the DDO manual and U29/U69 progression; see the package gap report.
   const remaining: Partial<Record<Slot | 'Ability increases', number>> = {
-    General: Number(s.level === 1 || s.level % 3 === 0),
+    General: Number(trainedCharacterLevel(s) === s.level && (s.level === 1 || s.level % 3 === 0)),
     Destiny: Number([22, 25, 28, 31, 34].includes(s.level)),
     Legendary: Number(s.level === 30),
     'Creation bonus': s.level === 1 ? (race?.bonusFeatsAtCreation ?? 0) : 0,
-    'Ability increases': Number(s.level % 4 === 0)
+    'Ability increases': Number(trainedCharacterLevel(s) === s.level && s.level % 4 === 0)
   }
   if (trained && (row?.awardsBonusFeat || row?.awardsCombatFeat || (cls?.id === 1879098842 && classLevel === 1)))
     remaining.Class = 1
-  const roster = trained ? (row?.featOptions?.map((f) => f.id) ?? []) : []
-  const automaticRoster = hasAutomaticRoster(cls, classLevel)
-  if (automaticRoster) grantAutomaticRoster(roster, ctx)
-  const classOptions = automaticRoster ? [] : roster
+  const classOptions = classFeatOptions(ctx)
   const racialOptions = s.level === 1 ? (race?.racialFeatOptions?.map((f) => f.id) ?? []) : []
   // Update 74 gives Dark Bargainers one Dark Gift at character creation, in addition to their Warlock pact.
   if (s.level === 1 && iconic?.id === 1879297150 && race?.iconicClassId === iconic.id) remaining['Racial choice'] = 1
@@ -927,7 +984,7 @@ function trainSkill(d: Extract<Decision, { kind: 'skill' }>, ctx: LevelContext) 
   if (!training)
     return (
       'Requires ' +
-      (skill.requiresAnyOwnedOrTrainingClassId ?? []).map((id) => data.classes.get(id)?.name ?? id).join(' or ')
+      (skill.requiresAnyOwnedOrTrainingClassId ?? []).map((id) => data.classes.get(id)?.name ?? 'a qualifying class').join(' or ')
     )
   const ranks = training.ranks + d.points * training.gain
   if (ranks > training.cap) return 'Exceeds rank cap ' + String(training.cap)
@@ -937,6 +994,14 @@ function trainSkill(d: Extract<Decision, { kind: 'skill' }>, ctx: LevelContext) 
   s.skillPointsRemaining -= d.points
   s.skills.set(d.id, ranks)
   s.skillPointsSpent.set(d.id, training.pointsSpent + d.points)
+}
+
+export function remainingSpellChoices(s: Sheet, book: Book | undefined, row: number, tier: number) {
+  const known = book?.knownSpellsByClassLevel?.[row]?.[tier]
+  if (known === undefined) return undefined
+  const previous = Math.max(0, book?.knownSpellsByClassLevel?.[row - 1]?.[tier] ?? 0)
+  const spent = s.learned.slice(s.learnedAtLevelStart).filter(spell => spell.spellLevel === tier).length
+  return Math.max(0, known - previous - spent)
 }
 
 function learnSpell(d: Extract<Decision, { kind: 'spell' }>, ctx: LevelContext, pending: Pending) {
@@ -954,19 +1019,18 @@ function learnSpell(d: Extract<Decision, { kind: 'spell' }>, ctx: LevelContext, 
     return 'Spell level ' + String(tier) + ' unavailable at ' + cls.name + ' ' + String(classLevel)
   if (s.granted.has(d.castingId)) return 'Casting already granted'
   if (s.learned.some((v) => v.classId === cls.id && v.castingId === d.castingId)) return 'Casting already learned'
-  const known = book.knownSpellsByClassLevel?.[classLevel - 1]?.[tier]
-  if (known === undefined) {
+  const remaining = remainingSpellChoices(s, book, classLevel - 1, tier)
+  if (remaining === undefined) {
     const err = pending('Missing published learned spells award for this level')
     if (err) return err
-  } else if (s.learned.filter((v) => v.classId === cls.id && v.spellLevel === tier).length >= known)
-    return 'Known-spell limit ' + String(known)
+  } else if (!remaining) return 'No more choices for this spell level at ' + cls.name + ' ' + String(classLevel)
   s.learned.push({ spellId: d.spellId, castingId: d.castingId, classId: cls.id, spellLevel: tier })
 }
 
 function slotDestiny(tree: number, { s, b, data }: LevelContext) {
   const r = data.destinyRules
-  if (s.level < r.fateBonusesMinimumCharacterLevel)
-    return 'Requires character level ' + String(r.fateBonusesMinimumCharacterLevel)
+  const reason = destinyLevelProblem(s, data)
+  if (reason) return reason
   if (
     data.treeIndex.get(tree)?.kind !== 'epic-destiny' ||
     !b.unlocks.includes(tree) ||
@@ -1024,6 +1088,13 @@ function toggleStance(d: Extract<Decision, { kind: 'toggle' }>, s: Sheet, data: 
   } else s.active.delete(d.id)
 }
 
+function trainAbilityTome(d: Extract<Decision, { kind: 'tome' }>, s: Sheet, ownedTomes: Record<string, number>) {
+  if (d.bonus > maxAbilityTome) return 'Ability tomes are capped at +8'
+  if (d.bonus < ownedTomes[d.ability]) return 'Tome bonus is below the existing inherent bonus'
+  ownedTomes[d.ability] = d.bonus
+  if (s.level > 1) applyAbilityTomes(s, ownedTomes)
+}
+
 function applyDecision(
   d: Decision,
   ctx: LevelContext,
@@ -1033,14 +1104,11 @@ function applyDecision(
 ): string | undefined {
   const { s, data } = ctx
   switch (d.kind) {
-    case 'tome': {
-      if (d.bonus > maxAbilityTome) return 'Ability tomes are capped at +8'
-      if (d.bonus < ownedTomes[d.ability]) return 'Tome bonus is below the existing inherent bonus'
-      ownedTomes[d.ability] = d.bonus
-      if (s.level > 1) applyAbilityTomes(s, ownedTomes)
-      return
-    }
+    case 'tome':
+      return trainAbilityTome(d, s, ownedTomes)
     case 'ability': {
+      if (trainedCharacterLevel(s) !== s.level)
+        return s.level > 20 ? 'Complete 20 heroic class levels first' : 'Train the missing class levels first'
       const err = spendAward('Ability increases', awards.remaining, pending)
       if (err) return err
       s.stats[d.ability]++
@@ -1050,7 +1118,7 @@ function applyDecision(
       return trainSkill(d, ctx)
     case 'feat': {
       const f = data.feats.get(d.id)
-      if (!f) return 'Unknown feat'
+      if (!f) return 'Choose a replacement feat at this level. The saved feat is missing from the catalog.'
       const err = featProblem(f, d.slot, ctx, awards) ?? spendAward(d.slot, awards.remaining, pending)
       if (err) return err
       s.feats.set(f.id, (s.feats.get(f.id) ?? 0) + 1)
@@ -1124,14 +1192,12 @@ function missingFeatLabel(slots: Slot[]) {
   return 'Choose feats (' + labels.join(', ') + ')'
 }
 
-function canLearnMoreSpells({ trained, book, s, cls, data, classLevel }: LevelContext, learnedBefore: number) {
+function canLearnMoreSpells({ trained, book, s, cls, data, classLevel }: LevelContext) {
   if (!trained || !book?.knownSpellsByClassLevel) return false
   const known = book.knownSpellsByClassLevel[classLevel - 1] ?? []
-  const previous = book.knownSpellsByClassLevel[classLevel - 2] ?? []
-  const newSpells = s.learned.slice(learnedBefore)
   return known.some(
-    (count, tier) =>
-      count - Math.max(0, previous[tier] ?? 0) > newSpells.filter((spell) => spell.spellLevel === tier).length &&
+    (_, tier) =>
+      (remainingSpellChoices(s, book, classLevel - 1, tier) ?? 0) > 0 &&
       (book.slotsByClassLevel?.[classLevel - 1]?.[tier] ?? -1) >= 0 &&
       book.spellsByLevel[tier]?.some(
         (ref) =>
@@ -1142,7 +1208,7 @@ function canLearnMoreSpells({ trained, book, s, cls, data, classLevel }: LevelCo
   )
 }
 
-function recordIncompleteLevel(ctx: LevelContext, awards: FeatAwards, unfilledFeats: Slot[], learnedBefore: number) {
+function recordIncompleteLevel(ctx: LevelContext, awards: FeatAwards, unfilledFeats: Slot[]) {
   const { s, cls, race, data, trained, completedHeroic } = ctx
   const { remaining } = awards
   const missing: string[] = []
@@ -1160,7 +1226,7 @@ function recordIncompleteLevel(ctx: LevelContext, awards: FeatAwards, unfilledFe
     })
   )
     missing.push('Spend remaining skill points')
-  if (canLearnMoreSpells(ctx, learnedBefore)) missing.push('Choose spells')
+  if (canLearnMoreSpells(ctx)) missing.push('Choose spells')
   if (missing.length) s.incompleteLevels.set(s.level, missing)
 }
 
@@ -1169,7 +1235,8 @@ function prepareLevel(
   l: Level,
   lastPlanned: number,
   showTraining: boolean,
-  ownedTomes: Record<string, number>
+  ownedTomes: Record<string, number>,
+  lives: ReturnType<typeof pastLifeProgress>
 ): LevelContext {
   if (s.level === 1) validateCreation(s, b, data, l, race, iconic, lastPlanned)
   if (s.level > 20 && l.classId !== null)
@@ -1184,20 +1251,22 @@ function prepareLevel(
     )
   }
   const trained = trainHeroicClass(s, b, data, cls, row, classLevel, lastPlanned)
-  const completedHeroic = s.level > 20 && [...s.classes.values()].reduce((a, n) => a + n, 0) === 20
+  if (trained && s.trainedClassByLevel.size === reaperUnlockLevel) s.pools['Reaper Points'] = b.reaperPoints
+  const completedHeroic = s.level > 20 && s.trainedClassByLevel.size === 20
+  if (trained || completedHeroic) grantLevelBenefits(s, data, lives)
   if (completedHeroic) grantEpicLevel(s, data)
-  // The planner allocates the full AP award earned during each planned heroic level.
-  s.pools['Ordinary AP'] = Math.min(s.level, 20) * 4 - s.ordinarySpent
+  // The planner allocates the full AP award earned during each trained heroic level.
+  s.pools['Ordinary AP'] = s.trainedClassByLevel.size * 4 - s.ordinarySpent
   setSkillBudget(s, l, cls, race, trained, ownedTomes)
   updateClassTotals(s, b, data)
   return { s, b, data, race, iconic, cls, row, book, classLevel, trained, completedHeroic }
 }
 
 function applyActiveModifiers(s: Sheet, b: Build, data: Catalog) {
-  summarize(s, false, !!b.activelyBlocking, data)
+  summarize(s, false, !!b.activelyBlocking, !!b.inReaper, data)
   const passive = new Map(s.totals)
   s.totals.clear()
-  summarize(s, true, !!b.activelyBlocking, data)
+  summarize(s, true, !!b.activelyBlocking, !!b.inReaper, data)
   if (s.feats.has(greaterRageId) && s.active.has(barbarianRageId)) {
     const name = s.sources.get(greaterRageId)?.feature.name ?? 'Greater Rage'
     addStat(s, 'Melee Power', 10, name, true, 'Barbarian Rage active')
@@ -1212,8 +1281,8 @@ function applyActiveModifiers(s: Sheet, b: Build, data: Catalog) {
   }
 }
 
-function reaperHitPoints(s: Sheet, data: Catalog) {
-  const reaperLabel = 'Hit Points (Reaper only)'
+function reaperHitPoints(s: Sheet, data: Catalog, inReaper: boolean) {
+  const reaperLabel = inReaper ? 'Hit Points' : 'Hit Points (Reaper only)'
   let purchaseHP = 0
   for (const { feature, count, treeName } of s.sources.values()) {
     if (!feature.reaperModeHitPoints) continue
@@ -1222,11 +1291,12 @@ function reaperHitPoints(s: Sheet, data: Catalog) {
     addStat(s, reaperLabel, hp, feature.name, true, treeName)
   }
   if (purchaseHP) {
+    const level = trainedCharacterLevel(s)
     const cap = data.reaperRules?.hitPointsFromPurchases.combinedCapsByCharacterLevel.find(
-      (row) => s.level >= row.minimumLevel && (row.maximumLevel === undefined || s.level <= row.maximumLevel)
+      (row) => level >= row.minimumLevel && (row.maximumLevel === undefined || level <= row.maximumLevel)
     )?.maxHitPoints
     if (cap !== undefined && purchaseHP > cap)
-      addStat(s, reaperLabel, cap - purchaseHP, 'Reaper HP cap at level ' + String(s.level), true)
+      addStat(s, reaperLabel, cap - purchaseHP, 'Reaper HP cap at level ' + String(level), true)
   }
 }
 
@@ -1235,10 +1305,10 @@ function applySkillTomes(s: Sheet, b: Build, data: Catalog) {
     const id = Number(key)
     const skill = data.skills.get(id)
     if (!skill) {
-      s.coverage.add('Unknown skill tome ' + key)
+      if (owned > 0) s.issues.push({ level: 1, index: -1, reason: 'Remove the unavailable skill tome in Tomes.' })
       continue
     }
-    const bonus = effectiveTome(Math.min(owned, maxSkillTome), s.level)
+    const bonus = effectiveTome(Math.min(owned, maxSkillTome), trainedCharacterLevel(s))
     if (bonus > 0) {
       s.skillTomes.set(id, bonus)
       addStat(s, skill.name, bonus, 'Skill tome', true)
@@ -1250,7 +1320,7 @@ function finishSheet(s: Sheet, b: Build, data: Catalog, race: Race | undefined) 
   applyActiveModifiers(s, b, data)
   applyHeroicDurability(s, data)
   if (b.equipmentHP) addStat(s, 'Hit Points', b.equipmentHP, 'Equipment', true)
-  reaperHitPoints(s, data)
+  reaperHitPoints(s, data, !!b.inReaper)
   applySkillTomes(s, b, data)
   for (const a of abilities) s.stats[a] += s.totals.get(a) ?? 0
   for (const [save, label] of [
@@ -1282,21 +1352,20 @@ export function calculate(
   const lives = applyPastLives(s, b, data)
   const levels = b.levels.slice(0, until)
   const featCatalog = listTraining || levelProgress ? [...data.feats.values()] : []
-  const lastPlanned = lastPlannedLevel(levels)
+  const lastPlanned = lastPlannedLevel({ levels, plannedLevel: b.plannedLevel })
   const character = { s, b, data, race, iconic }
   for (const [i, l] of levels.entries()) {
     s.level = i + 1
-    grantLevelBenefits(s, b, data, lives)
-    if (i > 0) applyAbilityTomes(s, ownedTomes)
     const showTraining = listTraining && s.level === levels.length
-    const ctx = prepareLevel(character, l, lastPlanned, showTraining, ownedTomes)
-    const learnedBefore = s.learned.length
+    const ctx = prepareLevel(character, l, lastPlanned, showTraining, ownedTomes, lives)
+    if (i > 0) applyAbilityTomes(s, ownedTomes)
+    s.learnedAtLevelStart = s.learned.length
     const awards = featAwards(ctx)
     replayDecisions(l, ctx, awards, ownedTomes, verifiedOnly)
     if (showTraining) s.abilityAvailable = awards.remaining['Ability increases'] === 1
     if (showTraining || levelProgress) {
       const slots = availableFeatSlots(ctx, awards, featCatalog, showTraining)
-      if (levelProgress) recordIncompleteLevel(ctx, awards, slots, learnedBefore)
+      if (levelProgress) recordIncompleteLevel(ctx, awards, slots)
     }
     if (i === 0) applyAbilityTomes(s, ownedTomes)
   }
@@ -1406,8 +1475,9 @@ function applyHeroicDurability(s: Sheet, data: Catalog) {
     (s.startingParameters.get(268484587) ?? 0) + (s.totals.get('Strikethrough Chance (percentage points)') ?? 0)
 }
 
-function modifierLabel(c: Change) {
-  const name = (c.displayName ?? 'Stat ' + String(c.statId)) + (c.reaperModeOnly ? ' (Reaper only)' : '')
+function modifierLabel(c: Change, inReaper: boolean) {
+  if (!c.displayName?.trim()) return undefined
+  const name = c.displayName + (c.reaperModeOnly && !inReaper ? ' (Reaper only)' : '')
   if (c.unit === 'percent') return name + (c.percentBasis === 'percentagePoints' ? ' (percentage points)' : ' (%)')
   return c.unit === 'multiplier' ? name + ' (×)' : name
 }
@@ -1427,7 +1497,7 @@ function modifierValue(s: Sheet, f: Feature, c: Change, base: number) {
     [268447584, 268447586, 268447591, 268447593, 268447596, 268447597, 268447601].includes(c.statId ?? -1)
       ? 2
       : base
-  return amount + (c.perCharacterLevel ?? 0) * s.level + (c.perBaseAttackBonus ?? 0) * s.bab
+  return amount + (c.perCharacterLevel ?? 0) * trainedCharacterLevel(s) + (c.perBaseAttackBonus ?? 0) * s.bab
 }
 
 function* activeEnchantments(f: Feature) {
@@ -1443,11 +1513,12 @@ function* activeEnchantments(f: Feature) {
   }
 }
 
-function summarize(s: Sheet, includeActive: boolean, blocking: boolean, data: Catalog) {
+function summarize(s: Sheet, includeActive: boolean, blocking: boolean, inReaper: boolean, data: Catalog) {
   const typed = new Map<string, Map<string, ModifierContribution>>()
 
   function applyValue(f: Feature, c: Change, value: number, count: number, detail?: string) {
-    const label = modifierLabel(c)
+    const label = modifierLabel(c, inReaper)
+    if (!label) return
     if (c.operation === 'Multiply') {
       const before = s.totals.get(label) ?? 0
       const after = (s.totals.get(label) ?? 1) * value ** count
@@ -1484,7 +1555,8 @@ function summarize(s: Sheet, includeActive: boolean, blocking: boolean, data: Ca
       return
     }
     if (c.operation === 'LogicalOr' && typeof c.value === 'number') {
-      const key = c.displayName ?? 'Stat ' + String(c.statId)
+      const key = c.displayName?.trim()
+      if (!key) return
       const before = s.totals.get(key) ?? 0
       addStat(s, key, (before | c.value) - before, f.name, includeActive, detail)
       return

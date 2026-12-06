@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { MantineProvider } from '@mantine/core'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadSagaTrackerData } from './data.ts'
@@ -162,6 +162,21 @@ describe('SagaTrackerPage', () => {
     })
   })
 
+  it('shows the newer stored completion after undo conflicts with another tab', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('tab', { name: 'Session planner' }))
+    await user.click(screen.getByRole('combobox', { name: 'Add a saga to this session' }))
+    await user.click(screen.getByRole('option', { name: 'Heroic Adventure' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Complete Alpha [Quest]' }))
+    vi.mocked(saveProgress).mockImplementationOnce((_sagas, _progress, _driver, edit) => {
+      edit?.onQuestConflict?.('alpha', Date.now() + 1)
+      return Promise.resolve(true)
+    })
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await screen.findByText(/newer edit was kept/)).toBeTruthy()
+    expect(screen.queryByRole('checkbox', { name: 'Complete Alpha [Quest]' })).toBeNull()
+  })
   it('shows a friendly CDN error and retries without reloading the page', async () => {
     vi.mocked(loadSagaTrackerData).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(data)
     const user = userEvent.setup()
@@ -194,6 +209,30 @@ describe('SagaTrackerPage', () => {
     expect(completionColor()).toBe('var(--mantine-color-green-8)')
     await user.click(sagaCheckbox)
     expect(sagaCheckbox.checked).toBe(false)
+  })
+
+  it('counts individual and bulk checks after imported future cutoffs and clears them on a new run', async () => {
+    const future = Date.now() + 60000
+    vi.mocked(loadProgress).mockResolvedValue({ storageAvailable: true, progress: {
+      ...emptyProgress, turnedInAt: { heroic: future, epic: future + 1000 }
+    } })
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Show Quests' }))
+    const quest = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark quest Alpha [Quest] as completed' })
+    const saga = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' })
+    await user.click(quest)
+    expect(quest.checked).toBe(true)
+    expect(saga.indeterminate).toBe(true)
+    await user.click(saga)
+    expect(saga.checked).toBe(true)
+    await user.click(screen.getByRole('checkbox', { name: 'Mark Heroic Adventure as turned in' }))
+    await user.click(screen.getByRole('button', { name: 'New Run' }))
+    expect(saga.checked).toBe(false)
+    expect(quest.checked).toBe(false)
+    await user.click(saga)
+    expect(quest.checked).toBe(true)
+    expect(saga.checked).toBe(true)
   })
 
   it('handles turn-in, new run, reset confirmation, and preserves a usable page', async () => {
@@ -306,10 +345,53 @@ describe('SagaTrackerPage', () => {
     expect(screen.getByRole('button', { name: 'Show Quests' })).toBeTruthy()
   })
 
+  it('honors manual expansion for saga and quest searches and restores the unfiltered list', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('Heroic Adventure')
+    const search = screen.getByRole('textbox', { name: 'Search sagas and quests' })
+    const toggle = (name: string) => user.click(screen.getByRole('button', { name }))
+    const quest = () => screen.queryByRole('checkbox', { name: 'Mark quest Alpha [Quest] as completed' })
+    await toggle('Show Quests')
+    fireEvent.change(search, { target: { value: 'Adventure' } })
+    await toggle('Show Quests')
+    expect(quest()).toBeTruthy()
+    await toggle('Hide Quests')
+    expect(quest()).toBeNull()
+    fireEvent.change(search, { target: { value: 'Alpha' } })
+    expect(quest()).toBeTruthy()
+    await toggle('Hide Quests')
+    expect(quest()).toBeNull()
+    await toggle('Show Quests')
+    expect(screen.getAllByRole('checkbox', { name: /^Mark quest / })).toHaveLength(1)
+    await toggle('Clear search')
+    expect(screen.getAllByRole('checkbox', { name: /^Mark quest / })).toHaveLength(2)
+  })
+
+  it.each([true, false])('respects a reset decision during import (confirmed %s)', async (confirmed) => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('Heroic Adventure')
+    const pending = Promise.withResolvers<string>()
+    fireEvent.change(screen.getByLabelText('Import Saga Tracker backup'), {
+      target: { files: [{ text: () => pending.promise }] }
+    })
+    await user.click(screen.getByRole('button', { name: 'Reset Progress' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: confirmed ? 'Reset Progress' : 'Cancel' }))
+    await act(async () => {
+      pending.resolve(JSON.stringify({ version: 2, items: [], questDoneAt: { alpha: 20, beta: 20 }, turnedInAt: {} }))
+      await pending.promise
+    })
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' }).checked).toBe(!confirmed)
+    expect(screen.getByText(confirmed ? /progress was reset/ : /backup imported/)).toBeTruthy()
+  })
+
   it('imports a valid backup and rejects malformed data without applying it', async () => {
     renderPage()
     await screen.findByText('Heroic Adventure')
     const input = screen.getByLabelText('Import Saga Tracker backup')
+    const older = Promise.withResolvers<string>()
+    fireEvent.change(input, { target: { files: [{ text: () => older.promise }] } })
     const validFile = {
       text: () =>
         Promise.resolve(
@@ -322,21 +404,38 @@ describe('SagaTrackerPage', () => {
         )
     }
     fireEvent.change(input, { target: { files: [validFile] } })
-    expect(await screen.findByText('Saga Tracker backup imported successfully.')).toBeTruthy()
+    expect(await screen.findByText('Saga Tracker backup imported. 4 of 4 records matched.')).toBeTruthy()
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' }).checked).toBe(
       true
     )
+    await act(async () => {
+      older.resolve(JSON.stringify({ version: 2, items: [], questDoneAt: {}, turnedInAt: {} }))
+      await older.promise
+    })
+    expect(screen.getByText('Saga Tracker backup imported. 4 of 4 records matched.')).toBeTruthy()
+    const obsolete = { version: 2, items: [], questDoneAt: { retired: 20 }, turnedInAt: {} }
+    fireEvent.change(input, { target: { files: [{ text: () => Promise.resolve(JSON.stringify(obsolete)) }] } })
+    expect(await screen.findByText(/0 of 1 records match/)).toBeTruthy()
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' }).checked).toBe(
+      true
+    )
+    const empty = { version: 2, items: [], questDoneAt: {}, turnedInAt: {} }
+    fireEvent.change(input, { target: { files: [{ text: () => Promise.resolve(JSON.stringify(empty)) }] } })
+    expect(await screen.findByText(/file contains no progress records/)).toBeTruthy()
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' }).checked).toBe(true)
     const malformedFile = { text: () => Promise.resolve('{broken') }
     fireEvent.change(input, { target: { files: [malformedFile] } })
-    expect((await screen.findByRole('alert')).textContent).toContain('JSON')
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('JSON')
+    })
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' }).checked).toBe(
       true
     )
   })
 
-  it('exports a formatted version 2 backup', async () => {
+  it('exports reconciled progress including quests saved in another tab', async () => {
     const user = userEvent.setup()
-    const createObjectURL = vi.fn(() => 'blob:backup')
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:backup')
     const revokeObjectURL = vi.fn()
     Object.defineProperties(URL, {
       createObjectURL: { configurable: true, value: createObjectURL },
@@ -344,7 +443,19 @@ describe('SagaTrackerPage', () => {
     })
     renderPage()
     await screen.findByText('Heroic Adventure')
+    vi.mocked(loadProgress).mockResolvedValue({
+      progress: { ...emptyProgress, questDoneAt: { alpha: 10, beta: 20 } },
+      storageAvailable: true
+    })
     await user.click(screen.getByRole('button', { name: 'Export' }))
+    const reader = new FileReader()
+    const text = new Promise<string>((resolve) => {
+      reader.onload = () => {
+        resolve(typeof reader.result === 'string' ? reader.result : '')
+      }
+    })
+    reader.readAsText(createObjectURL.mock.calls[0][0])
+    expect(JSON.parse(await text)).toMatchObject({ version: 2, questDoneAt: { alpha: 10, beta: 20 } })
     expect(createObjectURL).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('Saga Tracker backup exported successfully.')).toBeTruthy()
     await waitFor(() => {

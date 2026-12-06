@@ -292,10 +292,9 @@ function restoreCraftChoices(
     if (!selection) return
     const target = nameOf(selection)
     const choices = groups.find((g) => g.system === system)?.choices ?? []
-    const exact = choices.find((c) => c.id === target || c.label === target)
+    const exact = choices.find((c) => c.id === target || c.label === target || c.mythicName === target)
     const legacyMatches = choices.filter(
       (c) =>
-        (system === 'mythic' && c.id === scalar(field(selection, 'modifier'))) ||
         (selection === true && c.id === 'applied') ||
         c.effects?.some(
           (e) =>
@@ -305,7 +304,12 @@ function restoreCraftChoices(
               scalar(e.bonus ?? 'Enhancement') === scalar(field(selection, 'bonus')))
         )
     )
-    const choice = exact ?? (legacyMatches.length === 1 ? legacyMatches[0] : undefined)
+    // Original saves could identify a Mythic roll only by its numeric choice ID.
+    const rankOnly =
+      !legacyMatches.length && system === 'mythic' && !/boost\s*\+\d+$/i.test(target)
+        ? choices.find((c) => c.id === scalar(field(selection, 'modifier')))
+        : undefined
+    const choice = exact ?? (legacyMatches.length === 1 ? legacyMatches[0] : rankOnly)
     if (choice) selectedCrafts.push({ itemId: item.id, system, choiceId: choice.id })
     else warn(`${slot}: a selected crafting upgrade is unavailable.`)
   }

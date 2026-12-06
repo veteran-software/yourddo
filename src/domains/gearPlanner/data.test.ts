@@ -1,3 +1,6 @@
+import { importTroveV5, readPendingTroveEquipped } from './troveV5'
+import { addTroveLoadouts, resolveTroveLoadouts } from './troveLoadouts'
+import { referenceSets } from '../setReference/sets'
 import { catalogWeaponTypes, changeClasses, characterAllowsItem, classNames, defaultCharacter } from './character'
 import { describe, expect, it, vi } from 'vitest'
 import * as datasets from '../../shared/data/loadDataset'
@@ -48,6 +51,30 @@ const item = (name: string, type?: string): GearPlannerSourceItem => ({
 
 const normalize = (fileName: string, records: readonly GearPlannerSourceItem[]) =>
   normalizeGearPlannerSources([{ fileName, records }], [])
+
+async function verifyEquippedTroveBonuses(data: GearPlannerData) {
+  const name = 'Sapphire of Good Luck +1'
+  const description = 'Drag this augment into a slot to upgrade an item to provide a +1 Luck bonus to Saving Throws and Skill Checks. This augment can go in a Blue, Green, or Purple Augment Slot.'
+  const inventory = [
+    { Name: "Walking Ancestor's Helmet", WeenieId: 1879280199, Effects: [{ Name: 'Mythic Head Boost +1' }] },
+    { Name: 'Windriders', WeenieId: 1879264759, Effects: [{ Name: 'Mythic Boot Boost +1' }] },
+    { Name: 'Pendant of the Sky', WeenieId: 1879280159, AugmentSlots: [{ Name: 'Blue Augment Slot', Effect: { Name: name, Description: description } }] }
+  ].map(record => ({ ...record, Container: 'Equipped' }))
+  const { equipped } = await importTroveV5([new File([JSON.stringify({ Name: 'Hero', Inventory: inventory })], 'hero-inventory.json')])
+  const result = resolveTroveLoadouts(readPendingTroveEquipped(JSON.stringify(equipped)), data)
+  expect(result.issues).toEqual([])
+  const state = addTroveLoadouts(createDefaultGearPlannerState(), [{ ...result.loadouts[0], id: 'test' }])
+  const restored = restorePersistedGearPlannerState(serializeGearPlannerState(state), data)
+  expect(restored.issues).toEqual([])
+  const setup = restored.state.setups.find(s => s.id === restored.state.activeSetupId)
+  if (!setup?.equipment.Neck) throw new Error('Missing imported pendant')
+  for (const slot of ['Head', 'Feet'] as const) {
+    expect(setup.equipment[slot]?.crafts).toMatchObject([{ system: 'mythic', label: '+1', effects: [
+      { name: 'Physical Resistance Rating', modifier: 1 }, { name: 'Magical Resistance Rating', modifier: 1 }
+    ] }])
+  }
+  expect(setup.slottedAugments[setup.equipment.Neck.id]?.[0]).toMatchObject({ name, minLevel: 4 })
+}
 
 function verifyHeroismUpgrades(data: GearPlannerData) {
   const heroism = data.crafting.heroism
@@ -651,6 +678,48 @@ describe('Gear Planner production CDN validation', () => {
     })
     try {
       const [data, rings] = await Promise.all([loadGearPlannerData(), loadIncrediblePotentialData()])
+      const might = referenceSets(data).find(set => set.name === "Slave Lord's Might")
+      for (const name of ["Executioner's Helm", 'Hardened Hide Helm']) {
+        const member = might?.members.find(piece => piece.name === name && piece.level === 8)
+        expect(member?.sources).toContain('Head · Slave Lords set')
+      }
+      await verifyEquippedTroveBonuses(data)
+      for (const [slot, name, rolls] of [
+        ['Off Hand', 'Machination of Madness', ['Shield Boost +2', 'Shield Boost +4', 'Weapon Boost +2', 'Weapon Boost +4']],
+        ['Head', 'Helm of the Mroranon', ['Head Boost +1', 'Goggle Boost +1', 'Goggle Boost +3']],
+        ['Head', 'Epic Helm of the Red Dragon', ['Shield Boost +2']],
+        ['Hands', 'Delicate Thimbletips', ['Goggle Boost +1', 'Goggle Boost +3']],
+        ['Hands', 'Legendary Delicate Thimbletips', ['Goggle Boost +1', 'Goggle Boost +3']],
+        ['Cloak', 'Mantle of the Dragonfriend', ['Weapon Boost +2', 'Weapon Boost +4']],
+        ['Off Hand', 'The Disciplinator', ['Head Boost +1', 'Shield Boost +4']],
+        ['Off Hand', 'Echo of The Tome of Strahd', ['Weapon Boost +2', 'Weapon Boost +4']],
+        ['Wolf Companion Weapon', 'Hound of the Night', ['Weapon Boost +2', 'Weapon Boost +4']]
+      ] as const) {
+        const gear = data.itemsBySlot[slot].find((entry) => entry.source.name === name)
+        if (!gear) throw new Error('Missing ' + name)
+        const boost = gearCraftGroups(gear, data.crafting).find((group) => group.system === 'mythic')
+        expect(boost?.choices.map((choice) => choice.mythicName), name).toEqual(rolls.map((roll) => 'Mythic ' + roll))
+      }
+      const weaponRolls = ['Mythic Weapon Boost +2', 'Mythic Weapon Boost +4']
+      for (const [ids, expected] of [
+        [[1879196752, 1879240663, 1879135600, 1879166872, 1879135603, 1879166873, 1879135593, 1879166874,
+          1879213510, 1879213509, 1879211917, 1879211916, 1879242008, 1879242009], weaponRolls],
+        [[1879223807], ['Mythic Shield Boost +2', 'Mythic Shield Boost +4', ...weaponRolls]],
+        [[1879135591], ['Mythic Head Boost +1', 'Mythic Shield Boost +4']]
+      ] as const) {
+        for (const id of ids) {
+          const gear = data.items.find(({ source }) => source.catalogId === id)
+          if (!gear) throw new Error('Missing verified Mythic item ' + String(id))
+          const boost = gearCraftGroups(gear, data.crafting).find(({ system }) => system === 'mythic')
+          expect(boost?.choices.map(({ mythicName }) => mythicName), gear.source.name).toEqual(expected)
+        }
+      }
+      const crabShields = data.itemsBySlot['Off Hand'].filter((entry) => entry.source.name === 'Horseshoe Crab Shield')
+      expect(crabShields.map((entry) => entry.minimumLevel).sort((a, b) => a - b)).toEqual([7, 26])
+      for (const shield of crabShields) {
+        const boost = gearCraftGroups(shield, data.crafting).find((group) => group.system === 'mythic')
+        expect(boost?.choices.map((choice) => choice.mythicName)).toEqual(['Mythic Weapon Boost +2', 'Mythic Weapon Boost +4'])
+      }
       verifyHeroismUpgrades(data)
       const dinosaur = await loadDinosaurBoneData()
       expect(dinosaur.items.some(({ setBonus }) => setBonus?.length)).toBe(true)

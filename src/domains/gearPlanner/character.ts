@@ -204,7 +204,7 @@ const twoHandedMelee = new Set([
 
 export function weaponGroup(type: string) {
   if (WEAPON_TYPES.Throwing.includes(type)) return 'Throwing weapons'
-  if (/bow$/i.test(type)) return 'Ranged weapons'
+  if (type === 'Weapon (Ranged)' || /bow$/i.test(type)) return 'Ranged weapons'
   return twoHandedMelee.has(type) ? 'Two-handed weapons' : 'One-handed weapons'
 }
 
@@ -226,9 +226,15 @@ export function proficiencyGroups(weapons: string[]) {
   ]
 }
 
+function classGrantsNoShields(settings: CharacterSettings, key: ProficiencyKey) {
+  return key === 'shields' && settings.classes.length > 0 &&
+    settings.classes.every(name => CLASS_PROFICIENCIES[name]?.shields.length === 0)
+}
+
 export function selectedProficiencies(settings: CharacterSettings, key: ProficiencyKey, available: string[]) {
   if (settings.disabledProficiencies?.includes(key)) return []
-  return settings[key].length ? available.filter((type) => settings[key].includes(type)) : available
+  if (settings[key].length) return available.filter((type) => settings[key].includes(type))
+  return classGrantsNoShields(settings, key) ? [] : available
 }
 
 export function updateProficiencyGroup(
@@ -245,7 +251,7 @@ export function updateProficiencyGroup(
   if (!values.length) disabled.push(key)
   return {
     ...rest,
-    [key]: values.length === available.length ? [] : values,
+    [key]: values.length === available.length && !classGrantsNoShields(settings, key) ? [] : values,
     ...(disabled.length && { disabledProficiencies: disabled })
   }
 }
@@ -341,8 +347,11 @@ export function characterAllowsItem(
   const type = item.source.type ?? ''
   const shield = SHIELD_TYPES.includes(type)
   const key = proficiencyGroup(item.slot, shield)
-  if (key && settings.disabledProficiencies?.includes(key)) return false
-  if (item.essenceCrafting) return true
+  if (key && (settings.disabledProficiencies?.includes(key) ||
+    (!settings[key].length && classGrantsNoShields(settings, key)))) return false
+  if (item.essenceCrafting && !shield) return true
+  if (item.essenceCrafting?.kind === 'shield' && settings.shields.length)
+    return settings.shields.some(selected => selected === 'Buckler' || selected.includes('Shield'))
   return (
     !key || !settings[key].length || settings[key].includes(type === 'Robe' || type === 'Outfit' ? 'Cloth Armor' : type)
   )

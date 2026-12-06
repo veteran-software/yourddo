@@ -51,6 +51,7 @@ export const gearPlannerPetSlots = [
 export const allGearPlannerSlots = [...gearPlannerCharacterSlots, ...gearPlannerPetSlots] as const
 
 export interface GearPlannerEffect {
+  mythicName?: string
   discrepancyNotes?: readonly string[]
   name: string
   displayOnly?: boolean
@@ -86,6 +87,7 @@ export interface GearPlannerBinding {
 }
 
 export interface GearPlannerSourceItem {
+  baseItemId?: number
   baseStats?: Record<string, unknown>
   blockingEffects?: readonly GearPlannerEffect[]
   discrepancyNotes?: readonly string[]
@@ -130,6 +132,8 @@ export interface GearPlannerAugment {
 }
 
 export interface GearPlannerItem {
+  sameLevelVariants?: Readonly<Record<string, string[]>>
+  hasLevelVariants?: boolean
   alchemical?: { base: import('../alchemical/data').AlchemicalBase; source: GearPlannerSourceItem }
   slaveLordsBase?: import('../slaveLords/data').SlaveLordsBase
   crafts?: readonly import('./crafting.ts').EquippedCraft[]

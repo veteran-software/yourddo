@@ -1,4 +1,4 @@
-import { ActionIcon, Group, Stack, Tabs, Text, TextInput } from '@mantine/core'
+import { ActionIcon, Button, Group, Stack, Tabs, Text, TextInput } from '@mantine/core'
 import { IconMinus, IconPlus, IconSearch } from '@tabler/icons-react'
 import { useState } from 'react'
 import { GameIcon } from './artwork'
@@ -23,6 +23,7 @@ export function PastLives({
     Math.floor(progress.epic / epicStep),
     data.feats.get(epicCompletionist)?.maxAcquisitions ?? Infinity
   )
+  const available = saved.filter(id => progress.selectableIds.has(id))
   const status = {
     Heroic: `${String(progress.heroicFamilies)}/${String(progress.heroicTotal)} class families · Heroic Completionist at level 3`,
     Racial: `${String(progress.racial)}/${String(progress.rows.Racial.length)} races at 3 lives · ${String(progress.racial)} racial AP earned`,
@@ -31,6 +32,11 @@ export function PastLives({
   }
   return (
     <Stack p='md' gap='sm'>
+      {available.length < saved.length && (
+        <Button variant='light' onClick={() => {
+          update(available)
+        }}>Remove unavailable past lives</Button>
+      )}
       <Tabs defaultValue='Heroic' keepMounted={false}>
         <Tabs.List>
           {pastLifeTabs.map((tab) => (

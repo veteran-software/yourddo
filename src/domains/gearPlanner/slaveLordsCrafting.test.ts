@@ -1,3 +1,4 @@
+import { referenceSets } from '../setReference/sets'
 import { expect, it } from 'vitest'
 import type { SlaveLordsData, SlaveLordsOption } from '../slaveLords/data'
 import { prepareGearPlannerCandidates, filterGearPlannerCandidates } from './planner'
@@ -116,6 +117,15 @@ it('matches named loot by title and level, equips blanks in either slot and reso
   }
   expect(slaveLordsSetDefinitions(catalog)[0].thresholds).toEqual([
     { threshold: 3, effects: [{ name: 'Resistance', modifier: 1, bonus: 'Artifact' }] }
+  ])
+})
+
+it('lists only eligible set crafting hosts and combines alternative slots in Set Reference', () => {
+  const data = gearData()
+  const sets = referenceSets({ ...data, standardSets: new Map([[endurance, { name: endurance, thresholds: [] }]]) })
+  expect(sets[0].members.map(m => [m.name, m.sources])).toEqual([
+    ['Chains', new Set(['Waist · Slave Lords set', 'Neck · Slave Lords set'])],
+    ['Mutilator of Minds', new Set(['Off Hand · Slave Lords set'])]
   ])
 })
 

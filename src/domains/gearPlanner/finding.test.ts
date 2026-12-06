@@ -39,10 +39,17 @@ describe('Finding gear', () => {
     )
     expect([...inventory.keys()]).toEqual(['blade, "shining"', 'night: wisdom'])
     expect(getTroveOwners(inventory, 'Blade, "Shining"')).toEqual(['A (Bank)'])
-    expect(getTroveOwners(inventory, 'Night: Wisdom (Rare)', true)).toEqual(['Shared Bank'])
-    expect(ownsTroveItem(inventory, 'Night: Wisdom (Rare)', true)).toBe(true)
+    expect(getTroveOwners(inventory, 'Night: Wisdom')).toEqual(['Shared Bank'])
     expect(ownsTroveItem(inventory, 'Night: Wisdom (Rare)')).toBe(false)
+    const rareOnly = await parseTroveCsv('Name,Quantity,Character,Location\nNight: Wisdom (Rare),1,A,Bank')
+    expect(getTroveOwners(rareOnly, 'Night: Wisdom (Rare)')).toEqual(['A (Bank)'])
+    expect(ownsTroveItem(rareOnly, 'Night: Wisdom')).toBe(false)
     await expect(parseTroveCsv('Name,Quantity\nSomething,1')).rejects.toThrow('Dungeon Helper')
     await expect(parseTroveCsv('Name,Quantity,Character,Location\n"Broken,1,Char,Bank')).rejects.toThrow('invalid row')
   })
+})
+
+it.each(['oops', '', '-1', '1.5', '9007199254740992'])('rejects the entire CSV on invalid quantity %j', async (qty) => {
+  const text = 'Name,Quantity,Character,Location\nValid,2,Robin,Bank\nOops,' + qty + ',Robin,Bank'
+  await expect(parseTroveCsv(text)).rejects.toThrow('previous inventory was kept')
 })

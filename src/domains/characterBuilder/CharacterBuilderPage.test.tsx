@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { Picker } from './controls'
 import CharacterBuilderPage from './CharacterBuilderPage'
+import { savedCharacters } from './library'
 import { newBuild } from './model'
 import { FeaturePanels, ModifierPanel } from './SheetPanels'
 
@@ -29,6 +32,19 @@ beforeEach(() => {
       disconnect = vi.fn()
     }
   )
+})
+
+it('distinguishes duplicate picker names by group while selecting their original records', async () => {
+  const user = userEvent.setup()
+  const pick = vi.fn()
+  render(<MantineProvider env='test'><Picker label='Class' id={null} onPick={pick} items={[
+    { group: 'Standard Classes', items: [{ id: 123456789, name: 'Twin' }] },
+    { group: 'Archetypes', items: [{ id: 987654321, name: 'Twin' }] }
+  ]} /></MantineProvider>)
+  await user.click(screen.getByRole('combobox', { name: 'Class' }))
+  expect(screen.getByRole('option', { name: 'Twin · Standard Classes' })).toBeTruthy()
+  await user.click(screen.getByRole('option', { name: 'Twin · Archetypes' }))
+  expect(pick).toHaveBeenCalledWith(987654321)
 })
 
 it('requires confirmation and resets only the active saved build in place', async () => {
@@ -153,9 +169,12 @@ it('shows a skill trained across levels even when no bonus grants a modifier for
     modifierSources: new Map(),
     activeChanges: new Map()
   }
+  const perform = { ...jump, id: 2, name: 'Perform', keyAbility: 'Charisma', canUseUntrained: false }
+  sheet.totals.set('Perform', 1)
+  sheet.modifierSources.set('Perform', [{ name: 'Skill tome', value: 1 }])
   render(
     <MantineProvider env='test'>
-      <ModifierPanel sheet={sheet} skills={new Map([[jump.id, jump]])} />
+      <ModifierPanel sheet={sheet} skills={new Map([[jump.id, jump], [perform.id, perform]])} />
     </MantineProvider>
   )
   await user.type(screen.getByRole('searchbox'), 'jump')
@@ -164,6 +183,13 @@ it('shows a skill trained across levels even when no bonus grants a modifier for
   const dialog = within(screen.getByRole('dialog', { name: 'Jump' }))
   for (const text of ['Total skill score', '5.5', 'Trained ranks', '+3.5', 'Strength modifier', '+2'])
     expect(dialog.getByText(text)).toBeDefined()
+  await user.keyboard('{Escape}')
+  await user.clear(screen.getByRole('searchbox'))
+  await user.type(screen.getByRole('searchbox'), 'perform')
+  expect(screen.getByText('Requires training')).toBeDefined()
+  await user.click(screen.getByRole('button', { name: 'Show sources for Perform' }))
+  const locked = within(screen.getByRole('dialog', { name: 'Perform' }))
+  for (const text of ['Bonuses awaiting training', 'Skill tome', '+1']) expect(locked.getByText(text)).toBeDefined()
 })
 
 it('shows each owned feature in one panel and exposes the stance switch without opening details', async () => {
@@ -259,4 +285,61 @@ it('shows each owned feature in one panel and exposes the stance switch without 
   expect(feat.getByText('Gain hit points.')).toBeDefined()
   expect(feat.getByText('Granted at level')).toBeDefined()
   expect(feat.getByText('1, 3')).toBeDefined()
+})
+
+it('recovers a damaged library only after confirming a valid imported character', async () => {
+  const user = userEvent.setup()
+  localStorage.setItem(key, '{broken')
+  render(
+    <MantineProvider env='test'>
+      <CharacterBuilderPage />
+    </MantineProvider>
+  )
+  const input = document.querySelector('input[type=file]')
+  if (!input) throw Error('Missing character import input')
+  const file = { text: () => Promise.resolve(JSON.stringify({ ...newBuild(), name: 'Restored Fighter' })) }
+  const upload = () => fireEvent.change(input, { target: { files: [file] } })
+  upload()
+  const dialog = () => within(screen.getByRole('dialog', { name: 'Recover character library?' }))
+  await screen.findByRole('dialog', { name: 'Recover character library?' })
+  expect(dialog().getByRole('button', { name: 'Download damaged library' })).toBeTruthy()
+  await user.click(dialog().getByRole('button', { name: 'Cancel' }))
+  expect(localStorage.getItem(key)).toBe('{broken')
+  upload()
+  await screen.findByRole('dialog', { name: 'Recover character library?' })
+  await user.click(dialog().getByRole('button', { name: 'Replace library' }))
+  await waitFor(() => {
+    expect(JSON.parse(localStorage.getItem(key) ?? 'null')).toMatchObject({
+      characters: [{ build: { name: 'Restored Fighter' } }]
+    })
+  })
+})
+
+it('preserves a character after canceled navigation and releases the guard after retry', async () => {
+  const user = userEvent.setup()
+  localStorage.setItem(key, JSON.stringify({ ...newBuild(), name: 'Fighter', supremeTome: 8 }))
+  const router = createMemoryRouter([
+    { path: '/builder', element: <CharacterBuilderPage /> },
+    { path: '/', element: <p>Home</p> }
+  ], { initialEntries: ['/', '/builder'] })
+  render(<MantineProvider env='test'><RouterProvider router={router} /></MantineProvider>)
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('Storage full') })
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  try {
+    await user.click(screen.getByRole('button', { name: 'Reset build' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset build' }))
+    const retry = await screen.findByRole('button', { name: 'Retry save' })
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+    await act(() => router.navigate(-1))
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(router.state.location.pathname).toBe('/builder')
+    await user.click(retry)
+    expect(savedCharacters()[0].build.supremeTome).toBe(newBuild().supremeTome)
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+    await act(() => router.navigate(-1))
+    expect(router.state.location.pathname).toBe('/')
+  } finally {
+    write.mockRestore()
+    confirm.mockRestore()
+  }
 })

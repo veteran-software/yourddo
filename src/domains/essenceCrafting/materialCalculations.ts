@@ -203,7 +203,8 @@ export const calculatePlannedItemMaterials = (
   item: PlannedItem,
   masterMinimumLevel: number,
   binding: EssenceBinding,
-  equipmentSlotId?: EquipmentSlotId
+  equipmentSlotId?: EquipmentSlotId,
+  affixLevel = effectiveItemLevel(item, masterMinimumLevel)
 ): EssencePlannedItemMaterials => {
   const itemLevel = effectiveItemLevel(item, masterMinimumLevel)
   const equipment = EQUIPMENT_SLOTS.find(({ id }) => id === equipmentSlotId)
@@ -222,12 +223,12 @@ export const calculatePlannedItemMaterials = (
   }
 
   if (item.prefixEnhancementId)
-    steps.push(resolveEnhancementStep(data, 'prefix', item.prefixEnhancementId, binding, itemLevel, equipment))
+    steps.push(resolveEnhancementStep(data, 'prefix', item.prefixEnhancementId, binding, affixLevel, equipment))
   if (item.suffixEnhancementId)
-    steps.push(resolveEnhancementStep(data, 'suffix', item.suffixEnhancementId, binding, itemLevel, equipment))
+    steps.push(resolveEnhancementStep(data, 'suffix', item.suffixEnhancementId, binding, affixLevel, equipment))
 
   if (item.hasCannithMark && item.extraEnhancementId) {
-    steps.push(resolveEnhancementStep(data, 'extra', item.extraEnhancementId, binding, itemLevel, equipment))
+    steps.push(resolveEnhancementStep(data, 'extra', item.extraEnhancementId, binding, affixLevel, equipment))
     const markRequirement = data.rules.extraAffix.markRequirement
     const markIngredient = data.indexes.ingredientById.get(markRequirement.ingredientId)
     if (markIngredient) {

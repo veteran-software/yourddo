@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AlchemicalBase, AlchemicalCost, AlchemicalData, AlchemicalRecipe } from './data'
 import { AlchemicalReleaseUnavailable, loadAlchemicalData } from './loadAlchemicalData'
@@ -114,6 +114,7 @@ describe('Alchemical Crafting', () => {
     const user = userEvent.setup()
     renderPage('/alchemical?base=11&recipes=20,21,999')
     expect((await screen.findByRole<HTMLInputElement>('combobox', { name: 'Tier 1' })).value).toBe('Bind Fire')
+    expect(screen.getByRole('alert').textContent).toContain('Tier 2. Choose a replacement.')
     await user.click(screen.getByRole('button', { name: 'Binding Effects' }))
     expect(screen.getByText('Flaming')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Ingredient Checklist' }))
@@ -123,6 +124,31 @@ describe('Alchemical Crafting', () => {
     expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Weapon or shield' }).value).toBe(blue.name)
     expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Tier 1' }).disabled).toBe(true)
     expect(checklist.queryByText(splinter.name)).toBeNull()
+  })
+  it('restores edits to a shared workbench on Back and still opens the original link independently', async () => {
+    const original = '/alchemical?base=11&recipes=20,21&lang=en#workbench'
+    const router = createMemoryRouter([
+      { path: '/alchemical', element: <AlchemicalPage /> },
+      { path: '/', element: <p>Home</p> }
+    ], { initialEntries: [original] })
+    render(<MantineProvider env='test'><RouterProvider router={router} /></MantineProvider>)
+    const user = userEvent.setup()
+    await user.click(await screen.findByText('Legendary', { selector: 'label *' }))
+    expect(router.state.location.search).toContain('lang=en')
+    expect(router.state.location.hash).toBe('#workbench')
+    await act(() => router.navigate('/'))
+    await act(() => router.navigate(-1))
+    const base = () => screen.findByRole<HTMLInputElement>('combobox', { name: 'Weapon or shield' })
+    expect((await base()).value).toBe(blue.name)
+    await act(() => router.navigate(original))
+    expect((await base()).value).toBe(red.name)
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Tier 1' }).value).toBe('Bind Fire')
+  })
+
+  it('identifies the failed stage on compact links and keeps valid earlier bindings', async () => {
+    renderPage('/alchemical?build=1.' + btoa('11,20,999').replace(/=+$/, ''))
+    expect((await screen.findByRole('alert')).textContent).toContain('Tier 1. Choose a replacement.')
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Material binding' }).value).toBe('Reforge Silver')
   })
   it('opens and closes only the focused binding’s ingredients with the keyboard', async () => {
     const user = userEvent.setup()

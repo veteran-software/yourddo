@@ -1,3 +1,5 @@
+import { getEssenceCraftedGearPlannerItems } from './essenceCrafting'
+import { combinedLoadoutEffects } from './importedCharacter'
 import { percentModifier } from './effectAmounts'
 import { comparisonRows, statValue } from './loadoutComparison'
 import { describe, expect, it } from 'vitest'
@@ -83,6 +85,13 @@ describe('Gear Planner equipped effect sources', () => {
     const slots = { head: { 0: gem } }
     expect(collectEquippedEffects(equipped(head), slots)).toHaveLength(1)
     expect(collectEquippedEffects(equipped(head, bow), slots)).toEqual([])
+    for (const weapon of getEssenceCraftedGearPlannerItems('Main Hand', 1)) {
+      const loadout = equipped(head, weapon)
+      const isMelee = weapon.essenceCrafting?.kind === 'weapon-melee'
+      expect(collectEquippedEffects(loadout, slots)).toHaveLength(isMelee ? 1 : 0)
+      const rangedGem = { ...gem, effectsAdded: [{ name: 'Ranged DC', modifier: 2, attackForms: ['ranged'] }] }
+      expect(collectEquippedEffects(loadout, { head: { 0: rangedGem } })).toHaveLength(isMelee ? 0 : 1)
+    }
     expect(collectEquippedEffects(equipped(head), { head: { 0: { ...gem, slotTypes: ['Moon'] } } })).toEqual([])
   })
 
@@ -124,7 +133,19 @@ describe('legacy effect normalization and parsing', () => {
 })
 
 describe('legacy effect summary and conflicts', () => {
-  it('stacks fractional percentages and computes changes before truncating their display', () => {
+  it('applies the strongest typed penalty separately from the strongest bonus with or without an imported build', () => {
+    const gear = equipped(item('neck', 'Neck', 'Threat modifiers', [22, -20, -5].map(modifier => ({
+      name: 'Ranged Threat', bonus: 'Enhancement', modifier: String(modifier) + '%'
+    }))))
+    const sources = collectEquippedEffects(gear)
+    const character = { name: 'Wizard', classes: 'Wizard 1', level: 1, trainedLevel: 1, sourceId: 1, modifiers: [], abilityModifiers: [], skipped: 0 }
+    for (const build of [undefined, character]) {
+      expect(aggregateEffectSummary(combinedLoadoutEffects(sources, build, gear, 'Character'))[0].total).toBe(2)
+    }
+    expect(resolveEffectConflicts(sources).conflicts.map(group => group.entries.map(e => e.isEffective))).toEqual([[true, false]])
+  })
+
+  it('stacks fractional percentages before display and compares the displayed totals', () => {
     const effect = { name: 'Melee Threat', ...percentModifier(15.8) }
     const head = item('head', gearPlannerSlots.head, 'Helm', [{ ...effect, bonus: 'Enhancement' }])
     const ring = item('ring', gearPlannerSlots.firstFinger, 'Ring', [{ ...effect, bonus: 'Insight' }])
@@ -133,7 +154,7 @@ describe('legacy effect summary and conflicts', () => {
     expect(effect.modifier).toBe('15%')
     expect(before).toMatchObject({ text: '15%', amount: 15.8 })
     expect(after).toMatchObject({ text: '31%', amount: 31.6 })
-    expect(comparisonRows(new Map([['Threat', before]]), new Map([['Threat', after]]))[0].delta).toBe('+15%')
+    expect(comparisonRows(new Map([['Threat', before]]), new Map([['Threat', after]]))[0].delta).toBe('+16%')
     expect(percentModifier(14.000000000000002).modifier).toBe('14%')
     expect(percentModifier(-15.8).modifier).toBe('-15%')
   })
@@ -461,4 +482,15 @@ describe('Gear Planner curse effect sources', () => {
       isUpgrade: true
     })
   })
+})
+
+it.each([
+  ['%', 9.875, '9%', 10.25, '10%', '+1%', true],
+  ['%', 10.25, '10%', 9.875, '9%', '-1%', true],
+  ['%', 9.25, '9%', 9.875, '9%', '—', false],
+  ['[W]', 1.25, '1.25[W]', 1.5, '1.5[W]', '+0.25[W]', true]
+] as const)('shows the change from %s %s to %s using displayed values', (unit, a, left, b, right, delta, changed) => {
+  const before = new Map([['Bonus', { text: left, amount: a, unit }]])
+  const after = new Map([['Bonus', { text: right, amount: b, unit }]])
+  expect(comparisonRows(before, after)[0]).toMatchObject({ before: left, after: right, changed, delta })
 })

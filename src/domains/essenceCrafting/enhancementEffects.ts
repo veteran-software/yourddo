@@ -143,17 +143,14 @@ export const resolveEnhancementEffects = (
 }
 
 /** Formats only a resolved modifier for compact text exports or labels. */
-export const formatResolvedEffectModifier = (
-  modifier: EssenceEffectModifierDisplay,
-  { truncateDecimals = false } = {}
-): string | undefined => {
+export const formatResolvedEffectModifier = (modifier: EssenceEffectModifierDisplay): string | undefined => {
   if (modifier.status !== 'resolved') return undefined
   if (typeof modifier.value === 'string') return modifier.value
 
-  const value = truncateDecimals && modifier.representation !== 'dice' ? Math.trunc(modifier.value) : modifier.value
-  const prefix = value > 0 ? '+' : ''
   let suffix = ''
   if (modifier.representation === 'percentage') suffix = '%'
   else if (modifier.representation === 'dice') suffix = modifier.diceSuffix ?? ''
+  const value = suffix === '[W]' ? modifier.value : Math.trunc(modifier.value)
+  const prefix = value > 0 ? '+' : ''
   return `${prefix}${value.toString()}${suffix}`
 }
