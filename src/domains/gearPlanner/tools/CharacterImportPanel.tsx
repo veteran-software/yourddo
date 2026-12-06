@@ -86,10 +86,10 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
       if (request.current !== token) return
       onChange({ ...next, sourceGeneration: selected.generation })
       close()
-    } catch {
+    } catch (cause) {
       if (request.current === token) {
         setError(
-          'Could not calculate this character. Check that a class is trained at this level and that the game data is available, then retry.'
+          cause instanceof RangeError ? cause.message : 'Could not calculate this character. Check that a class is trained at this level and that the game data is available, then retry.'
         )
         setBusy(false)
       }

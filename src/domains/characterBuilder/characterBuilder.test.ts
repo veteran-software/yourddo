@@ -95,6 +95,19 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
   function build(classes: number[]): Build {
     return { ...newBuild(), raceId: 1879048432, levels: classes.map((id) => newLevel(id)) }
   }
+  it('rejects impossible starting scores in gear and text exports while allowing unfinished allocations', () => {
+    const b = build([warlock])
+    for (const [cha, con, valid] of [[40, 8, false], [18, 18, false], [16, 8, true]] as const) {
+      b.abilities.Charisma = cha
+      b.abilities.Constitution = con
+      const restored = parseBuild(JSON.stringify(b))
+      const sheet = calculate(restored, data)
+      for (const output of [() => snapshotCharacter(1, restored, 1, data), () => characterExport(restored, data, sheet)]) {
+        if (valid) expect(output).not.toThrow()
+        else expect(output).toThrow(/starting/i)
+      }
+    }
+  })
   it('scales per-level bonuses by attained levels on the sheet and imported snapshot', () => {
     const b = newBuild()
     b.raceId = 1879048432

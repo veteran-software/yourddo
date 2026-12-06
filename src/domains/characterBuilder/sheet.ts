@@ -766,9 +766,7 @@ function validateCreation(
     )
   if (race?.iconicClassId && race.iconicClassId !== iconic?.id) fail(race.name + ' requires its iconic origin')
   if (!alignments.includes(b.alignment)) fail('Select a playable alignment')
-  if (s.pointBuy.invalid.length) fail('Starting purchases must be between 8 and 18')
-  if (s.pointBuy.remaining !== null && s.pointBuy.remaining < 0)
-    fail('Remove ' + String(-s.pointBuy.remaining) + ' starting ability points')
+  if (s.pointBuy.error) fail(s.pointBuy.error)
 }
 
 function addStartingClassTrees(s: Sheet, cls: Class, data: Catalog) {

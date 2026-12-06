@@ -236,6 +236,7 @@ function treeSection(id: number, bought: Purchase[], slot: number | undefined, d
 }
 
 export function characterExport(build: Build, data: Catalog, sheet: Sheet) {
+  if (sheet.pointBuy.error) throw new RangeError(sheet.pointBuy.error)
   const blocks: string[] = []
   const section = (title: string, lines: string[]) => {
     if (lines.length) blocks.push([title, ...lines].join('\n'))
