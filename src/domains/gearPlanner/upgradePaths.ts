@@ -79,7 +79,7 @@ export function* searchUpgradePaths(
   const goals = request.kind === 'Stat' ? [request.objective] : (setup.character.focusStats ?? [])
   const recommend = createAugmentRecommender(
     setup,
-    data.reforging,
+    data,
     data.augments,
     request.kind === 'Set tier' ? [] : goals,
     collectRecommendationEffects(setup, essence, data.reforging),

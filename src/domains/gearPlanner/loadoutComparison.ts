@@ -73,6 +73,22 @@ function publishedLabels(names: readonly string[] | undefined) {
   return labels
 }
 
+export function loadoutSets(
+  equipment: GearPlannerSetup['equipment'],
+  setup: Pick<GearPlannerSetup, 'reforging' | 'slottedAugments' | 'slottedFiligrees'>,
+  data: Pick<GearPlannerData, 'reforging' | 'standardSets' | 'filigreeSetDefinitionByName'>
+) {
+  const slots = getEffectiveGearPlannerAugmentSlotsByItem(equipment, setup.reforging, data.reforging)
+  return resolveGearPlannerSetState(
+    equipmentWithReforgedSets(equipment, setup.reforging, data.reforging),
+    setup.slottedAugments,
+    data.standardSets,
+    setup.slottedFiligrees,
+    data.filigreeSetDefinitionByName,
+    slots
+  )
+}
+
 export function loadoutSnapshot(
   setup: GearPlannerSetup,
   owner: GearOwner,
@@ -91,15 +107,7 @@ export function loadoutSnapshot(
       if (includeGear) addItemDetails(gear, slot, item, setup, essence, data)
     }
   }
-  const slots = getEffectiveGearPlannerAugmentSlotsByItem(equipment, setup.reforging, data.reforging)
-  const sets = resolveGearPlannerSetState(
-    equipmentWithReforgedSets(equipment, setup.reforging, data.reforging),
-    setup.slottedAugments,
-    data.standardSets,
-    setup.slottedFiligrees,
-    data.filigreeSetDefinitionByName,
-    slots
-  )
+  const sets = loadoutSets(equipment, setup, data)
   const effects = collectEquippedEffects(
     equipment,
     setup.slottedAugments,

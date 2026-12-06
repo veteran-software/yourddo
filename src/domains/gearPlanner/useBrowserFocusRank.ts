@@ -3,19 +3,45 @@ import { createAugmentRecommender } from './augmentRecommendations'
 import type { GearPlannerEffectSource } from './effects'
 import { createBrowserFocusRanker, eligibleFocusCandidates } from './focusStats'
 import type { FocusRankingRequest, FocusRankingScore } from './focusRanking.worker'
-import type { GearPlannerAugment, GearPlannerItem } from './gearPlanner.types'
+import type { GearPlannerAugment, GearPlannerData, GearPlannerItem } from './gearPlanner.types'
+import { isGearPlannerSentientWeapon } from './filigrees'
 import { createEmptyGearPlannerEquipment, type GearPlannerCandidate } from './planner'
-import { getEffectiveGearPlannerAugmentSlots, type GearPlannerReforgingData } from './reforging'
+import { equipmentWithReforgedSets, getEffectiveGearPlannerAugmentSlots } from './reforging'
 import type { GearPlannerSetup } from './setups'
 
-function compactItem(item: GearPlannerItem): GearPlannerItem {
-  const { name, type, blockedSlots, artifactType, enchantments, baseStats, blockingEffects } = item.source
+function compactItem(item: GearPlannerItem, setup: GearPlannerSetup, data: GearPlannerData): GearPlannerItem {
+  const {
+    name,
+    type,
+    blockedSlots,
+    artifactType,
+    enchantments,
+    baseStats,
+    blockingEffects,
+    setBonus,
+    catalogId,
+    exclusive
+  } = item.source
   return {
     id: item.id,
     slot: item.slot,
     sourceFile: item.sourceFile,
-    minimumLevel: item.minimumLevel,
-    source: { name, type, blockedSlots, artifactType, enchantments, baseStats, blockingEffects }
+    minimumLevel: setup.essenceCrafting[item.id]?.minimumLevel ?? item.minimumLevel,
+    crafts: item.crafts?.filter((craft) => craft.setName).map((craft) => ({ ...craft, augmentSlot: undefined })),
+    source: {
+      name,
+      type,
+      blockedSlots,
+      artifactType,
+      enchantments,
+      baseStats,
+      blockingEffects,
+      setBonus,
+      catalogId,
+      exclusive,
+      acceptsSentience: isGearPlannerSentientWeapon(item),
+      augments: getEffectiveGearPlannerAugmentSlots(item, setup.reforging[item.id], data.reforging)
+    }
   }
 }
 
@@ -24,31 +50,33 @@ export function useBrowserFocusRank({
   focusFirst,
   setup,
   augments,
-  reforging,
+  data,
   effects
 }: {
   candidates: readonly GearPlannerCandidate[]
   focusFirst: boolean
   setup: GearPlannerSetup
   augments: readonly GearPlannerAugment[]
-  reforging: GearPlannerReforgingData
+  data: GearPlannerData
   effects: readonly GearPlannerEffectSource[]
 }) {
   const names = setup.character.focusStats
-  const candidates = useMemo(() => focusFirst && names?.length
-    ? eligibleFocusCandidates(allCandidates, setup.equipment) : allCandidates, [allCandidates, focusFirst, names, setup.equipment])
+  const candidates = useMemo(
+    () => (focusFirst && names?.length ? eligibleFocusCandidates(allCandidates, setup.equipment) : allCandidates),
+    [allCandidates, focusFirst, names, setup.equipment]
+  )
   const ranker = useMemo(() => {
     let recommend: ReturnType<typeof createAugmentRecommender> | undefined
     return createBrowserFocusRanker(
       names ?? [],
       (item) => {
-        recommend ??= createAugmentRecommender(setup, reforging, augments, names ?? [], effects)
+        recommend ??= createAugmentRecommender(setup, data, augments, names ?? [], effects)
         return recommend(item)
       },
       setup,
       effects
     )
-  }, [setup, reforging, augments, names, effects])
+  }, [setup, data, augments, names, effects])
   const [failedRanker, setFailedRanker] = useState<typeof ranker>()
   const [revision, setRevision] = useState(0)
   const worker = useRef<Worker | undefined>(undefined)
@@ -78,9 +106,9 @@ export function useBrowserFocusRank({
     try {
       const job = new Worker(new URL('./focusRanking.worker.ts', import.meta.url), { type: 'module' })
       worker.current = job
-      job.onmessage = ({ data }: MessageEvent<FocusRankingScore[]>) => {
+      job.onmessage = ({ data: scores }: MessageEvent<FocusRankingScore[]>) => {
         if (worker.current !== job) return
-        data.forEach(({ augments: choices, ...score }, index) => {
+        scores.forEach(({ augments: choices, ...score }, index) => {
           ranker.scores.set(missing[index].item, {
             ...score,
             augments: choices.map((choice) => ({ ...choice, augment: augments[choice.augment] }))
@@ -93,30 +121,33 @@ export function useBrowserFocusRank({
         if (worker.current === job) fallback()
       }
       const equipment = createEmptyGearPlannerEquipment()
-      for (const item of Object.values(setup.equipment)) if (item) equipment[item.slot] = compactItem(item)
+      for (const item of Object.values(equipmentWithReforgedSets(setup.equipment, setup.reforging, data.reforging))) {
+        if (item) equipment[item.slot] = compactItem(item, setup, data)
+      }
       const request: FocusRankingRequest = {
         setup: {
           equipment,
           maximumLevel: setup.maximumLevel,
           importedCharacter: setup.importedCharacter,
+          slottedFiligrees: setup.slottedFiligrees,
           slottedAugments: setup.slottedAugments,
           essenceCrafting: {},
           reforging: {}
         },
-        items: missing.map(({ item }) => {
-          const compact = compactItem(item)
-          compact.minimumLevel = setup.essenceCrafting[item.id]?.minimumLevel ?? item.minimumLevel
-          compact.source.augments = getEffectiveGearPlannerAugmentSlots(item, setup.reforging[item.id], reforging)
-          return compact
-        }),
-        augments: augments.map(({ name, augmentType, slotTypes, minLevel, effectsAdded }, id) => ({
-          name,
-          augmentType,
-          slotTypes,
-          minLevel,
-          effectsAdded,
-          source: { id }
-        })),
+        sets: { standardSets: data.standardSets, filigreeSetDefinitionByName: data.filigreeSetDefinitionByName },
+        items: missing.map(({ item }) => compactItem(item, setup, data)),
+        augments: augments.map(
+          ({ name, augmentType, slotTypes, minLevel, effectsAdded, setBonus, clearSecondarySet }, id) => ({
+            name,
+            augmentType,
+            slotTypes,
+            minLevel,
+            effectsAdded,
+            setBonus,
+            clearSecondarySet,
+            source: { id }
+          })
+        ),
         names,
         effects
       }
@@ -124,7 +155,7 @@ export function useBrowserFocusRank({
     } catch {
       fallback()
     }
-  }, [augments, candidates, effects, names, pending, ranker, reforging, revision, setup])
+  }, [augments, candidates, effects, names, pending, ranker, data, revision, setup])
 
   const results = useMemo(
     () => (pending ? [] : ranker.rank(candidates, focusFirst)),

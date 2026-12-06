@@ -395,6 +395,98 @@ describe('GearPlannerPage', () => {
     expect(screen.queryByRole('button', { name: 'Equip Plain Goggles in Eyes' })).toBeNull()
   })
 
+  it('lists each ring record once and equips it on either finger from the same search', async () => {
+    const rings = [1, 2].flatMap((catalogId) => (['First Finger', 'Second Finger'] as const).map((slot) => {
+      const ring = item(String(catalogId) + slot, slot, 'Deathwarden', 10, [{ name: 'Deathblock' }], ['Mists'])
+      return { ...ring, source: { ...ring.source, catalogId } }
+    }))
+    await renderReadyPage(dataWithItems(rings))
+    fireEvent.click(screen.getByRole('button', { name: 'Find gear' }))
+    fireEvent.change(screen.getByLabelText('Search items'), { target: { value: 'Mists' } })
+    const browser = within(screen.getByTestId('gear-item-browser'))
+    expect(browser.getByText('2 items')).toBeTruthy()
+    expect(browser.getAllByText('Deathwarden')).toHaveLength(2)
+    expect(browser.getAllByLabelText('Deathwarden enchantments')).toHaveLength(2)
+    const first = 'Equip to First Finger: Deathwarden'
+    const second = 'Equip to Second Finger: Deathwarden'
+    fireEvent.click(browser.getAllByRole('button', { name: second })[1])
+    expect(screen.getByTestId('gear-slot-Second Finger').textContent).toContain('Deathwarden')
+    fireEvent.click(screen.getByRole('button', { name: 'Back to results' }))
+    fireEvent.click(browser.getAllByRole('button', { name: first })[0])
+    expect(screen.getByTestId('gear-slot-First Finger').textContent).toContain('Deathwarden')
+    expect(screen.getByTestId('gear-slot-Second Finger').textContent).toContain('Deathwarden')
+  })
+
+  it('hides filled destinations in Find Gear while keeping the other finger available', async () => {
+    const rings = (['First Finger', 'Second Finger'] as const).map((slot) => item(slot, slot, 'Mists Ring'))
+    const hats = [item('low', 'Head', 'Mists Helm'), item('high', 'Head', 'Mists Crown', 20)]
+    await renderReadyPage(dataWithItems([...rings, ...hats, item('neck', 'Neck', 'Mists Pendant', 20)]))
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+    click('Select Head')
+    expect(screen.queryByRole('checkbox', { name: 'Hide filled slots' })).toBeNull()
+    click('Equip Mists Helm')
+    click('Select First Finger')
+    click('Equip Mists Ring')
+    click('Find gear')
+    fireEvent.change(screen.getByLabelText('Search items'), { target: { value: 'Mists' } })
+    const browser = within(screen.getByTestId('gear-item-browser'))
+    expect(browser.getByText('4 items')).toBeTruthy()
+    const toggle = () => fireEvent.click(browser.getByRole('checkbox', { name: 'Hide filled slots' }))
+    toggle()
+    expect(browser.getByText('2 items')).toBeTruthy()
+    expect(browser.queryByText('Mists Helm')).toBeNull()
+    expect(browser.queryByRole('button', { name: 'Equip to First Finger: Mists Ring' })).toBeNull()
+    fireEvent.change(browser.getByLabelText('Maximum level'), { target: { value: '15' } })
+    click('Show 1 hidden by filters')
+    expect(browser.getByText('Mists Pendant')).toBeTruthy()
+    expect(browser.queryByText('Mists Crown')).toBeNull()
+    click('Hide filtered results')
+    click('Equip to Second Finger: Mists Ring')
+    click('Back to results')
+    expect(browser.getByText('0 items')).toBeTruthy()
+    toggle()
+    expect(browser.getByText('2 items')).toBeTruthy()
+    expect(browser.getByRole('button', { name: 'Equip to First Finger: Mists Ring' })).toBeTruthy()
+  })
+
+  it('groups dual-wield weapons, preserves hand restrictions, and hides occupied hand destinations', async () => {
+    const blades = (['Main Hand', 'Off Hand'] as const).map((slot) => {
+      const blade = item('blade-' + slot, slot, 'Practice Dagger')
+      return { ...blade, source: { ...blade.source, type: 'Dagger', catalogId: 37 } }
+    })
+    const greatsword = { ...item('greatsword', 'Main Hand', 'Practice Greatsword'), sourceFile: 'greatSword.json' }
+    const shield = item('shield', 'Off Hand', 'Practice Shield')
+    await renderReadyPage(dataWithItems([...blades, greatsword, shield]))
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+    click('Find gear')
+    fireEvent.change(screen.getByLabelText('Search items'), { target: { value: 'Practice' } })
+    const browser = within(screen.getByTestId('gear-item-browser'))
+    expect(browser.getByText('3 items')).toBeTruthy()
+    expect(browser.getAllByText('Practice Dagger')).toHaveLength(1)
+    for (const name of ['Practice Dagger', 'Practice Greatsword', 'Practice Shield']) {
+      const actions = browser.getByRole('group', { name: 'Equip options for ' + name })
+      const card = actions.closest('li')
+      expect(card?.children[1]).toBe(actions)
+      expect(within(actions).getAllByRole('button')).toHaveLength(name === 'Practice Dagger' ? 2 : 1)
+    }
+    expect(browser.getByRole('button', { name: 'Equip Practice Shield in Off Hand' })).toBeTruthy()
+    expect(browser.getByRole('button', { name: 'Equip to Off Hand: Practice Dagger' })).toBeTruthy()
+    click('Equip Practice Greatsword in Main Hand')
+    click('Back to results')
+    expect(browser.queryByRole('button', { name: 'Equip to Off Hand: Practice Dagger' })).toBeNull()
+    expect(browser.queryByText('Practice Shield')).toBeNull()
+    click('Equip to Main Hand: Practice Dagger')
+    click('Back to results')
+    fireEvent.click(browser.getByRole('checkbox', { name: 'Hide filled slots' }))
+    expect(browser.queryByRole('button', { name: 'Equip to Main Hand: Practice Dagger' })).toBeNull()
+    click('Equip to Off Hand: Practice Dagger')
+    click('Back to results')
+    expect(browser.getByText('0 items')).toBeTruthy()
+    for (const slot of ['Main Hand', 'Off Hand']) {
+      expect(screen.getByTestId('gear-slot-' + slot).textContent).toContain('Practice Dagger')
+    }
+  })
+
   it('previews the level range during a drag and saves once on release', async () => {
     await renderReadyPage(dataWithItems([]))
     fireEvent.click(screen.getByRole('button', { name: 'Character setup' }))
@@ -592,16 +684,17 @@ describe('GearPlannerPage', () => {
       within(screen.getByTestId('gear-item-editor')).getByLabelText('Known in-game discrepancies').textContent
     ).toContain('30%')
     click('Find gear')
-    const equipped = () => row('Equip Test Ring in ' + ring.slot)
-    expect(equipped().getByText('Equipped')).toBeTruthy()
+    const equipped = () => row('Equip to First Finger: Test Ring')
+    const finger = (slot: string) => within(equipped().getByRole('group', { name: slot }))
+    expect(finger('First Finger').getByText('Currently equipped')).toBeTruthy()
     expect(equipped().getByText('Material · Silver (metal)')).toBeTruthy()
-    expect(row('Equip Test Ring in ' + gearPlannerSlots.secondFinger).queryByText('Equipped')).toBeNull()
+    expect(finger('Second Finger').queryByText('Currently equipped')).toBeNull()
     fireEvent.click(screen.getByRole('combobox', { name: 'Item set' }))
     fireEvent.click(screen.getByRole('option', { name: 'Winter' }))
     expect(equipped().queryByText('Set via Lost Purpose')).toBeNull()
-    const alternate = () => row('Equip Alternate Ring in ' + ring.slot)
+    const alternate = () => row('Equip to First Finger: Alternate Ring')
     expect(alternate().getByText('Replaces Test Ring · Member of Winter')).toBeTruthy()
-    expect(row('Equip Test Ring in ' + gearPlannerSlots.secondFinger).getByText('Empty slot')).toBeTruthy()
+    expect(finger('Second Finger').getByText('Empty slot')).toBeTruthy()
     fireEvent.click(alternate().getByRole('button', { name: 'Winter' }))
     fireEvent.click(screen.getByRole('combobox', { name: 'Item set' }))
     fireEvent.click(screen.getByRole('option', { name: 'Summer' }))
@@ -1498,8 +1591,9 @@ describe('GearPlannerPage', () => {
     await renderReadyPage(catalog)
     fireEvent.click(screen.getByRole('button', { name: 'Select Head' }))
     const results = screen.getByTestId('gear-item-browser')
-    expect(within(results).getByText('With suggested augments · #1 Skill: Jump +8')).toBeTruthy()
-    expect(within(results).getByText('Blue 1 · Compatible Jump Augment')).toBeTruthy()
+    expect(within(results).getAllByText('Suggested augments')).toHaveLength(1)
+    expect(within(results).queryByText(/With suggested augments/i)).toBeNull()
+    expect(within(results).getByText('Blue 1 · Compatible Jump Augment · +7 Skill: Jump')).toBeTruthy()
     expect(within(results).queryByText(/Wrong Color|Too High|Covered Jump Augment/)).toBeNull()
     expect(
       within(results)
@@ -1507,9 +1601,17 @@ describe('GearPlannerPage', () => {
         .getAttribute('aria-label')
     ).toBe('Equip Socket Helm')
 
-    fireEvent.click(within(results).getByRole('button', { name: 'Equip with augments' }))
+    const actions = within(results).getByRole('group', { name: 'Equip options for Socket Helm' })
+    expect(actions.closest('li')?.children[1]).toBe(actions)
+    expect(within(actions).getByRole('button', { name: 'Equip Socket Helm' })).toBeTruthy()
+    fireEvent.click(within(actions).getByRole('button', { name: 'Equip with augments' }))
     expect(screen.getByTestId('gear-slot-Head').textContent).toContain('Socket Helm')
     expect(screen.getByTestId('augment-slot-socket-0').textContent).toContain(best.name)
+    fireEvent.click(screen.getByRole('button', { name: 'Select Head' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Change item' }))
+    const equippedResult = within(screen.getByRole('group', { name: 'Equip options for Socket Helm' }))
+    expect(equippedResult.queryByText('Suggested augments')).toBeNull()
+    expect(equippedResult.queryByRole('button', { name: 'Equip with augments' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Undo plan edit' }))
     expect(screen.getByTestId('gear-slot-Head').textContent).toContain('Empty')
 
@@ -1531,8 +1633,9 @@ describe('GearPlannerPage', () => {
     expect(slot.getByRole('combobox', { name: 'Blue' }).textContent).toBe(best.name)
     fireEvent.click(slot.getByRole('combobox', { name: 'Blue' }))
     expect(
-      within(screen.getByRole('dialog', { name: 'Blue' })).getByText(/Keep equipped · \+7 Skill: Jump/)
+      within(screen.getByRole('dialog', { name: 'Blue' })).getByText('No upgrade over the slotted augment for your Focus Stats.')
     ).toBeTruthy()
+    expect(within(screen.getByRole('dialog', { name: 'Blue' })).queryByText('Recommended')).toBeNull()
   })
 
   it('includes suggested sockets in upgrade projections and Trove availability', () => {
@@ -1628,6 +1731,7 @@ describe('GearPlannerPage', () => {
     const pathsFor = (option: GearPlannerAugment) => {
       const catalog = dataWithItems([helm, belt], [option])
       catalog.standardSets = new Map([
+        ['Acrobat Set', { name: 'Acrobat Set', thresholds: [{ threshold: 1, effects: [{ name: 'Dexterity', modifier: 2, bonus: 'Artifact' }] }] }],
         [
           'Jump Set',
           {
@@ -1651,7 +1755,9 @@ describe('GearPlannerPage', () => {
     expect(pathsFor(augment)).toMatchObject([{ name: 'Socket Helm', augments: [] }])
     expect(
       pathsFor({ ...augment, setBonus: [{ name: 'Another Set' }] }).map(({ augments }) => augments.length)
-    ).toEqual([0, 1])
+    ).toEqual([0])
+    expect(pathsFor({ ...augment, setBonus: [{ name: 'Acrobat Set' }] }).map(({ augments }) => augments.length))
+      .toEqual(expect.arrayContaining([0, 1]))
   })
 
   it('scores only usable skill changes when finding replacements', () => {

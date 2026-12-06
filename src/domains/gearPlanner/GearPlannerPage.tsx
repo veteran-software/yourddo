@@ -1,3 +1,4 @@
+import { catalogIdentity } from './troveVariants'
 import { combinedLoadoutEffects } from './importedCharacter'
 import CharacterImportPanel from './tools/CharacterImportPanel'
 import { keyedEntries } from '../../shared/ui/keyedEntries'
@@ -560,6 +561,8 @@ interface ItemBrowserProps extends Pick<EquipmentEditorProps, 'effectiveAugmentS
   finding: boolean
   showConflicts: boolean
   onShowConflicts: (value: boolean) => void
+  hideFilledSlots: boolean
+  onHideFilledSlots: (value: boolean) => void
   comparison: ReturnType<typeof createCandidateComparison>
   slot: GearPlannerSlot
   data: GearPlannerData
@@ -596,6 +599,39 @@ function emptyCatalogMessage(slot: string | null, mainHand: GearPlannerItem | nu
   return 'No equipment matches these filters.'
 }
 
+function equipDestinationKeys(candidates: readonly GearPlannerCandidate[]) {
+  const keys = new Map<GearPlannerItem, string>()
+  const mainHand = new Map<string, GearPlannerItem>()
+  for (const { item } of candidates) {
+    if (item.slot === 'First Finger' || item.slot === 'Second Finger') keys.set(item, 'finger:' + catalogIdentity(item))
+    if (item.slot === 'Main Hand') mainHand.set(catalogIdentity(item), item)
+  }
+  // Keep the shared weapon card even when the current loadout leaves only one available hand.
+  for (const { item } of candidates) {
+    if (item.slot !== 'Off Hand') continue
+    const identity = catalogIdentity(item)
+    const other = mainHand.get(identity)
+    if (other) {
+      const key = 'hand:' + identity
+      keys.set(other, key)
+      keys.set(item, key)
+    }
+  }
+  return keys
+}
+
+type BrowserResult = ReturnType<typeof useBrowserFocusRank>['results'][number]
+
+function FocusMatch({ matches }: Pick<BrowserResult, 'matches'>) {
+  if (!matches.length) return null
+  return (
+    <Text size='xs' c='dimmed'>
+      Focus match ·{' '}
+      {matches.map(({ name, position, text }) => `#${position.toString()} ${name} ${text}`).join(' · ')}
+    </Text>
+  )
+}
+
 const ItemBrowser = ({
   memberships,
   openSet,
@@ -612,6 +648,8 @@ const ItemBrowser = ({
   finding,
   showConflicts,
   onShowConflicts,
+  hideFilledSlots,
+  onHideFilledSlots,
   comparison,
   slot,
   data,
@@ -691,24 +729,33 @@ const ItemBrowser = ({
               augment.searchLabels?.some((label) => label.toLowerCase().includes(effectQuery)))
         )
       : []
+  const availableCandidates = useMemo(
+    () =>
+      finding && hideFilledSlots ? eligibleCandidates.filter(({ item }) => !equipment[item.slot]) : eligibleCandidates,
+    [eligibleCandidates, equipment, finding, hideFilledSlots]
+  )
   const filtered = useMemo(
     () =>
       catalog === 'Filigrees'
         ? []
-        : filterGearPlannerCandidates(candidates, {
-            search,
-            minimumLevel,
-            maximumLevel,
-            type,
-            setName,
-            bonusType,
-            exactEffect,
-            inventory,
-            ownedOnly,
-            isConflicting: showConflicts ? undefined : comparison.isConflicting
-          }),
+        : filterGearPlannerCandidates(
+            filterSlot ? availableCandidates.filter(({ item }) => item.slot === filterSlot) : availableCandidates,
+            {
+              search,
+              minimumLevel,
+              maximumLevel,
+              type,
+              setName,
+              bonusType,
+              exactEffect,
+              inventory,
+              ownedOnly,
+              isConflicting: showConflicts ? undefined : comparison.isConflicting
+            }
+          ),
     [
-      candidates,
+      availableCandidates,
+      filterSlot,
       catalog,
       maximumLevel,
       minimumLevel,
@@ -727,7 +774,7 @@ const ItemBrowser = ({
   const hidden = useMemo(() => {
     if (catalog === 'Filigrees') return []
     const visible = new Set(filtered)
-    return filterGearPlannerCandidates(eligibleCandidates, {
+    return filterGearPlannerCandidates(availableCandidates, {
       search,
       exactEffect,
       inventory,
@@ -736,7 +783,7 @@ const ItemBrowser = ({
       type: null,
       setName: null
     }).filter((candidate) => !visible.has(candidate))
-  }, [catalog, eligibleCandidates, exactEffect, filtered, inventory, search])
+  }, [catalog, availableCandidates, exactEffect, filtered, inventory, search])
   const focusStats = setup.character.focusStats
   const availableAugments = useMemo(
     () =>
@@ -754,15 +801,45 @@ const ItemBrowser = ({
     focusFirst,
     setup,
     augments: availableAugments,
-    reforging: data.reforging,
+    data,
     effects: recommendationEffects
   })
-  const hiddenCandidates = new Set(hidden)
+  const hiddenCandidates = useMemo(() => new Set(hidden), [hidden])
+  const destinationKeys = useMemo(
+    () => (finding ? equipDestinationKeys(catalogItems) : undefined),
+    [catalogItems, finding]
+  )
+  const hiddenCount = useMemo(
+    () => new Set(hidden.map(({ item }) => destinationKeys?.get(item) ?? item.id)).size,
+    [hidden, destinationKeys]
+  )
+  const rows = useMemo(
+    () =>
+      Array.from(
+        Map.groupBy<string, BrowserResult>(
+          results,
+          ({ candidate }) => destinationKeys?.get(candidate.item) ?? candidate.item.id
+        )
+      ),
+    [results, destinationKeys]
+  )
 
   useEffect(() => {
     setVisibleCount(pageSize)
     setShowFiltered(false)
-  }, [search, exactEffect, minimumLevel, maximumLevel, type, setName, slotFilter, bonusType, ownedOnly, showConflicts])
+  }, [
+    search,
+    exactEffect,
+    minimumLevel,
+    maximumLevel,
+    type,
+    setName,
+    slotFilter,
+    bonusType,
+    ownedOnly,
+    showConflicts,
+    hideFilledSlots
+  ])
 
   const changeSlotFilter = (value: string | null) => {
     setSlotFilter(value)
@@ -813,6 +890,13 @@ const ItemBrowser = ({
       label: showConflicts && 'Include lesser items',
       clear: () => {
         onShowConflicts(false)
+      }
+    },
+    {
+      id: 'filled',
+      label: hideFilledSlots && 'Hide filled slots',
+      clear: () => {
+        onHideFilledSlots(false)
       }
     },
     {
@@ -899,14 +983,10 @@ const ItemBrowser = ({
           )}
           <Group gap='xs'>
             <Text aria-live='polite' c='dimmed' size='sm'>
-              {ranking
-                ? 'Ranking gear by Focus Stats…'
-                : results.length === 1
-                  ? '1 item'
-                  : `${String(results.length)} items`}
+              {ranking ? 'Ranking gear by Focus Stats…' : rows.length === 1 ? '1 item' : `${String(rows.length)} items`}
             </Text>
             <RevealFilteredResults
-              count={hidden.length}
+              count={hiddenCount}
               revealed={showFiltered}
               onToggle={() => {
                 setVisibleCount(pageSize)
@@ -998,6 +1078,16 @@ const ItemBrowser = ({
                   onShowConflicts(e.currentTarget.checked)
                 }}
               />
+              {finding && (
+                <Checkbox
+                  size='xs'
+                  label='Hide filled slots'
+                  checked={hideFilledSlots}
+                  onChange={(event) => {
+                    onHideFilledSlots(event.currentTarget.checked)
+                  }}
+                />
+              )}
               <OwnedFilter />
               {Boolean(focusStats?.length) && (
                 <Checkbox
@@ -1030,12 +1120,22 @@ const ItemBrowser = ({
           )}
 
           <ul className={classes.results} data-finder={finding || undefined}>
-            {results.slice(0, visibleCount).map(({ candidate, matches, augments }) => {
+            {rows.slice(0, visibleCount).map(([rowKey, destinations]) => {
+              const { candidate } = destinations[0]
               const { item, sets: itemSets, effects, craftGroups } = candidate
+              const hasDestinations = destinationKeys?.has(item) ?? false
               const incumbent = equipment[item.slot]
               const equipped = incumbent?.id === item.id
-              const membershipLabel = incumbentSetLabel(memberships, incumbent, setName)
               const essence = equipped ? essenceCrafting[item.id] : undefined
+              const slotSpecificDetails =
+                destinations.length > 1 &&
+                destinations.some(({ candidate: { item: option } }) => {
+                  const current = equipment[option.slot]
+                  return (
+                    current?.id === option.id &&
+                    Boolean(essenceCrafting[option.id] || setup.reforging[option.id] || current.crafts?.length)
+                  )
+                })
               const setSources = craftGroups
                 .filter((group) => !setName || group.sets.includes(setName))
                 .map((group) => group.label)
@@ -1051,11 +1151,11 @@ const ItemBrowser = ({
                       )
                     ]
                   : []
-              const collapsed = collapsedSheets.has(item.id)
+              const collapsed = collapsedSheets.has(rowKey)
               const sheetId = `candidate-enchantments-${encodeURIComponent(item.id)}`
-              const toggleLabel = `${collapsed ? 'Expand' : 'Collapse'} enchantments for ${item.source.name} in ${item.slot}`
+              const toggleLabel = `${collapsed ? 'Expand' : 'Collapse'} enchantments for ${item.source.name}${hasDestinations ? '' : ' in ' + item.slot}`
               return (
-                <li key={item.id} className={classes.result}>
+                <li key={rowKey} className={classes.result}>
                   <div className={classes.resultHeader}>
                     <GearItemArt item={item} slot={item.slot} size={36} />
                     <Stack gap={0} miw={0} flex={1}>
@@ -1063,12 +1163,7 @@ const ItemBrowser = ({
                         <Text fw={700} size='md'>
                           {item.source.name}
                         </Text>
-                        {hiddenCandidates.has(candidate) && (
-                          <Badge variant='outline' color='gray' size='sm'>
-                            Outside filters
-                          </Badge>
-                        )}
-                        {equipped && (
+                        {!hasDestinations && equipped && (
                           <Badge variant='light' color='teal' size='sm'>
                             Equipped
                           </Badge>
@@ -1076,25 +1171,15 @@ const ItemBrowser = ({
                       </Group>
                       <Group gap='0.5em' style={{ rowGap: 0 }}>
                         <Text c='dimmed' size='xs'>
-                          {[finding ? item.slot : '', itemMetadata(item, essence?.minimumLevel)]
+                          {[
+                            finding && !hasDestinations ? item.slot : '',
+                            itemMetadata(item, slotSpecificDetails ? undefined : essence?.minimumLevel)
+                          ]
                             .filter(Boolean)
                             .join(' · ')}
                         </Text>
                         <ItemCompendiumLink item={item} />
-                        {finding && (!equipped || membershipLabel) && (
-                          <Text size='xs' c='dimmed'>
-                            {[candidateSlotLabel(equipped, incumbent), membershipLabel].filter(Boolean).join(' · ')}
-                          </Text>
-                        )}
                       </Group>
-                      {matches.length > 0 && (
-                        <Text size='xs' c='blue'>
-                          {augments.length ? 'With suggested augments' : 'Focus match'} ·{' '}
-                          {matches
-                            .map(({ name, position, text }) => `#${position.toString()} ${name} ${text}`)
-                            .join(' · ')}
-                        </Text>
-                      )}
                       {craftGroups.length > 0 && itemSets.length > 1 && !setName ? (
                         <details>
                           <Text component='summary' size='xs'>
@@ -1128,62 +1213,122 @@ const ItemBrowser = ({
                       )}
                       <TroveOwnership name={item} />
                     </Stack>
-                    <Group gap={4} wrap='nowrap'>
-                      <Button
-                        size='compact-sm'
-                        variant='light'
-                        aria-label={finding ? `Equip ${item.source.name} in ${item.slot}` : `Equip ${item.source.name}`}
-                        onClick={() => {
-                          select(item)
-                        }}
-                      >
-                        Equip
-                      </Button>
-                      {Boolean(item.source.enchantments?.length) && (
-                        <Tooltip label={collapsed ? 'Expand enchantments' : 'Collapse enchantments'}>
-                          <ActionIcon
-                            type='button'
-                            variant='subtle'
-                            size='md'
-                            aria-label={toggleLabel}
-                            aria-expanded={!collapsed}
-                            aria-controls={sheetId}
-                            onClick={() => {
-                              setCollapsedSheets((current) => {
-                                const next = new Set(current)
-                                if (next.has(item.id)) next.delete(item.id)
-                                else next.add(item.id)
-                                return next
-                              })
-                            }}
-                          >
-                            {collapsed ? (
-                              <IconChevronDown aria-hidden size={16} />
-                            ) : (
-                              <IconChevronUp aria-hidden size={16} />
-                            )}
-                          </ActionIcon>
-                        </Tooltip>
-                      )}
-                    </Group>
+                    {Boolean(item.source.enchantments?.length) && (
+                      <Tooltip label={collapsed ? 'Expand enchantments' : 'Collapse enchantments'}>
+                        <ActionIcon
+                          type='button'
+                          variant='subtle'
+                          size='md'
+                          aria-label={toggleLabel}
+                          aria-expanded={!collapsed}
+                          aria-controls={sheetId}
+                          onClick={() => {
+                            setCollapsedSheets((current) => {
+                              const next = new Set(current)
+                              if (next.has(rowKey)) next.delete(rowKey)
+                              else next.add(rowKey)
+                              return next
+                            })
+                          }}
+                        >
+                          {collapsed ? (
+                            <IconChevronDown aria-hidden size={16} />
+                          ) : (
+                            <IconChevronUp aria-hidden size={16} />
+                          )}
+                        </ActionIcon>
+                      </Tooltip>
+                    )}
                   </div>
-                  <SuggestedAugments
-                    augments={augments}
-                    onApply={() => {
-                      select(item, augments)
-                    }}
-                  />
-                  <CandidateEquipmentDetails
-                    item={item}
-                    material={essence?.material}
-                    sockets={effectiveAugmentSlots[item.id] ?? item.source.augments ?? []}
-                    setSources={setSources}
-                  />
+                  <div
+                    className={classes.equipDestinations}
+                    role='group'
+                    aria-label={`Equip options for ${item.source.name}`}
+                  >
+                    {destinations
+                      .toSorted((left, right) => left.candidate.item.slot.localeCompare(right.candidate.item.slot))
+                      .map((destination) => {
+                        const slotItem = destination.candidate.item
+                        const current = equipment[slotItem.slot]
+                        const alreadyEquipped = current?.id === slotItem.id
+                        const membership = incumbentSetLabel(memberships, current, setName)
+                        const equipLabel = hasDestinations ? 'Equip to ' + slotItem.slot : 'Equip'
+                        return (
+                          <Stack key={slotItem.slot} role='group' aria-label={slotItem.slot} gap={4} align='flex-start'>
+                            <Group gap={4}>
+                              <Button
+                                size='compact-sm'
+                                variant='light'
+                                aria-label={
+                                  hasDestinations
+                                    ? equipLabel + ': ' + slotItem.source.name
+                                    : 'Equip ' + slotItem.source.name + (finding ? ' in ' + slotItem.slot : '')
+                                }
+                                onClick={() => {
+                                  select(slotItem)
+                                }}
+                              >
+                                {equipLabel}
+                              </Button>
+                              {destination.augments.length > 0 && (
+                                <Button
+                                  size='compact-sm'
+                                  variant='default'
+                                  aria-label={hasDestinations ? `Equip to ${slotItem.slot} with augments` : undefined}
+                                  onClick={() => {
+                                    select(slotItem, destination.augments)
+                                  }}
+                                >
+                                  Equip with augments
+                                </Button>
+                              )}
+                            </Group>
+                            {finding && (hasDestinations || !alreadyEquipped || membership) && (
+                              <Text size='xs' c='dimmed'>
+                                {[candidateSlotLabel(alreadyEquipped, current), membership].filter(Boolean).join(' · ')}
+                              </Text>
+                            )}
+                            {hiddenCandidates.has(destination.candidate) && (
+                              <Badge variant='outline' color='gray' size='sm'>
+                                Outside filters
+                              </Badge>
+                            )}
+                            {slotSpecificDetails && (
+                              <CandidateEquipmentDetails
+                                item={slotItem}
+                                material={essenceCrafting[slotItem.id]?.material}
+                                sockets={effectiveAugmentSlots[slotItem.id] ?? slotItem.source.augments ?? []}
+                                setSources={setSources}
+                              />
+                            )}
+                            {slotSpecificDetails && essenceCrafting[slotItem.id] && (
+                              <Text size='xs' c='dimmed'>
+                                ML {essenceCrafting[slotItem.id].minimumLevel}
+                              </Text>
+                            )}
+                            {destination.augments.length ? (
+                              <SuggestedAugments augments={destination.augments} />
+                            ) : (
+                              <FocusMatch matches={destination.matches} />
+                            )}
+                          </Stack>
+                        )
+                      })}
+                  </div>
+                  {!slotSpecificDetails && (
+                    <CandidateEquipmentDetails
+                      item={item}
+                      material={essence?.material}
+                      sockets={effectiveAugmentSlots[item.id] ?? item.source.augments ?? []}
+                      setSources={setSources}
+                    />
+                  )}
                   <div id={sheetId} hidden={collapsed}>
                     {!collapsed && (
                       <CandidateEnchantments
                         item={item}
                         comparison={comparison}
+                        otherDestination={hasDestinations ? destinations[1]?.candidate.item : undefined}
                         exact={exactEffect}
                         query={effectQuery}
                         bonusType={bonusType}
@@ -1194,17 +1339,17 @@ const ItemBrowser = ({
               )
             })}
           </ul>
-          {!ranking && results.length === 0 && (
+          {!ranking && rows.length === 0 && (
             <Text c='dimmed'>{emptyCatalogMessage(filterSlot, equipment['Main Hand'])}</Text>
           )}
-          {visibleCount < results.length && (
+          {visibleCount < rows.length && (
             <Button
               variant='subtle'
               onClick={() => {
                 setVisibleCount((current) => current + pageSize)
               }}
             >
-              Show {String(Math.min(pageSize, results.length - visibleCount))} more
+              Show {String(Math.min(pageSize, rows.length - visibleCount))} more
             </Button>
           )}
         </>
@@ -1256,6 +1401,7 @@ const GearPlannerWorkspace = () => {
   const finding = mode === 'find'
   const replacing = mode === 'replace'
   const [showConflicts, setShowConflicts] = useState(false)
+  const [hideFilledSlots, setHideFilledSlots] = useState(false)
   const [view, setView] = useSlotView('gear-planner')
   const [detailOnMobile, setDetailOnMobile] = useState(false)
   const slotListRef = useRef<HTMLElement>(null)
@@ -1908,6 +2054,8 @@ const GearPlannerWorkspace = () => {
         finding={isFinder}
         showConflicts={showConflicts}
         onShowConflicts={setShowConflicts}
+        hideFilledSlots={hideFilledSlots}
+        onHideFilledSlots={setHideFilledSlots}
         comparison={comparison}
         slot={slot}
         data={dataState.data}

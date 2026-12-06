@@ -75,7 +75,7 @@ export function* findSlotReplacements(
   const goals = priority ? [priority, ...focuses] : focuses
   const recommend = createAugmentRecommender(
     setup,
-    data.reforging,
+    data,
     data.augments,
     goals,
     collectRecommendationEffects(setup, essence, data.reforging)

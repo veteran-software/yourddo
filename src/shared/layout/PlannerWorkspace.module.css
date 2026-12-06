@@ -412,6 +412,13 @@
   min-width: 0;
   margin: 0;
 }
+.equipDestinations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-block-end: 1px solid var(--app-border);
+}
 .results[data-finder] .bonusBand {
   grid-template-columns: minmax(0, 1fr);
   row-gap: 0.2rem;
