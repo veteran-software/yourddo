@@ -421,6 +421,24 @@ describe('EssenceCraftingPage', () => {
     expect(readEssencePlanBackup(data, formatEssencePlanJsonBackup(data, plan, 'bound')).plan).toEqual(plan)
   })
 
+  it('keeps internal ingredient and category keys out of shard details when labels are missing', async () => {
+    const user = userEvent.setup()
+    const data = createPageData()
+    const extra = data.enhancements.find(e => e.displayName === 'Main Hand Extra')!
+    const broken = { ...data, indexes: { ...data.indexes, ingredientById: new Map() },
+      enhancements: data.enhancements.map(e => e === extra ? { ...extra,
+        placements: [{ position: 'extra' as const, itemCategoryIds: ['weapon', 'retired-category-key'] }]
+      } : e) }
+    vi.mocked(loadEssenceCraftingData).mockResolvedValue(broken)
+    renderPage()
+    await user.click(await screen.findByRole('tab', { name: 'Master Shard Lookup' }))
+    const lookup = screen.getByRole('tabpanel', { name: 'Master Shard Lookup' })
+    await user.type(within(lookup).getByRole('textbox', { name: 'Shard or effect' }), 'Main Hand Extra')
+    expect(lookup.textContent).toContain('extra-affix mark')
+    expect(lookup.textContent).toContain('Ingredient name missing from this recipe')
+    expect(lookup.textContent).not.toMatch(/ingredient-mark|ingredient-essence|retired-category-key/)
+  })
+
   it('discloses the item level and mark changes needed to apply a shard', async () => {
     const user = userEvent.setup()
     renderPage()

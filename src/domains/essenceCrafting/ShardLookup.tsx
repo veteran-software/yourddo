@@ -70,7 +70,7 @@ function ApplyShardDialog({
   onClose
 }: Readonly<ShardLookupProps & { pending: ApplyShardAction | null; onClose: () => void }>) {
   const mark = data.rules.extraAffix.markRequirement
-  const markName = data.indexes.ingredientById.get(mark.ingredientId)?.displayName ?? mark.ingredientId
+  const markName = data.indexes.ingredientById.get(mark.ingredientId)?.displayName ?? 'extra-affix mark'
   const targetSlot = getAvailableEquipmentSlots(plan.petClasses).find(({ id }) => id === pending?.equipmentSlotId)
   const pendingShard = pending ? data.indexes.enhancementById.get(pending.enhancementId) : undefined
   const targetItem = targetSlot ? plan.itemsBySlotId[targetSlot.id] : undefined
@@ -318,7 +318,7 @@ const ShardLookup = ({ data, plan, onAction }: ShardLookupProps) => {
       detailRef.current?.scrollIntoView({ block: 'start' })
     }
   }
-  const ingredientName = (id: string) => data.indexes.ingredientById.get(id)?.displayName ?? id
+  const ingredientName = (id: string) => data.indexes.ingredientById.get(id)?.displayName ?? (id === mark.ingredientId ? 'extra-affix mark' : 'Ingredient name missing from this recipe')
   const mark = data.rules.extraAffix.markRequirement
   const equipmentSlots = getAvailableEquipmentSlots(plan.petClasses)
 
@@ -635,7 +635,7 @@ const ShardLookup = ({ data, plan, onAction }: ShardLookupProps) => {
                                   </Tooltip>
                                 ) : (
                                   <Text key={id} size='xs' c='dimmed'>
-                                    {categoryNames.get(id) ?? id}
+                                    {categoryNames.get(id) ?? 'Additional equipment category listed without a name'}
                                   </Text>
                                 )
                               )}
