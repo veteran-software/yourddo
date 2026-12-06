@@ -2,7 +2,7 @@ import { enabledOwners, ownerSlots } from './character'
 import type { GearPlannerSetup } from './setups'
 import { legacyTroveCharacter, troveLevelMatch, TroveSnapshot, type TroveHolding, type TroveInventory } from './trove'
 
-import type { GearPlannerItem } from './gearPlanner.types'
+import type { GearPlannerItem, GearPlannerSlot } from './gearPlanner.types'
 
 interface Need {
   item?: GearPlannerItem
@@ -21,47 +21,80 @@ export interface FarmTask {
   notes: string[]
 }
 
-// Installed gems can satisfy sockets on one matching copy of their host.
-function installedOnHost(
-  item: GearPlannerItem,
-  planned: string[],
-  inventory: TroveInventory,
-  target: string,
-  used: Map<TroveHolding, number>
-) {
-  if (!(inventory instanceof TroveSnapshot) || !planned.length) return
-  const holdings = inventory.holdings.get(item.source.name.trim().toLowerCase()) ?? []
-  let best: { holding: TroveHolding; status: 'Owned' | 'Collect'; matched: string[] } | undefined
+interface EquippedHost {
+  slot: GearPlannerSlot
+  item: GearPlannerItem
+  planned: string[]
+}
+
+interface HostMatch {
+  slot: GearPlannerSlot
+  holding: TroveHolding
+  status: 'Owned' | 'Collect'
+  matched: string[]
+}
+
+function matchingGems(installed: readonly string[], planned: readonly string[]) {
+  const available = installed.map((name) => name.toLowerCase())
+  return planned.filter((name) => {
+    const index = available.indexOf(name.toLowerCase())
+    if (index < 0) return false
+    available.splice(index, 1)
+    return true
+  })
+}
+
+// For each subset of same-name slots, keep the assignment that covers the most gems.
+function assignInstalledHosts(hosts: EquippedHost[], holdings: TroveHolding[], target: string) {
+  const assignments = new Map<number, { score: number; matches: HostMatch[] }>([[0, { score: 0, matches: [] }]])
   for (const holding of holdings) {
-    if (
-      !holding.installedAugments?.length ||
-      (used.get(holding) ?? 0) >= holding.quantity ||
-      troveLevelMatch(holding, item) !== 'match'
-    )
-      continue
     const status = troveHoldingAvailability(holding, target)
-    if (status !== 'Owned' && status !== 'Collect') continue
-    const installed = holding.installedAugments.map((name) => name.toLowerCase())
-    const matched = planned.filter((name) => {
-      const index = installed.indexOf(name.toLowerCase())
-      if (index < 0) return false
-      installed.splice(index, 1)
-      return true
+    if (!holding.installedAugments?.length || (status !== 'Owned' && status !== 'Collect')) continue
+    const choices = hosts.flatMap(({ slot, item, planned }, index) => {
+      if (troveLevelMatch(holding, item) !== 'match') return []
+      const matched = matchingGems(holding.installedAugments ?? [], planned)
+      const match: HostMatch = { slot, holding, matched, status }
+      // One extra matched gem takes priority over all ownership tie-breaks.
+      const score = matched.length * (hosts.length + 1) + Number(status === 'Owned')
+      return matched.length ? [{ bit: 1 << index, match, score }] : []
     })
-    if (
-      matched.length &&
-      (!best ||
-        matched.length > best.matched.length ||
-        (matched.length === best.matched.length && status === 'Owned' && best.status === 'Collect'))
-    )
-      best = { holding, status, matched }
+    for (let copy = 0; copy < Math.min(holding.quantity, choices.length); copy++) {
+      for (const [mask, prior] of [...assignments]) {
+        for (const choice of choices) {
+          if (mask & choice.bit) continue
+          const next = mask | choice.bit
+          const score = prior.score + choice.score
+          if (score > (assignments.get(next)?.score ?? 0))
+            assignments.set(next, { score, matches: [...prior.matches, choice.match] })
+        }
+      }
+    }
   }
-  if (best) used.set(best.holding, (used.get(best.holding) ?? 0) + 1)
-  return best
+  return [...assignments.values()].reduce((best, entry) => (entry.score > best.score ? entry : best)).matches
 }
 
 function equippedNeeds(setup: GearPlannerSetup, inventory: TroveInventory, target: string) {
+  const hosts = enabledOwners(setup.character.classes).flatMap((owner) =>
+    ownerSlots[owner].flatMap((slot) => {
+      const item = setup.equipment[slot]
+      const planned = item ? Object.values(setup.slottedAugments[item.id] ?? {}).map((augment) => augment.name) : []
+      return item ? [{ slot, item, planned }] : []
+    })
+  )
+  const matches = new Map<GearPlannerSlot, HostMatch>()
   const used = new Map<TroveHolding, number>()
+  if (inventory instanceof TroveSnapshot) {
+    const groups = Map.groupBy(
+      hosts.filter((host) => host.planned.length),
+      (host) => host.item.source.name.trim().toLowerCase()
+    )
+    for (const [name, group] of groups) {
+      for (const match of assignInstalledHosts(group, inventory.holdings.get(name) ?? [], target)) {
+        matches.set(match.slot, match)
+        used.set(match.holding, (used.get(match.holding) ?? 0) + 1)
+      }
+    }
+  }
   const installed: FarmTask[] = []
   const needs = new Map<string, Need>()
   function add(name: string, use: string, filigree = false, item?: GearPlannerItem) {
@@ -73,42 +106,38 @@ function equippedNeeds(setup: GearPlannerSetup, inventory: TroveInventory, targe
     }
     needs.set(key, { name, uses: [use], filigree, item })
   }
-  for (const owner of enabledOwners(setup.character.classes))
-    for (const slot of ownerSlots[owner]) {
-      const item = setup.equipment[slot]
-      if (!item) continue
-      const planned = Object.values(setup.slottedAugments[item.id] ?? {}).map((augment) => augment.name)
-      const host = installedOnHost(item, planned, inventory, target, used)
-      if (host)
+  for (const { slot, item, planned } of hosts) {
+    const host = matches.get(slot)
+    if (host)
+      installed.push({
+        name: item.source.name,
+        minimumLevel: item.hasLevelVariants ? item.minimumLevel : undefined,
+        status: host.status,
+        group: host.holding.location,
+        quantity: 1,
+        uses: [slot],
+        notes: []
+      })
+    else add(item.source.name, slot, false, item)
+    const use = slot + ' · Augment'
+    for (const name of planned) {
+      const index = host?.matched.indexOf(name) ?? -1
+      if (!host || index < 0) add(name, use)
+      else {
+        host.matched.splice(index, 1)
+        const group = host.holding.location
         installed.push({
-          name: item.source.name,
-          minimumLevel: item.hasLevelVariants ? item.minimumLevel : undefined,
-          status: host.status,
-          group: host.holding.location,
+          name,
+          group,
           quantity: 1,
-          uses: [slot],
-          notes: []
+          uses: [use],
+          status: host.status,
+          notes: ['Installed in ' + item.source.name]
         })
-      else add(item.source.name, slot, false, item)
-      const use = slot + ' · Augment'
-      for (const name of planned) {
-        const index = host?.matched.indexOf(name) ?? -1
-        if (!host || index < 0) add(name, use)
-        else {
-          host.matched.splice(index, 1)
-          const group = host.holding.location
-          installed.push({
-            name,
-            group,
-            quantity: 1,
-            uses: [use],
-            status: host.status,
-            notes: ['Installed in ' + item.source.name]
-          })
-        }
       }
-      for (const fil of Object.values(setup.slottedFiligrees[item.id] ?? {})) add(fil.name, slot + ' · Filigree', true)
     }
+    for (const fil of Object.values(setup.slottedFiligrees[item.id] ?? {})) add(fil.name, slot + ' · Filigree', true)
+  }
   return { needs, installed, used }
 }
 

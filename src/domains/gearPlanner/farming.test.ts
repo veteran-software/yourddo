@@ -131,3 +131,25 @@ it('credits installed augments only on an available matching host and never as l
     ['Owned', 1]
   ])
 })
+
+it('assigns both ring copies together regardless of import order or equipped slot order', () => {
+  const gem = (name: string) => ({ name, augmentType: 'Colorless', minLevel: 1, effectsAdded: [], source: {} })
+  for (const reverseSlots of [false, true]) {
+    const setup = ringSetup()
+    const single = { 0: gem('Ruby') }
+    const double = { ...single, 1: gem('Sapphire') }
+    setup.slottedAugments = {
+      'First Finger': reverseSlots ? double : single, 'Second Finger': reverseSlots ? single : double
+    }
+    for (const reverseStock of [false, true]) {
+      const inventory = new TroveSnapshot()
+      const copies = [['ruby', 'sapphire'], ['ruby']]
+      for (const gems of reverseStock ? copies.reverse() : copies)
+        inventory.record('Ruby Ring', 'Shared Bank', '', 1, 'BtA', 1, gems)
+      const tasks = farmingList(setup, inventory, 'Hero')
+      expect(tasks.every(task => task.status === 'Collect')).toBe(true)
+      expect(tasks.find(task => task.name === 'Ruby')?.quantity).toBe(2)
+      expect(tasks.find(task => task.name === 'Sapphire')?.quantity).toBe(1)
+    }
+  }
+})
