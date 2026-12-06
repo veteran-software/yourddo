@@ -2796,3 +2796,29 @@ it('distinguishes same-name set tiers in upgrade choices and comparison rows', a
     loadoutSnapshot({ ...setup, equipment: { ...equipment, [hand]: null } }, 'Character', catalog, essenceData).Sets
   expect(comparisonRows(snapshot('Off Hand'), snapshot('Main Hand')).map(r => r.delta).sort()).toEqual(['Gained', 'Lost'])
 })
+
+it.each([
+  ['%', 9.875, 10.25, '+1%'],
+  ['%', 9.25, 9.875, ''],
+  ['[W]', 1.5, 2, '+0.5[W]']
+] as const)('uses the visible change for stat and focus paths (%s, %s to %s)', (unit, from, to, expected) => {
+  const stat = unit === '%' ? 'Dodge' : 'Weapon Damage'
+  const helm = (name: string, amount: number) => item(name, 'Head', name, 1,
+    [{ name: stat, modifier: String(amount) + unit, calculationValue: amount, bonus: 'Enhancement' }])
+  const old = helm('Original', from)
+  const next = helm('Replacement', to)
+  const setup = createGearPlannerSetup('test', 'Test')
+  setup.equipment.Head = old
+  setup.character.focusStats = [stat]
+  for (const kind of ['Stat', 'Focus stats'] as const) {
+    const search = searchUpgradePaths(setup, 'Character', dataWithItems([old, next]), essenceData,
+      { kind, objective: stat, locked: [], protectedTiers: [], character: '' }, new Map())
+    let result = search.next()
+    while (!result.done) result = search.next()
+    expect(result.value).toHaveLength(expected ? 1 : 0)
+    if (expected) {
+      expect(result.value[0].focus[0].delta).toBe(parseFloat(expected))
+      if (kind === 'Stat') expect(result.value[0].delta).toBe(expected)
+    }
+  }
+})

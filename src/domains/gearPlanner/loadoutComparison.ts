@@ -1,5 +1,5 @@
 import { combinedLoadoutEffects } from './importedCharacter'
-import { displayedAmount, formatAmount } from './effectAmounts'
+import { displayedGain, formatAmount } from './effectAmounts'
 import { objectiveEffect } from './statObjectives'
 import type { EssenceCraftingData } from '../essenceCrafting/essenceCrafting.types'
 import { enabledOwners, ownerSlots, type GearOwner } from './character'
@@ -233,8 +233,7 @@ export function comparisonRows(before: Entries, after: Entries) {
         (b == null || b.amount != null) &&
         (!a || !b || a.unit === b.unit)
       ) {
-        const difference = displayedAmount(b?.amount ?? 0, b?.unit, b?.rounding) -
-          displayedAmount(a?.amount ?? 0, a?.unit, a?.rounding)
+        const difference = displayedGain(a, b)
         delta = formatAmount(difference, b?.unit ?? a?.unit, true)
         if (difference > 0) direction = 'gain'
         else if (difference < 0) direction = 'loss'

@@ -1,4 +1,4 @@
-import { formatAmount } from './effectAmounts'
+import { displayedGain, formatAmount } from './effectAmounts'
 import {
   focusAbilityInputs,
   itemRecommendationSources,
@@ -20,7 +20,6 @@ type Stats = ReturnType<typeof loadoutSnapshot>['Stats']
 export interface FocusChange {
   name: string
   delta: number
-  rounding?: 'round' | 'trunc'
   unit: string
 }
 
@@ -41,8 +40,7 @@ export function focusChanges(names: readonly string[], before: Stats, after: Sta
       (!from || !to || from.unit === to.unit)
     return {
       name,
-      rounding: to?.rounding ?? from?.rounding,
-      delta: comparable ? (to?.amount ?? 0) - (from?.amount ?? 0) : 0,
+      delta: comparable ? displayedGain(from, to) : 0,
       unit: to?.unit ?? from?.unit ?? ''
     }
   })
@@ -62,7 +60,7 @@ export function compareFocus(a: FocusChange[], b: FocusChange[]) {
 export function focusSummary(changes: FocusChange[]) {
   return changes
     .filter((entry) => entry.delta)
-    .map(({ name, delta, unit, rounding }) => name + ' ' + formatAmount(delta, unit, true, rounding))
+    .map(({ name, delta, unit }) => name + ' ' + formatAmount(delta, unit, true))
     .join(' · ')
 }
 
@@ -110,8 +108,8 @@ export function createBrowserFocusRanker(
       const prior = before.get(key)
       const value = next ?? prior
       if (value?.amount === undefined) continue
-      const amount = (next?.amount ?? 0) - (prior?.amount ?? 0)
-      after.set(key, { ...value, amount, text: formatAmount(amount, value.unit, true, value.rounding) })
+      const amount = displayedGain(prior, next)
+      after.set(key, { ...value, amount, text: formatAmount(amount, value.unit, true) })
     }
     return after
   }

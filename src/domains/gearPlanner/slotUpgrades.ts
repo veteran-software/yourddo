@@ -1,3 +1,4 @@
+import { displayedGain } from './effectAmounts'
 import { compareFocus, focusChanges, type FocusChange } from './focusStats'
 import {
   applyRecommendedAugments,
@@ -114,8 +115,8 @@ export function* findSlotReplacements(
     if (!better && group !== 'Closest replacement') return
     const improvements = new Map<string, number>()
     for (const { label } of gains) {
-      const value = after.Stats.get(label)?.amount
-      if (value !== undefined) improvements.set(label, value - (before.Stats.get(label)?.amount ?? 0))
+      const value = after.Stats.get(label)
+      if (value?.amount !== undefined) improvements.set(label, displayedGain(before.Stats.get(label), value))
     }
     return {
       item,

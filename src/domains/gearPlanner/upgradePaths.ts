@@ -1,4 +1,4 @@
-import { formatAmount } from './effectAmounts'
+import { displayedGain, formatAmount } from './effectAmounts'
 import { compareFocus, focusChanges, type FocusChange } from './focusStats'
 import {
   applyRecommendedAugments,
@@ -105,19 +105,19 @@ export function* searchUpgradePaths(
     }
     const value = stat(after.Stats)
     if (value?.amount == null || (current && (current.amount == null || current.unit !== value.unit))) return
-    const gain = value.amount - (current?.amount ?? 0)
+    const gain = displayedGain(current, value)
     if (gain <= 0) return
     if (request.bonusType) {
       const typed = after.objectiveBonuses.get(request.bonusType)
       if (
         typed?.amount == null ||
         (currentTyped && (currentTyped.amount == null || typed.unit !== currentTyped.unit)) ||
-        typed.amount <= (currentTyped?.amount ?? 0)
+        displayedGain(currentTyped, typed) <= 0
       )
         return
     }
     const totals = (current?.text ?? '0' + (value.unit ?? '')) + ' → ' + value.text
-    const delta = formatAmount(gain, value.unit, true, value.rounding ?? current?.rounding)
+    const delta = formatAmount(gain, value.unit, true)
     return { gain, delta, totals }
   }
   function evaluate(

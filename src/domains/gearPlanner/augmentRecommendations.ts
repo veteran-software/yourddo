@@ -1,7 +1,7 @@
 import { gearPlannerAugmentIdentity, isCompatibleGearPlannerAugment } from './augments'
 import { combinedLoadoutEffects, type ImportedCharacter } from './importedCharacter'
 import { slotOwner } from './character'
-import { formatAmount } from './effectAmounts'
+import { displayedGain, formatAmount } from './effectAmounts'
 import {
   aggregateEffectSummary,
   collectEquippedEffects,
@@ -231,9 +231,9 @@ function augmentScoring(
 function firstFocusChange(before: readonly (ReturnType<typeof statValue> | undefined)[], after: typeof before) {
   for (const [index, next] of after.entries()) {
     const previous = before[index]
-    const delta = (next?.amount ?? 0) - (previous?.amount ?? 0)
+    const delta = displayedGain(previous, next)
     if (delta)
-      return { index, delta, unit: next?.unit ?? previous?.unit, rounding: next?.rounding ?? previous?.rounding }
+      return { index, delta, unit: next?.unit ?? previous?.unit }
   }
 }
 
@@ -273,7 +273,7 @@ export function createSocketRecommendation(
     if (best && augments.some((a) => gearPlannerAugmentIdentity(a) === gearPlannerAugmentIdentity(best))) {
       const change = firstFocusChange(best === selected ? scores(null) : current, highest)
       if (change && change.delta > 0) {
-        const gain = formatAmount(change.delta, change.unit, true, change.rounding) + ' ' + names[change.index]
+        const gain = formatAmount(change.delta, change.unit, true) + ' ' + names[change.index]
         return {
           value: gearPlannerAugmentIdentity(best),
           detail: (best === selected ? 'Keep equipped · ' : '') + gain + ' for your loadout'
