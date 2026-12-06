@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { MantineProvider } from '@mantine/core'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadSagaTrackerData } from './data.ts'
@@ -372,6 +372,8 @@ describe('SagaTrackerPage', () => {
     renderPage()
     await screen.findByText('Heroic Adventure')
     const input = screen.getByLabelText('Import Saga Tracker backup')
+    const older = Promise.withResolvers<string>()
+    fireEvent.change(input, { target: { files: [{ text: () => older.promise }] } })
     const validFile = {
       text: () =>
         Promise.resolve(
@@ -388,6 +390,8 @@ describe('SagaTrackerPage', () => {
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' }).checked).toBe(
       true
     )
+    await act(async () => older.resolve(JSON.stringify({ version: 2, items: [], questDoneAt: {}, turnedInAt: {} })))
+    expect(screen.getByText('Saga Tracker backup imported. 4 of 4 records matched.')).toBeTruthy()
     const obsolete = { version: 2, items: [], questDoneAt: { retired: 20 }, turnedInAt: {} }
     fireEvent.change(input, { target: { files: [{ text: () => Promise.resolve(JSON.stringify(obsolete)) }] } })
     expect(await screen.findByText(/0 of 1 records match/)).toBeTruthy()

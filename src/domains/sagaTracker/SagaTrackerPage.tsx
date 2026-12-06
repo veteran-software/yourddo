@@ -67,6 +67,7 @@ const SagaTrackerPage = () => {
   const lastSaved = useRef<SagaTrackerProgress>(undefined)
   const writes = useRef(Promise.resolve())
   const replaceProgress = useRef(false)
+  const importRequest = useRef(0)
   const importInputRef = useRef<HTMLInputElement>(null)
 
   const data = initialization.status === 'ready' ? initialization.data : null
@@ -199,8 +200,11 @@ const SagaTrackerPage = () => {
 
   const handleImport = async (file: File | undefined) => {
     if (!file || !data) return
+    const request = ++importRequest.current
     try {
-      const parsed = JSON.parse(await file.text()) as unknown
+      const text = await file.text()
+      if (request !== importRequest.current) return
+      const parsed = JSON.parse(text) as unknown
       const { progress: imported, matched, total } = parseBackup(parsed, data.sagas, data.quests)
       replaceProgress.current = true
       setSagaStatus(imported.sagaStatus)
@@ -211,12 +215,13 @@ const SagaTrackerPage = () => {
         message: `Saga Tracker backup imported. ${String(matched)} of ${String(total)} records matched.`
       })
     } catch (cause) {
+      if (request !== importRequest.current) return
       setFeedback({
         color: 'red',
         message: cause instanceof Error ? cause.message : 'The selected backup could not be imported.'
       })
     } finally {
-      if (importInputRef.current) importInputRef.current.value = ''
+      if (request === importRequest.current && importInputRef.current) importInputRef.current.value = ''
     }
   }
 
