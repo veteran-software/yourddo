@@ -127,12 +127,19 @@ export function allowsOffHand(main: GearPlannerItem | null, off: GearPlannerItem
   return !occupiesBothHands(main)
 }
 
+export function conflictsWithExclusiveItem(equipment: GearPlannerEquipment, item: GearPlannerItem) {
+  if (item.source.exclusive !== true || item.source.catalogId === undefined) return false
+  return Object.values(equipment).some(other => other && other.slot !== item.slot &&
+    slotOwner(other.slot) === slotOwner(item.slot) && other.source.catalogId === item.source.catalogId &&
+    !(item.slot === 'Main Hand' && other.slot === 'Off Hand' && !allowsOffHand(item, other)))
+}
+
 export const equipGearPlannerItem = (
   equipment: GearPlannerEquipment,
   slot: GearPlannerSlot,
   item: GearPlannerItem | null
 ): GearPlannerEquipment => {
-  if (item && (item.slot !== slot || (slot === 'Off Hand' && !allowsOffHand(equipment['Main Hand'], item)))) {
+  if (item && (item.slot !== slot || conflictsWithExclusiveItem(equipment, item) || (slot === 'Off Hand' && !allowsOffHand(equipment['Main Hand'], item)))) {
     return equipment
   }
   const off = equipment['Off Hand']

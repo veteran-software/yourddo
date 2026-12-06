@@ -37,6 +37,7 @@ import {
 } from './gearPlanner.types.ts'
 import {
   allowsOffHand,
+  conflictsWithExclusiveItem,
   createEmptyGearPlannerEquipment,
   setGearPlannerItemReforgingState,
   setGearPlannerSlottedAugment,
@@ -142,6 +143,7 @@ export interface GearPlannerRestoreIssue {
     | 'legacy-selection'
     | 'invalid-craft'
     | 'invalid-state'
+    | 'duplicate-exclusive'
     | 'incompatible-off-hand'
     | 'missing-item'
     | 'missing-augment'
@@ -690,6 +692,10 @@ function restoreEquipment(savedSetup: PersistedGearPlannerSetupV1, { itemsById }
     const item = itemsById.get(itemId) ?? resolveEssenceCraftedGearPlannerItem(itemId, slot)
     if (item?.slot !== slot) {
       report('missing-item', `${slot} item is no longer available`)
+      continue
+    }
+    if (conflictsWithExclusiveItem(equipment, item)) {
+      report('duplicate-exclusive', item.source.name + ' was already equipped. Only one copy of an Exclusive item can be equipped.')
       continue
     }
     const mainHand = equipment['Main Hand']

@@ -171,6 +171,7 @@ import {
   gearPlannerItemType,
   type GearPlannerSlottedFiligrees,
   type GearPlannerUnlockedFiligreeSlots,
+  conflictsWithExclusiveItem,
   hasOtherGearPlannerMinorArtifact,
   prepareGearPlannerCandidates
 } from './planner.ts'
@@ -566,7 +567,7 @@ interface ItemBrowserProps extends Pick<EquipmentEditorProps, 'effectiveAugmentS
   minimumLevel: number
   maximumLevel: number
   equip: (slot: GearPlannerSlot, item: GearPlannerItem | null, augments?: readonly AugmentSelection[]) => void
-  onMinorArtifactRejected: () => void
+  onEquipmentRejected: (message: string) => void
   updateLevels: (update: { minimumLevel?: number; maximumLevel?: number }) => void
 }
 
@@ -618,7 +619,7 @@ const ItemBrowser = ({
   minimumLevel,
   maximumLevel,
   equip,
-  onMinorArtifactRejected,
+  onEquipmentRejected,
   updateLevels
 }: ItemBrowserProps) => {
   const effectTarget = target?.kind === 'effect' ? target : undefined
@@ -825,8 +826,12 @@ const ItemBrowser = ({
   const select = (item: GearPlannerItem, augments?: readonly AugmentSelection[]) => {
     const targetSlot = item.slot
     if (!slots.includes(targetSlot) || (!finding && targetSlot !== slot)) return
+    if (conflictsWithExclusiveItem(equipment, item)) {
+      onEquipmentRejected(item.source.name + ' is Exclusive. Only one copy can be equipped.')
+      return
+    }
     if (hasOtherGearPlannerMinorArtifact(equipment, targetSlot, item)) {
-      onMinorArtifactRejected()
+      onEquipmentRejected('Only one minor artifact can be equipped at a time.')
       return
     }
     equip(targetSlot, item, augments)
@@ -1911,8 +1916,8 @@ const GearPlannerWorkspace = () => {
         maximumLevel={activeSetup.maximumLevel}
         equip={equip}
         updateLevels={updateLevels}
-        onMinorArtifactRejected={() => {
-          setFeedback({ kind: 'error', message: 'Only one minor artifact can be equipped at a time.' })
+        onEquipmentRejected={(message) => {
+          setFeedback({ kind: 'error', message })
         }}
       />
     )

@@ -65,6 +65,16 @@ describe('Gear Planner equipment selection', () => {
     expect(removed['First Finger']).toBe(ring)
   })
 
+  it('rejects duplicate Exclusive rings while allowing distinct catalog variants with the same name', () => {
+    const first = item('first', 'First Finger', "Amara's Band")
+    first.source = { ...first.source, catalogId: 21, exclusive: true }
+    const equipped = equipGearPlannerItem(createEmptyGearPlannerEquipment(), first.slot, first)
+    const second = { ...first, id: 'second', slot: gearPlannerSlots.secondFinger }
+    expect(equipGearPlannerItem(equipped, second.slot, second)).toBe(equipped)
+    const variant = { ...second, source: { ...second.source, catalogId: 22 } }
+    expect(equipGearPlannerItem(equipped, variant.slot, variant)[variant.slot]).toBe(variant)
+  })
+
   it('preserves rings and dual wielding but rejects an off-hand dagger with a two-handed axe', () => {
     const source = { name: 'Shared Ring', type: 'Ring', minLevel: 10 }
     const firstRing: GearPlannerItem = {
