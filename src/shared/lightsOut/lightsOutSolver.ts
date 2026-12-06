@@ -1,7 +1,7 @@
 import {
   applyPlusToggle,
   applyWrapToggle,
-  backSubstitute,
+  minimumPressSolution,
   buildAugmentedMatrix,
   buildNeighborLists,
   buildRhs,
@@ -22,7 +22,7 @@ const solveInternal = (config: Config, indexOf: number[][], neighborLists: numbe
     }
   }
 
-  const solution = backSubstitute(matrix, pivots)
+  const solution = minimumPressSolution(matrix, pivots)
   const presses = initBoard(config)
 
   for (let row = 0; row < config.rows; row++) {

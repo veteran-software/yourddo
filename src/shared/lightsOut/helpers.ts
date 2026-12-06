@@ -61,22 +61,36 @@ export const forwardEliminate = (matrix: boolean[][]): number[] => {
   return pivots
 }
 
-export const backSubstitute = (matrix: boolean[][], pivots: number[]): boolean[] => {
+export function minimumPressSolution(matrix: boolean[][], pivots: number[]): boolean[] {
   const size = matrix.length
-  const solution = new Array<boolean>(size).fill(false)
+  const current = new Array<boolean>(size).fill(false)
+  for (const [row, column] of pivots.entries()) current[column] = matrix[row][size]
+  let best = [...current]
+  let minimum = best.filter(Boolean).length
+  if (minimum <= 1) return best
 
-  for (let pivot = pivots.length - 1; pivot >= 0; pivot--) {
-    const column = pivots[pivot]
-    let sum = false
-
-    for (let cell = column + 1; cell < size; cell++) {
-      if (matrix[pivot][cell] && solution[cell]) sum = !sum
-    }
-
-    solution[column] = matrix[pivot][size] !== sum
+  // Each free press toggles itself and the pivot presses that depend on it in the reduced matrix.
+  const alternatives: number[][] = []
+  for (let column = 0; column < size; column++) {
+    if (pivots.includes(column)) continue
+    const affected = pivots.filter((_, row) => matrix[row][column])
+    if (affected.length) alternatives.push([column, ...affected])
   }
-
-  return solution
+  function search(start: number) {
+    for (let i = start; i < alternatives.length && minimum > 1; i++) {
+      const toggle = alternatives[i]
+      for (const column of toggle) current[column] = !current[column]
+      const count = current.filter(Boolean).length
+      if (count < minimum) {
+        best = [...current]
+        minimum = count
+      }
+      search(i + 1)
+      for (const column of toggle) current[column] = !current[column]
+    }
+  }
+  search(0)
+  return best
 }
 
 export const initBoard = (config: Config): Board =>
