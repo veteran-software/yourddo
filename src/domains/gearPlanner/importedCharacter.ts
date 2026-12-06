@@ -27,6 +27,7 @@ export interface ImportedCharacter {
   sourceId?: number
   sourceGeneration?: string
   name: string
+  trainedLevel?: number
   level: number
   classes: string
   modifiers: BuildModifier[]
@@ -51,6 +52,7 @@ export function isImportedCharacter(value: unknown): value is ImportedCharacter 
     Number.isInteger(s.level) &&
     Number(s.level) >= 1 &&
     Number(s.level) <= 36 &&
+    (s.trainedLevel === undefined || (Number.isInteger(s.trainedLevel) && s.trainedLevel >= 1 && s.trainedLevel <= Number(s.level))) &&
     Number.isSafeInteger(s.skipped) &&
     Number(s.skipped) >= 0 &&
     (s.issues === undefined ||

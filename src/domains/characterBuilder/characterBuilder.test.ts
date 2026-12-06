@@ -1249,6 +1249,16 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(progress().get(2)).not.toContain('Choose spells')
   })
 
+  it('reports trained and planned levels separately when importing a partial build', () => {
+    const b = build([sorcerer])
+    while (b.levels.length < 36) b.levels.push(newLevel())
+    b.plannedLevel = 36
+    const snapshot = snapshotCharacter(1, b, 36, data)
+    expect(snapshot).toMatchObject({ trainedLevel: 1, level: 36, classes: 'Sorcerer 1' })
+    expect(isImportedCharacter(snapshot)).toBe(true)
+    expect(isImportedCharacter({ ...snapshot, trainedLevel: 37 })).toBe(false)
+  })
+
   it('cannot bank Sorcerer 1 spell choices for Sorcerer 2', () => {
     const b = build([sorcerer, sorcerer])
     const book = data.books.get(data.classes.get(sorcerer)!.spellcasting!.spellbookFile!)!

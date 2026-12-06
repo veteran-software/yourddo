@@ -1,4 +1,4 @@
-import { abilities, isAbility, type Build } from '../characterBuilder/model'
+import { trainedCharacterLevel, abilities, isAbility, type Build } from '../characterBuilder/model'
 import { coreProfile, abilityModifier } from '../characterBuilder/coreStats'
 import { calculate, type Sheet } from '../characterBuilder/sheet'
 import { decisionLabel, loadCharacterCatalog, type Catalog } from '../characterBuilder/catalog'
@@ -130,6 +130,7 @@ export function snapshotSheet(
     sourceId,
     name: build.name.trim() || 'My character',
     classes,
+    trainedLevel: trainedCharacterLevel(sheet),
     level,
     modifiers,
     abilityModifiers,

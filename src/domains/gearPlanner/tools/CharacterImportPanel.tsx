@@ -102,7 +102,9 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
           <Text fw={600} size='sm'>
             Character build
           </Text>
-          {snapshot && <Badge variant='light'>Level {snapshot.level}</Badge>}
+          {snapshot && <Badge variant='light'>
+            {snapshot.trainedLevel === undefined ? 'Through level ' + String(snapshot.level) : 'Level ' + String(snapshot.trainedLevel)}
+          </Badge>}
         </Group>
         {snapshot ? (
           <>
@@ -110,6 +112,8 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
               <Text fw={600}>{snapshot.name}</Text>
               <Text size='xs' c='dimmed'>
                 {snapshot.classes}
+                {snapshot.trainedLevel !== undefined && snapshot.trainedLevel < snapshot.level &&
+                  ' · Planned through level ' + String(snapshot.level)}
               </Text>
             </div>
             <Text size='xs' c='dimmed'>
@@ -189,7 +193,7 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
                   ...(!selected ? [{ value: '0', label: 'Choose a saved character' }] : []),
                   ...choices.map((c) => ({
                     value: String(c.id),
-                    label: (c.build.name.trim() || 'My character') + ' · Level ' + String(importLevel(c.build))
+                    label: (c.build.name.trim() || 'My character') + ' · Planned through level ' + String(importLevel(c.build))
                   }))
                 ]}
                 onChange={(e) => {
@@ -202,7 +206,7 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
                 }}
               />
               <NativeSelect
-                label='Character level'
+                label='Import through level'
                 value={level}
                 disabled={busy || !selected}
                 data={Array.from({ length: max }, (_, i) => String(i + 1))}
