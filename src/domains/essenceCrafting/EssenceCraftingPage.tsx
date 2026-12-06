@@ -176,8 +176,9 @@ const EssenceCraftingPage = () => {
   const binding = dataState.status === 'loaded' ? dataState.binding : 'bound'
   const setBinding = useCallback(
     (next: RecipeBinding) => {
-      edit((current) =>
-        current.status === 'loaded' && current.binding !== next ? { ...current, binding: next } : current
+      edit(
+        (current) => current.status === 'loaded' && current.binding !== next ? { ...current, binding: next } : current,
+        'Changed recipes to ' + (next === 'bound' ? 'Bound' : 'Unbound')
       )
     },
     [edit]

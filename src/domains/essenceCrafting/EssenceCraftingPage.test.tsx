@@ -748,6 +748,22 @@ describe('EssenceCraftingPage', () => {
     expect(messages.join('\n\n')).toBe(formatEssencePlanDiscordMarkdown(data, plan, 'bound'))
   })
 
+  it('undoes and redoes binding independently of the previous equipment edit', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await activateSlot(user, 'Helmet')
+    await user.click(within(await openRecipes(user)).getByText('Unbound', { exact: true }))
+    await user.keyboard('{Escape}')
+    for (const [action, binding] of [['Undo', 'Bound'], ['Redo', 'Unbound'], ['Undo', 'Bound']]) {
+      await user.click(screen.getByRole('button', { name: action + ' plan edit' }))
+      expect(screen.getByTestId('planned-item-helmet')).toBeTruthy()
+      expect(within(await openRecipes(user)).getByRole<HTMLInputElement>('radio', { name: binding }).checked).toBe(true)
+      await user.keyboard('{Escape}')
+    }
+    await user.click(screen.getByRole('button', { name: 'Undo plan edit' }))
+    expect(screen.queryByTestId('planned-item-helmet')).toBeNull()
+  })
+
   it('persists changes to recipe binding across reloads without editing equipment', async () => {
     const user = userEvent.setup()
     let page = renderPage()
