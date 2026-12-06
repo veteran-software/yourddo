@@ -143,10 +143,13 @@ describe('MastermindPage', () => {
     await user.click(screen.getByRole('button', { name: 'Submit feedback' }))
 
     expect(within(screen.getByRole('alert')).getByText(/Sum of black\+white cannot exceed 4/)).toBeTruthy()
+    expect(within(screen.getByRole('alert')).getByText('Invalid feedback')).toBeTruthy()
+    expect(screen.getByText('Remaining possibilities: 1296')).toBeTruthy()
+    expect(screen.getByText('In progress')).toBeTruthy()
     enterFeedback(3, 1)
     await user.click(screen.getByRole('button', { name: 'Submit feedback' }))
 
-    expect(within(screen.getByRole('alert')).getByText('No valid solution remains')).toBeTruthy()
+    expect(within(screen.getByRole('alert')).getByText('No solution matches this feedback')).toBeTruthy()
     expect(within(screen.getByRole('alert')).getByText(/Inconsistent feedback/)).toBeTruthy()
     expect(screen.getByText('Attempt: 1 of 10')).toBeTruthy()
     expect(screen.getByText('No feedback submitted yet.')).toBeTruthy()

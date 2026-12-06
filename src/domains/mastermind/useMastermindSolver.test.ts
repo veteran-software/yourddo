@@ -63,10 +63,10 @@ describe('Mastermind solver', () => {
 
     act(() => {
       expect(result.current.submitFeedback({ black: 4, white: 1 })).toEqual({
-        error: 'Sum of black+white cannot exceed 4.'
+        kind: 'input', error: 'Sum of black+white cannot exceed 4.'
       })
       expect(result.current.submitFeedback({ black: 3, white: 1 })).toEqual({
-        error: 'Inconsistent feedback – no codes remain.'
+        kind: 'contradiction', error: 'Inconsistent feedback – no codes remain.'
       })
     })
 

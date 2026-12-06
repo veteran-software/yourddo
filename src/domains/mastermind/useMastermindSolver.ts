@@ -12,13 +12,18 @@ export interface Guess {
   feedback: Feedback
 }
 
+export interface FeedbackError {
+  kind: 'input' | 'contradiction'
+  error: string
+}
+
 export interface MastermindSolver {
   currentGuess: Color[]
   possibleCount: number
   guesses: Guess[]
   finished: boolean
   reset: () => void
-  submitFeedback: (feedback: Feedback) => { error?: string } | undefined
+  submitFeedback: (feedback: Feedback) => FeedbackError | undefined
 }
 
 export const generateAllCodes = (): Color[][] => {
@@ -99,15 +104,15 @@ const useMastermindSolver = (initialGuess: Color[] = [1, 1, 2, 2], maxAttempts =
     setFinished(false)
   }
 
-  const submitFeedback = ({ black, white }: Feedback): { error?: string } | undefined => {
-    if (black + white > 4) return { error: 'Sum of black+white cannot exceed 4.' }
+  const submitFeedback = ({ black, white }: Feedback): FeedbackError | undefined => {
+    if (black + white > 4) return { kind: 'input', error: 'Sum of black+white cannot exceed 4.' }
 
     const nextPossible = possible.filter((code) => {
       const trial = getFeedback(code, currentGuess)
       return trial.black === black && trial.white === white
     })
 
-    if (nextPossible.length === 0) return { error: 'Inconsistent feedback – no codes remain.' }
+    if (nextPossible.length === 0) return { kind: 'contradiction', error: 'Inconsistent feedback – no codes remain.' }
 
     const nextGuesses = [...guesses, { code: currentGuess, feedback: { black, white } }]
     setGuesses(nextGuesses)

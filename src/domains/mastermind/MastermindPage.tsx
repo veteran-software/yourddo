@@ -30,7 +30,7 @@ import { type SyntheticEvent, useState } from 'react'
 import WorkspaceHeader from '../../shared/layout/WorkspaceHeader'
 import styles from '../../shared/layout/workspace.module.css'
 import ToolLayout from '../../shared/layout/ToolLayout.tsx'
-import useMastermindSolver, { type Color, type Feedback, type Guess } from './useMastermindSolver.ts'
+import useMastermindSolver, { type Color, type Feedback, type FeedbackError, type Guess } from './useMastermindSolver.ts'
 
 const MAX_ATTEMPTS = 10
 const INITIAL_GUESS: Color[] = [1, 1, 2, 2]
@@ -128,7 +128,7 @@ const MastermindPage = () => {
   )
   const [black, setBlack] = useState<number | string>(0)
   const [white, setWhite] = useState<number | string>(0)
-  const [feedbackError, setFeedbackError] = useState<string>()
+  const [feedbackError, setFeedbackError] = useState<FeedbackError>()
 
   const latestFeedback = guesses.at(-1)?.feedback
   const solved = latestFeedback?.black === 4 || possibleCount === 1
@@ -141,13 +141,13 @@ const MastermindPage = () => {
     event.preventDefault()
 
     if (!isValidInput(black) || !isValidInput(white)) {
-      setFeedbackError('Enter whole numbers from 0 to 4 for both feedback values.')
+      setFeedbackError({ kind: 'input', error: 'Enter whole numbers from 0 to 4 for both feedback values.' })
       return
     }
 
     const result = submitFeedback({ black, white })
-    if (result?.error) {
-      setFeedbackError(result.error)
+    if (result) {
+      setFeedbackError(result)
       return
     }
 
@@ -173,8 +173,8 @@ const MastermindPage = () => {
                 <Title order={2} size='h3'>
                   Enter feedback
                 </Title>
-                <Badge color={feedbackError ? 'red' : 'blue'} variant='light'>
-                  {feedbackError ? 'No valid solution remains' : 'In progress'}
+                <Badge color='blue' variant='light'>
+                  In progress
                 </Badge>
               </Group>
               <Text c='dimmed' size='sm'>
@@ -205,8 +205,8 @@ const MastermindPage = () => {
                 />
               </SimpleGrid>
               {feedbackError && (
-                <Alert color='red' title='No valid solution remains' role='alert'>
-                  {feedbackError} Check the in-game feedback and try again.
+                <Alert color='red' title={feedbackError.kind === 'input' ? 'Invalid feedback' : 'No solution matches this feedback'} role='alert'>
+                  {feedbackError.error} Check the in-game feedback and try again.
                 </Alert>
               )}
               <Button type='submit' fullWidth>
