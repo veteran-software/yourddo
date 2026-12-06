@@ -61,7 +61,7 @@ export const getGearPlannerMaxFiligreeSlots = (item: GearPlannerItem): number =>
     if (item.minimumLevel >= 29) return 3
     return item.minimumLevel >= 20 ? 1 : 0
   }
-  return isGearPlannerSentientWeapon(item) && item.minimumLevel >= 20 ? 10 : 0
+  return item.slot === 'Main Hand' && isGearPlannerSentientWeapon(item) && item.minimumLevel >= 20 ? 10 : 0
 }
 
 export const supportsGearPlannerFiligrees = (item: GearPlannerItem): boolean => getGearPlannerMaxFiligreeSlots(item) > 0
