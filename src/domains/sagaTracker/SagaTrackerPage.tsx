@@ -369,6 +369,7 @@ const SagaTrackerPage = () => {
               </Tabs.List>
               <Tabs.Panel value={activeTab} pt='md'>
                 <SagaList
+                  key={searchQuery.trim().toLocaleLowerCase()}
                   sagas={visibleSagas}
                   questsBySaga={questsBySaga}
                   sagaStatus={effectiveSagaStatus}

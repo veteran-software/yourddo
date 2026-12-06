@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Alert, Stack } from '@mantine/core'
 import { getSagaCompletionState, isSearchActive, normalizeSearch, questCountsForSaga } from '../logic.ts'
 import type { QuestDefinition, SagaDefinition, SagaStatusMap, TimestampMap } from '../sagaTracker.types.ts'
@@ -32,6 +33,7 @@ const SagaList = ({
   onToggleQuest,
   onNewRun
 }: SagaListProps) => {
+  const [searchOverrides, setSearchOverrides] = useState<Record<string, boolean>>({})
   if (sagas.length === 0) {
     return <Alert color='blue'>No sagas match this category and search.</Alert>
   }
@@ -46,13 +48,13 @@ const SagaList = ({
           ? quests.filter(({ name }) => name.toLocaleLowerCase().includes(normalizedQuery))
           : quests
         const searchExpanded = activeSearch && matchingQuests.length > 0
-        const expanded = searchExpanded || (!activeSearch && expandedSagaIds.has(saga.id))
+        const expanded = activeSearch ? (searchOverrides[saga.id] ?? searchExpanded) : expandedSagaIds.has(saga.id)
         return (
           <SagaRow
             key={saga.id}
             saga={saga}
             quests={quests}
-            visibleQuests={matchingQuests}
+            visibleQuests={matchingQuests.length ? matchingQuests : quests}
             completionState={getSagaCompletionState(saga.id, quests, questDoneAt, turnedInAt)}
             turnedIn={sagaStatus[saga.id]?.turnedIn ?? false}
             expanded={expanded}
@@ -66,7 +68,8 @@ const SagaList = ({
             }}
             onToggleQuest={onToggleQuest}
             onToggleExpanded={() => {
-              onToggleExpanded(saga.id)
+              if (activeSearch) setSearchOverrides(current => ({ ...current, [saga.id]: !expanded }))
+              else onToggleExpanded(saga.id)
             }}
             onNewRun={() => {
               onNewRun(saga.id)
