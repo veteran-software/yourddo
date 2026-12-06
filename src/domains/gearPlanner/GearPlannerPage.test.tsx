@@ -23,7 +23,7 @@ import {
 } from './gearPlanner.types.ts'
 import { findSlotReplacements, shortlistReplacements } from './slotUpgrades'
 import { searchUpgradePaths, type PathRequest } from './upgradePaths'
-import { loadoutSnapshot } from './loadoutComparison'
+import { comparisonRows, loadoutSnapshot } from './loadoutComparison'
 import { gearPlannerPermalink } from './sharing'
 import { createDefaultGearPlannerState, createGearPlannerSetup } from './setups'
 import GearPlannerPage from './GearPlannerPage.tsx'
@@ -249,6 +249,21 @@ describe('GearPlannerPage', () => {
     expect(checkbox.checked).toBe(true)
     fireEvent.click(checkbox)
     expect(checkbox.checked).toBe(false)
+  })
+
+  it('distinguishes level variants and preserves unchanged gear in milestone comparisons', () => {
+    const name = 'Ring of the Stalker'
+    const snapshot = (id: string, ml: number) => {
+      const setup = createGearPlannerSetup('test', 'Test')
+      setup.equipment['First Finger'] = item(id, 'First Finger', name, ml)
+      return loadoutSnapshot(setup, 'Character', data, essenceData).Gear
+    }
+    const early = snapshot('low', 3)
+    expect(comparisonRows(early, snapshot('high', 15))).toMatchObject([
+      { changed: true, before: name + ' (ML 3)', after: name + ' (ML 15)' }
+    ])
+    expect(comparisonRows(early, snapshot('low', 3))[0].changed).toBe(false)
+    expect(comparisonRows(early, snapshot('different-id', 3))[0].changed).toBe(true)
   })
 
   it('links saved setups in level order and opens a milestone setup', async () => {

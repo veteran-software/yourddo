@@ -26,6 +26,7 @@ import { collectActiveSetEffectSources, resolveGearPlannerSetState, type GearPla
 import type { GearPlannerSetup } from './setups'
 
 interface Value {
+  item?: GearPlannerItem
   text: string
   amount?: number
   unit?: string
@@ -173,7 +174,7 @@ function addItemDetails(
   essence: EssenceCraftingData,
   data: GearPlannerData
 ) {
-  gear.set(slot, { text: item.source.name })
+  gear.set(slot, { text: item.source.name, item })
   const add = (label: string, text: string) => gear.set(slot + ' · ' + label, { text })
   const id = item.id
   for (const craft of item.crafts ?? []) add(craft.system, craft.label)
@@ -218,7 +219,7 @@ export function comparisonRows(before: Entries, after: Entries) {
     .map((label) => {
       const a = before.get(label),
         b = after.get(label)
-      const changed = a?.text !== b?.text || a?.amount !== b?.amount
+      const changed = a?.text !== b?.text || a?.amount !== b?.amount || a?.item?.id !== b?.item?.id
       let delta = changed ? 'Changed' : '—'
       if (!a) delta = 'Gained'
       else if (!b) delta = 'Lost'
@@ -236,6 +237,11 @@ export function comparisonRows(before: Entries, after: Entries) {
         if (difference > 0) direction = 'gain'
         else if (difference < 0) direction = 'loss'
       }
-      return { label, before: a?.text ?? '—', after: b?.text ?? '—', delta, direction, changed }
+      const showLevel = a?.item && b?.item && a.text === b.text && a.item.minimumLevel !== b.item.minimumLevel
+      return {
+        label, before: showLevel ? a.text + ' (ML ' + String(a.item?.minimumLevel) + ')' : a?.text ?? '—',
+        after: showLevel ? b.text + ' (ML ' + String(b.item?.minimumLevel) + ')' : b?.text ?? '—',
+        delta, direction, changed
+      }
     })
 }
