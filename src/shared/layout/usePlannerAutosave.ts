@@ -21,27 +21,9 @@ export function usePlannerAutosave<T>(value: T | null, save: (value: T) => boole
     const beforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault()
     }
-    const onLink = (event: MouseEvent) => {
-      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
-      const link = event.target instanceof Element ? event.target.closest('a[href]') : null
-      if (
-        !(link instanceof HTMLAnchorElement) ||
-        (link.target && link.target !== '_self') ||
-        link.hasAttribute('download')
-      )
-        return
-      const url = new URL(link.href)
-      if (url.origin !== location.origin || url.pathname === location.pathname) return
-      if (!window.confirm(unsavedPlannerMessage + ' Leave this planner?')) {
-        event.preventDefault()
-        event.stopPropagation()
-      }
-    }
     window.addEventListener('beforeunload', beforeUnload)
-    document.addEventListener('click', onLink, true)
     return () => {
       window.removeEventListener('beforeunload', beforeUnload)
-      document.removeEventListener('click', onLink, true)
     }
   }, [saveFailed])
 

@@ -2,6 +2,7 @@
 
 import { MantineProvider } from '@mantine/core'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import LZString from 'lz-string'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -205,7 +206,18 @@ describe('EssenceCraftingPage', () => {
 
   it('warns when storage is unavailable and clears the warning after a successful retry', async () => {
     const user = userEvent.setup()
-    renderPage()
+    const router = createMemoryRouter(
+      [
+        { path: '/planner', element: <EssenceCraftingPage /> },
+        { path: '*', element: <p>Another page</p> }
+      ],
+      { initialEntries: ['/before', '/planner', '/after'], initialIndex: 1 }
+    )
+    render(
+      <MantineProvider env='test'>
+        <RouterProvider router={router} />
+      </MantineProvider>
+    )
     await screen.findByRole('combobox', { name: 'Master ML' })
     const storageWrite = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('Storage is full')
@@ -216,10 +228,23 @@ describe('EssenceCraftingPage', () => {
       const beforeUnload = new Event('beforeunload', { cancelable: true })
       fireEvent(window, beforeUnload)
       expect(beforeUnload.defaultPrevented).toBe(true)
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      try {
+        for (const direction of [-1, 1]) {
+          await act(() => router.navigate(direction))
+          expect(screen.getByTestId('planned-item-main-hand')).toBeTruthy()
+          expect(router.state.location.pathname).toBe('/planner')
+        }
+        expect(confirm).toHaveBeenCalledTimes(2)
+      } finally {
+        confirm.mockRestore()
+      }
       storageWrite.mockRestore()
       await user.click(screen.getByRole('button', { name: 'Retry save' }))
       expect(screen.queryByText('Plan changes are unsaved')).toBeNull()
       expect(sessionStorage.getItem('yourddo:essence-crafting:edit-history:v1')).toContain('Added Main Hand')
+      await act(() => router.navigate(-1))
+      expect(router.state.location.pathname).toBe('/before')
     } finally {
       storageWrite.mockRestore()
     }
