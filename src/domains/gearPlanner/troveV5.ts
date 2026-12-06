@@ -142,6 +142,7 @@ function collectItems(
     if (Quantity !== undefined && Quantity <= 0) continue
     const where = location === 'Inventory' && Container === 'Equipped' ? 'Equipped' : location
     const minimumLevel = troveMinimumLevel(item.MinimumLevel ?? item.MinLevel)
+    const modifications = equippedModifications(Name, item)
     if (where === 'Equipped' && equipped) {
       const { EquipsTo } = item
       const slots = Array.isArray(EquipsTo) ? EquipsTo : [EquipsTo]
@@ -150,11 +151,19 @@ function collectItems(
         name: Name.trim(),
         slots: slots.filter((slot): slot is string => typeof slot === 'string' && slot.trim() !== ''),
         ...(minimumLevel !== undefined && { minimumLevel }),
-        ...equippedModifications(Name, item)
+        ...modifications
       })
     }
     const details = itemDetails(where, item, typeof bankDetails === 'function' ? bankDetails(item) : bankDetails)
-    inventory.record(Name, troveOwner(owner, where, details), owner, Quantity ?? 1, Binding, minimumLevel)
+    inventory.record(
+      Name,
+      troveOwner(owner, where, details),
+      owner,
+      Quantity ?? 1,
+      Binding,
+      minimumLevel,
+      modifications.slottedAugments?.map((augment) => augment.name)
+    )
   }
 }
 

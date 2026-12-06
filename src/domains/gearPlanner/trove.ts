@@ -7,6 +7,7 @@ export type TroveInventory = ReadonlyMap<string, readonly string[]>
 
 export interface TroveHolding {
   minimumLevel?: number
+  installedAugments?: string[]
   location: string
   character: string
   quantity: number
@@ -28,7 +29,15 @@ export class TroveSnapshot extends Map<string, string[]> {
   readonly displayNames = new Map<string, string>()
   readonly holdings = new Map<string, TroveHolding[]>()
 
-  record(name: string, location: string, character: unknown, quantity: number, binding: unknown, minimumLevel?: number) {
+  record(
+    name: string,
+    location: string,
+    character: unknown,
+    quantity: number,
+    binding: unknown,
+    minimumLevel?: number,
+    installedAugments?: string[]
+  ) {
     const key = itemKey(name)
     addTroveOwner(this, key, location)
     if (key && !this.displayNames.has(key)) this.displayNames.set(key, name.trim())
@@ -36,9 +45,16 @@ export class TroveSnapshot extends Map<string, string[]> {
     const shared = location.startsWith('Shared Bank') || location.startsWith('Shared Crafting Bank')
     const owner = !shared && typeof character === 'string' && !/^[-—–]$/.test(character.trim()) ? character.trim() : ''
     const restriction = bindingRestriction(binding)
-    const match = entries.find((h) => h.location === location && h.character === owner && h.binding === restriction && h.minimumLevel === minimumLevel)
+    const match = entries.find(
+      (h) =>
+        h.location === location &&
+        h.character === owner &&
+        h.binding === restriction &&
+        h.minimumLevel === minimumLevel &&
+        JSON.stringify(h.installedAugments) === JSON.stringify(installedAugments)
+    )
     if (match) match.quantity += quantity
-    else entries.push({ location, character: owner, quantity, binding: restriction, minimumLevel })
+    else entries.push({ location, character: owner, quantity, binding: restriction, minimumLevel, installedAugments })
     this.holdings.set(key, entries)
   }
 }
@@ -124,9 +140,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isHolding(h: unknown): h is TroveHolding {
   return (
     isRecord(h) &&
+    (h.installedAugments === undefined ||
+      (Array.isArray(h.installedAugments) && h.installedAugments.every((name) => typeof name === 'string'))) &&
     typeof h.location === 'string' &&
     typeof h.character === 'string' &&
-    (h.minimumLevel === undefined || (typeof h.minimumLevel === 'number' && Number.isSafeInteger(h.minimumLevel) && h.minimumLevel > 0)) &&
+    (h.minimumLevel === undefined ||
+      (typeof h.minimumLevel === 'number' && Number.isSafeInteger(h.minimumLevel) && h.minimumLevel > 0)) &&
     typeof h.quantity === 'number' &&
     Number.isSafeInteger(h.quantity) &&
     h.quantity > 0 &&

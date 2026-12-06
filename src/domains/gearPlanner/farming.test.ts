@@ -49,7 +49,7 @@ it('keeps old imports usable without inventing extra copies', () => {
 it('keeps the full legacy owner alias separate from a parenthesized bank tab', () => {
   const inventory = new Map([['ruby ring', ['Robin (Main) (Bank · Gear (Raid))', 'Robin (Bank · Other)']]])
   const tasks = farmingList(ringSetup(), inventory, 'Robin (Main)')
-  expect(tasks.map(t => [t.status, t.group])).toEqual([
+  expect(tasks.map((t) => [t.status, t.group])).toEqual([
     ['Owned', 'Robin (Main) (Bank · Gear (Raid))'],
     ['Check', 'Robin (Bank · Other)']
   ])
@@ -57,29 +57,77 @@ it('keeps the full legacy owner alias separate from a parenthesized bank tab', (
 
 it('matches known ring levels and flags ambiguous legacy ownership in both planner tools', async () => {
   const name = 'Ring of the Stalker'
-  const records = [3, 15].map(minLevel => ({ name, type: 'Ring', minLevel, enchantments: [{ name: 'Strength' }] }))
+  const records = [3, 15].map((minLevel) => ({ name, type: 'Ring', minLevel, enchantments: [{ name: 'Strength' }] }))
   const gear = normalizeGearPlannerSources([{ fileName: 'ring.json', records }], [])
   const setup = ringSetup()
   const first = gear.itemsBySlot['First Finger'][0]
   const second = gear.itemsBySlot['Second Finger'][1]
   setup.equipment['First Finger'] = first
   setup.equipment['Second Finger'] = second
-  const { inventory } = await importTroveV5([new File([JSON.stringify({
-    Name: 'Hero', Inventory: [{ Name: name, MinLevel: '3' }]
-  })], 'hero-inventory.json')])
+  const { inventory } = await importTroveV5([
+    new File(
+      [
+        JSON.stringify({
+          Name: 'Hero',
+          Inventory: [{ Name: name, MinLevel: '3' }]
+        })
+      ],
+      'hero-inventory.json'
+    )
+  ])
   const candidates = prepareGearPlannerCandidates([first, second])
-  const owned = (stock: TroveSnapshot) => filterGearPlannerCandidates(candidates, {
-    inventory: stock, ownedOnly: true, search: '', minimumLevel: 1, maximumLevel: 36, type: null, setName: null
-  }).map(c => c.item.minimumLevel)
+  const owned = (stock: TroveSnapshot) =>
+    filterGearPlannerCandidates(candidates, {
+      inventory: stock,
+      ownedOnly: true,
+      search: '',
+      minimumLevel: 1,
+      maximumLevel: 36,
+      type: null,
+      setName: null
+    }).map((c) => c.item.minimumLevel)
   expect(owned(inventory)).toEqual([3])
   expect(farmingList(setup, inventory, 'Hero')).toMatchObject([
-    { minimumLevel: 3, status: 'Owned' }, { minimumLevel: 15, status: 'Farm' }
+    { minimumLevel: 3, status: 'Owned' },
+    { minimumLevel: 15, status: 'Farm' }
   ])
   const legacy = new TroveSnapshot()
   legacy.record(name, 'Hero (Bank)', 'Hero', 1, 'BtA')
   expect(owned(legacy)).toEqual([])
-  expect(farmingList(setup, legacy, 'Hero').map(task => task.status)).toEqual(['Check', 'Check'])
+  expect(farmingList(setup, legacy, 'Hero').map((task) => task.status)).toEqual(['Check', 'Check'])
   inventory.record(name, 'Hero (Inventory)', 'Hero', 1, undefined, 15)
   expect(owned(inventory)).toEqual([15, 3])
-  expect(farmingList(setup, inventory, 'Hero').every(task => task.status === 'Owned')).toBe(true)
+  expect(farmingList(setup, inventory, 'Hero').every((task) => task.status === 'Owned')).toBe(true)
+})
+
+it('credits installed augments only on an available matching host and never as loose stock', async () => {
+  const setup = ringSetup()
+  const augment = { name: 'Diamond', augmentType: 'Colorless', minLevel: 1, effectsAdded: [], source: {} }
+  for (const item of Object.values(setup.equipment)) {
+    if (item) setup.slottedAugments = { ...setup.slottedAugments, [item.id]: { 0: augment, 1: augment } }
+  }
+  const row = {
+    Name: 'Ruby Ring',
+    Container: 'Equipped',
+    MinimumLevel: 1,
+    AugmentSlots: [{ Effect: { Name: 'Diamond' } }]
+  }
+  const file = (name: string, Inventory: unknown[]) =>
+    new File([JSON.stringify({ Name: name, Inventory })], name + '-inventory.json')
+  const { inventory } = await importTroveV5([
+    file('Hero', [row, { ...row, Name: 'Different Ring' }]),
+    file('Alt', [{ ...row, Binding: 'BtC' }])
+  ])
+  expect(inventory.has('diamond')).toBe(false)
+  const gems = () => farmingList(setup, inventory, 'Hero', new Set(['diamond'])).map((t) => [t.status, t.quantity])
+  expect(gems()).toEqual([
+    ['Farm', 3],
+    ['Owned', 1]
+  ])
+  inventory.record('Diamond', 'Shared Bank', '', 1, 'BtA')
+  expect(gems()).toEqual([
+    ['Collect', 1],
+    ['Farm', 2],
+    ['Owned', 1]
+  ])
 })
