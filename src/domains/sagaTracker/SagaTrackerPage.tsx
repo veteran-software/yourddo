@@ -24,6 +24,7 @@ import {
   getSagaCompletionState,
   groupQuestsBySaga,
   isSearchActive,
+  questCompletionTime,
   resetProgress,
   sagaMatchesSearch,
   startNewRun,
@@ -170,6 +171,10 @@ const SagaTrackerPage = () => {
       return toggleQuest(current, id, completedAt !== undefined, completedAt ?? 0)
     })
   }
+
+  const runCutoff = (sagaId: string) => Math.max(
+    Date.now(), turnedInAt[sagaId] ?? 0, ...(questsBySaga[sagaId] ?? []).map((quest) => questDoneAt[quest.id] ?? 0)
+  )
 
   const toggleExpanded = (sagaId: string) => {
     setExpandedSagaIds((previous) => {
@@ -362,18 +367,18 @@ const SagaTrackerPage = () => {
                   onToggleExpanded={toggleExpanded}
                   onToggleSaga={(sagaId, checked) => {
                     const now = Date.now()
-                    setQuestDoneAt((current) => toggleSagaQuests(current, questsBySaga[sagaId] ?? [], checked, now))
+                    setQuestDoneAt((current) => toggleSagaQuests(current, questsBySaga[sagaId] ?? [], checked, now, turnedInAt))
                   }}
                   onToggleTurnedIn={(sagaId, checked) => {
-                    const next = toggleTurnedIn(sagaStatus, turnedInAt, sagaId, checked, Date.now())
+                    const next = toggleTurnedIn(sagaStatus, turnedInAt, sagaId, checked, runCutoff(sagaId))
                     setSagaStatus(next.sagaStatus)
                     setTurnedInAt(next.turnedInAt)
                   }}
-                  onToggleQuest={(questId, checked) => {
-                    setQuestCompletion(questId, checked ? Date.now() : undefined)
+                  onToggleQuest={(quest, checked) => {
+                    setQuestCompletion(quest.id, checked ? questCompletionTime(quest, turnedInAt, Date.now()) : undefined)
                   }}
                   onNewRun={(sagaId) => {
-                    const next = startNewRun(sagaStatus, turnedInAt, sagaId, Date.now())
+                    const next = startNewRun(sagaStatus, turnedInAt, sagaId, runCutoff(sagaId))
                     setSagaStatus(next.sagaStatus)
                     setTurnedInAt(next.turnedInAt)
                   }}

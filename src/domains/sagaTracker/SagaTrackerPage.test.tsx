@@ -211,6 +211,30 @@ describe('SagaTrackerPage', () => {
     expect(sagaCheckbox.checked).toBe(false)
   })
 
+  it('counts individual and bulk checks after imported future cutoffs and clears them on a new run', async () => {
+    const future = Date.now() + 60000
+    vi.mocked(loadProgress).mockResolvedValue({ storageAvailable: true, progress: {
+      ...emptyProgress, turnedInAt: { heroic: future, epic: future + 1000 }
+    } })
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Show Quests' }))
+    const quest = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark quest Alpha [Quest] as completed' })
+    const saga = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' })
+    await user.click(quest)
+    expect(quest.checked).toBe(true)
+    expect(saga.indeterminate).toBe(true)
+    await user.click(saga)
+    expect(saga.checked).toBe(true)
+    await user.click(screen.getByRole('checkbox', { name: 'Mark Heroic Adventure as turned in' }))
+    await user.click(screen.getByRole('button', { name: 'New Run' }))
+    expect(saga.checked).toBe(false)
+    expect(quest.checked).toBe(false)
+    await user.click(saga)
+    expect(quest.checked).toBe(true)
+    expect(saga.checked).toBe(true)
+  })
+
   it('handles turn-in, new run, reset confirmation, and preserves a usable page', async () => {
     const user = userEvent.setup()
     renderPage()

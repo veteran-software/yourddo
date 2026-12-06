@@ -2,7 +2,7 @@ import { ActionIcon, Badge, Button, Checkbox, Group, Paper, Select, Stack, Text,
 import { useLocalStorage } from '@mantine/hooks'
 import { IconArrowBackUp, IconCheck, IconListCheck, IconPlus, IconRoute, IconX } from '@tabler/icons-react'
 import { useId, useMemo, useRef, useState } from 'react'
-import { buildSagaSession, categorizeSaga } from '../logic'
+import { buildSagaSession, categorizeSaga, questCompletionTime } from '../logic'
 import type { SagaTrackerData, SagaTrackerProgress } from '../sagaTracker.types'
 import classes from './SagaSessionPlanner.module.css'
 
@@ -204,7 +204,7 @@ export default function SagaSessionPlanner({
                     const target =
                       (neighbor && document.getElementById(questInputId(neighbor.quest.id))) ?? queueHeading.current
                     target?.focus()
-                    const recorded = Math.max(Date.now(), ...neededBy.map((id) => (turnedInAt[id] ?? 0) + 1))
+                    const recorded = questCompletionTime(quest, turnedInAt, Date.now())
                     setLastCompletion({ id: quest.id, name: quest.name, previous: questDoneAt[quest.id], recorded })
                     onQuestUpdate(quest.id, recorded)
                   }}

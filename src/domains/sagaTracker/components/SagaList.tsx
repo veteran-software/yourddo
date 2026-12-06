@@ -14,7 +14,7 @@ interface SagaListProps {
   onToggleExpanded: (sagaId: string) => void
   onToggleSaga: (sagaId: string, checked: boolean) => void
   onToggleTurnedIn: (sagaId: string, checked: boolean) => void
-  onToggleQuest: (questId: string, checked: boolean) => void
+  onToggleQuest: (quest: QuestDefinition, checked: boolean) => void
   onNewRun: (sagaId: string) => void
 }
 
