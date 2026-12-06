@@ -159,6 +159,8 @@ it('rejects mixed server folders while accepting multiple character subfolders o
   const first = character('Trove/Shadowdale/Robin', 'Robin')
   await expect(importTroveV5([first, character('Trove/Moonsea/Robin', 'Robin')])).rejects.toThrow(/multiple servers/)
   expect((await importTroveV5([first, character('Trove/Shadowdale/Kite', 'Kite')])).fileCount).toBe(2)
+  await expect(importTroveV5([first, character('Trove/Shadowdale/backup', 'ROBIN')]))
+    .rejects.toThrow(/Duplicate Trove snapshot/)
   const loose = snapshot('Robin-inventory.json', { Inventory: [] })
   await expect(importTroveV5([loose, loose])).rejects.toThrow(/Duplicate Trove snapshot/)
 })
