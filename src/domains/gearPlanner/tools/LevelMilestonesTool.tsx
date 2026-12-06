@@ -17,42 +17,10 @@ import { IconArrowRight, IconFlag, IconPlus, IconX } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
 import type { EssenceCraftingData } from '../../essenceCrafting/essenceCrafting.types'
 import { allGearPlannerSlots, type GearPlannerData } from '../gearPlanner.types'
+import { milestoneStorageKey, readMilestones, validLevel, type Milestone } from '../levelMilestones'
 import { enabledOwners } from '../character'
 import { comparisonRows, loadoutSnapshot } from '../loadoutComparison'
 import { gearPlannerMaximumLevel, gearPlannerMinimumLevel, type GearPlannerSetup } from '../setups'
-
-interface Milestone {
-  level: number
-  setupId: string
-}
-
-const validLevel = (level: unknown): level is number =>
-  typeof level === 'number' &&
-  Number.isInteger(level) &&
-  level >= gearPlannerMinimumLevel &&
-  level <= gearPlannerMaximumLevel
-
-function readMilestones(raw: string | undefined): Milestone[] {
-  try {
-    const value: unknown = JSON.parse(raw ?? '[]')
-    if (!Array.isArray(value)) return []
-    const parsed = new Map<number, Milestone>()
-    for (const entry of value as unknown[]) {
-      if (
-        entry &&
-        typeof entry === 'object' &&
-        'level' in entry &&
-        validLevel(entry.level) &&
-        'setupId' in entry &&
-        typeof entry.setupId === 'string'
-      )
-        parsed.set(entry.level, { level: entry.level, setupId: entry.setupId })
-    }
-    return [...parsed.values()].sort((a, b) => a.level - b.level)
-  } catch {
-    return []
-  }
-}
 
 function equipmentChange(before: string, after: string) {
   if (before === '—') return after
@@ -74,7 +42,7 @@ export default function LevelMilestonesTool({
   onOpenSetup: (id: string) => void
 }>) {
   const [milestones, setMilestones] = useLocalStorage<Milestone[]>({
-    key: 'yourddo:gear-planner:level-milestones:v1',
+    key: milestoneStorageKey,
     defaultValue: [],
     deserialize: readMilestones
   })

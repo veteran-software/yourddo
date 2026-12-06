@@ -1660,14 +1660,14 @@ const GearPlannerWorkspace = () => {
                   const previous = changed
                     ? restorePersistedGearPlannerState(reviewed, dataState.data, dataState.essenceData).state
                     : plannerState
-                  await sessionSave.current.replace(state, review.raw)
+                  const restored = await sessionSave.current.replace(state, review)
                   if (changed) resetPlanner(previous)
                   setReturnSlot(null)
-                  editPlanner(() => state, 'Restored a Gear Planner backup')
+                  editPlanner(() => restored, 'Restored a Gear Planner backup')
                   setMode('equipped')
                   setDetailOnMobile(false)
                   setRequestedSlot(
-                    characterSlotLayout.find((s) => activeGearPlannerSetup(state).equipment[s]) ?? 'Eyes'
+                    characterSlotLayout.find((s) => activeGearPlannerSetup(restored).equipment[s]) ?? 'Eyes'
                   )
                   setPersistenceEnabled(true)
                   setFeedback({ kind: 'success', message: 'Backup restored.' })

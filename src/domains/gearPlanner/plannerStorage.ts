@@ -1,3 +1,4 @@
+import { milestoneStorageKey, readMilestones } from './levelMilestones'
 import { isImportedCharacter, type ImportedCharacter } from './importedCharacter'
 import { convertLegacyGearSave } from './legacyImport'
 import { gearCraftGroups, applyGearCraft, craftStageOrder } from './crafting.ts'
@@ -54,6 +55,7 @@ import {
 import {
   createDefaultGearPlannerState,
   createGearPlannerSetup,
+  createGearPlannerSetupId,
   gearPlannerMaximumLevel,
   gearPlannerMinimumLevel,
   type GearPlannerSetup,
@@ -1220,15 +1222,27 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
       snapshot: backup(state)
     }
   }
-  function replace(state: GearPlannerSetupsState, reviewedRaw: string | null) {
+  function replace(state: GearPlannerSetupsState, review: ReturnType<typeof reviewReplacement>) {
     const commit = () => {
-      const next = serializeGearPlannerState(state)
-      if (storage && storage.getItem(GEAR_PLANNER_STORAGE_KEY) !== reviewedRaw)
+      if (storage && storage.getItem(GEAR_PLANNER_STORAGE_KEY) !== review.raw)
         throw new Error('Saved setups changed after review. Cancel and review the backup again.')
+      const linked = new Set(readMilestones(storage?.getItem(milestoneStorageKey) ?? undefined).map(m => m.setupId))
+      const previous = byId(review.snapshot)
+      let activeSetupId = state.activeSetupId
+      const serialized = serializeGearPlannerState(state)
+      const setups = state.setups.map((setup, index) => {
+        if (!linked.has(setup.id) || JSON.stringify(previous.get(setup.id)) === JSON.stringify(serialized.setups[index])) return setup
+        const id = createGearPlannerSetupId()
+        if (setup.id === state.activeSetupId) activeSetupId = id
+        return { ...setup, id }
+      })
+      const restored = { setups, activeSetupId }
+      const next = serializeGearPlannerState(restored)
       if (!storage || !writeBrowserSave(storage, next, true)) throw new Error('Could not save the restored backup.')
       base = next
       expected = byId(next)
       legacy = true
+      return restored
     }
     return withSaveLock(commit)
   }
