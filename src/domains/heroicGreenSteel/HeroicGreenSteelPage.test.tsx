@@ -346,6 +346,22 @@ describe('HeroicGreenSteelPage', () => {
     expect(loadHeroicGreenSteelInitialData).toHaveBeenCalledTimes(2)
   })
 
+  it.each([2, 3])('waits for explicit retry after a Tier %i load fails', async tier => {
+    mockLoadedData()
+    const failed = tier === 2 ? loadHeroicGreenSteelTier2Data : loadHeroicGreenSteelTier3Data
+    const other = tier === 2 ? loadHeroicGreenSteelTier3Data : loadHeroicGreenSteelTier2Data
+    vi.mocked(failed).mockRejectedValueOnce(new Error('Offline'))
+    renderPage()
+    const user = userEvent.setup()
+    await choose(user, 'Green Steel base item', /^Green Steel Dagger$/)
+    await screen.findByText('Tier ' + String(tier) + ' upgrades could not be loaded.')
+    expect(failed).toHaveBeenCalledTimes(1)
+    await user.click(screen.getAllByRole('button', { name: 'Retry' })[0])
+    expect(await screen.findByRole('combobox', { name: 'Tier 2 upgrade' })).toBeTruthy()
+    expect(failed).toHaveBeenCalledTimes(2)
+    expect(other).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps Desired Spell between the base item and altar grid', async () => {
     mockLoadedData()
     renderPage()

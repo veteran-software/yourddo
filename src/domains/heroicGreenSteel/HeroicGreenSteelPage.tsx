@@ -125,8 +125,8 @@ function TierAvailability({
   children
 }: TierAvailabilityProps) {
   if (!hasBase) return baseItemPrompt
-  if (pending(state) || pending(prerequisite)) return <Loading>{loading}</Loading>
   if (state.status === 'error') return <LoadError message={error} cause={state.cause} retry={retry} />
+  if (pending(state) || pending(prerequisite)) return <Loading>{loading}</Loading>
   if (prerequisite.status === 'error') return <Alert color='yellow'>{unavailable}</Alert>
   return children
 }
@@ -176,6 +176,7 @@ const HeroicGreenSteelPage = () => {
       : new URLSearchParams(window.location.search).get(HGS_PERMALINK_QUERY_PARAMETER)
 
   const initial = initialState.status === 'loaded' ? initialState.data : null
+  const needsTiers = selection.selectedBaseItemId !== null || Boolean(permalink)
   const tier2Data = tier2State.status === 'loaded' ? tier2State.data : null
   const tier3Data = tier3State.status === 'loaded' ? tier3State.data : null
   const baseItem = initial?.baseItemById.get(selection.selectedBaseItemId ?? -1)
@@ -202,7 +203,7 @@ const HeroicGreenSteelPage = () => {
   }, [initialAttempt])
 
   useEffect(() => {
-    if ((selection.selectedBaseItemId === null && !permalink) || tier2State.status === 'loaded') return
+    if (!needsTiers) return
     let active = true
     setTier2State({ status: 'loading' })
     loadHeroicGreenSteelTier2Data()
@@ -215,10 +216,10 @@ const HeroicGreenSteelPage = () => {
     return () => {
       active = false
     }
-  }, [permalink, selection.selectedBaseItemId, tier2Attempt, tier2State.status])
+  }, [needsTiers, tier2Attempt])
 
   useEffect(() => {
-    if ((selection.selectedBaseItemId === null && !permalink) || tier3State.status === 'loaded') return
+    if (!needsTiers) return
     let active = true
     setTier3State({ status: 'loading' })
     loadHeroicGreenSteelTier3Data()
@@ -231,7 +232,7 @@ const HeroicGreenSteelPage = () => {
     return () => {
       active = false
     }
-  }, [permalink, selection.selectedBaseItemId, tier3Attempt, tier3State.status])
+  }, [needsTiers, tier3Attempt])
 
   const validCombinations = useMemo(
     () =>
@@ -468,7 +469,7 @@ const HeroicGreenSteelPage = () => {
             <Grid gap='md'>
               <Grid.Col span={{ base: 12, md: 5 }}>
                 <TierAvailability
-                  hasBase={Boolean(baseItem)}
+                  hasBase={Boolean(baseItem) || (Boolean(permalink) && tier2State.status === 'error')}
                   state={tier2State}
                   prerequisite={tier3State}
                   loading='Loading available spells…'
@@ -544,7 +545,7 @@ const HeroicGreenSteelPage = () => {
                   {altarLabels.tier2}
                 </Title>
                 <TierAvailability
-                  hasBase={Boolean(baseItem)}
+                  hasBase={Boolean(baseItem) || (Boolean(permalink) && tier2State.status === 'error')}
                   state={tier2State}
                   prerequisite={tier3State}
                   loading='Loading Tier 2 upgrades and spells…'
@@ -581,7 +582,7 @@ const HeroicGreenSteelPage = () => {
                   {altarLabels.tier3}
                 </Title>
                 <TierAvailability
-                  hasBase={Boolean(baseItem)}
+                  hasBase={Boolean(baseItem) || (Boolean(permalink) && tier3State.status === 'error')}
                   state={tier3State}
                   prerequisite={tier2State}
                   loading='Loading Tier 3 upgrades…'
