@@ -247,6 +247,21 @@ describe('Gear Planner setup serialization', () => {
     expect(unresolved.issues.map(({ kind }) => kind)).toContain('missing-item')
   })
 
+  it('keeps the first Minor Artifact per owner and reports the skipped item on import', () => {
+    const items = [item('crown', 'Head'), item('breath', 'Neck'), item('collar', 'Wolf Companion Weapon')]
+    const payload = createGearPlannerExport(createDefaultGearPlannerState())
+    for (const artifact of items) {
+      artifact.source.artifactType = 'Minor Artifact'
+      payload.setups[0].equipment[artifact.slot] = artifact.id
+    }
+    const { state, issues } = importGearPlannerState(JSON.stringify(payload), data(items))
+    expect(state.setups[0].equipment.Head).toBe(items[0])
+    expect(state.setups[0].equipment.Neck).toBeNull()
+    expect(state.setups[0].equipment['Wolf Companion Weapon']).toBe(items[2])
+    expect(issues.map(issue => issue.kind)).toEqual(['duplicate-minor-artifact'])
+    expect(issues[0].message).toContain('breath')
+  })
+
   it('restores the main-hand weapon and reports an incompatible saved off-hand item', () => {
     const configured = configuredState()
     const axe = { ...configured.data.items[2], sourceFile: 'greatAxe.json' }

@@ -38,6 +38,7 @@ import {
 import {
   allowsOffHand,
   conflictsWithExclusiveItem,
+  hasOtherGearPlannerMinorArtifact,
   createEmptyGearPlannerEquipment,
   setGearPlannerItemReforgingState,
   setGearPlannerSlottedAugment,
@@ -144,6 +145,7 @@ export interface GearPlannerRestoreIssue {
     | 'invalid-craft'
     | 'invalid-state'
     | 'duplicate-exclusive'
+    | 'duplicate-minor-artifact'
     | 'incompatible-off-hand'
     | 'missing-item'
     | 'missing-augment'
@@ -721,6 +723,10 @@ function restoreEquipment(savedSetup: PersistedGearPlannerSetupV1, { itemsById }
         'incompatible-off-hand',
         `${item.source.name} was unequipped because it cannot be used with ${mainHand.source.name}.`
       )
+      continue
+    }
+    if (hasOtherGearPlannerMinorArtifact(equipment, slot, item)) {
+      report('duplicate-minor-artifact', item.source.name + ' was skipped because this owner already has a Minor Artifact equipped.')
       continue
     }
     equipment[slot] = item
