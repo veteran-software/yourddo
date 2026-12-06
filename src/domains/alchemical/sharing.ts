@@ -32,12 +32,13 @@ function restore(data: AlchemicalData, base: AlchemicalBase, ids: number[]) {
   const missing = ids.flatMap((id, index) => {
     const stage = alchemicalStages[index]
     if (restored[stage] === id) return []
-    const name = data.recipes.find((recipe) => recipe.id === id)?.name ?? 'recipe ' + String(id)
-    return [(index === 0 ? 'Material binding' : 'Tier ' + String(index)) + ' (' + name + ')']
+    const name = data.recipes.find((recipe) => recipe.id === id)?.name
+    const label = index === 0 ? 'Material binding' : 'Tier ' + String(index)
+    return [name ? label + ' (' + name + ')' : label]
   })
   return {
     selection: { family: base.family, baseId: base.id, recipes: restored },
-    warning: missing.length ? 'Unavailable or incompatible binding selections: ' + missing.join(', ') + '.' : undefined
+    warning: missing.length ? 'Unavailable or incompatible binding selections: ' + missing.join(', ') + '. Choose a replacement.' : undefined
   }
 }
 
