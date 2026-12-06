@@ -164,3 +164,34 @@ it('assigns both ring copies together regardless of import order or equipped slo
     }
   }
 })
+
+it.each([false, true])('uses loose stock when choosing between installed gems (reverse %s)', reverse => {
+  const setup = ringSetup()
+  setup.equipment['Second Finger'] = null
+  const gem = (name: string) => ({ name, augmentType: 'Colorless', minLevel: 1, effectsAdded: [], source: {} })
+  setup.slottedAugments = { 'First Finger': { 0: gem('Ruby'), 1: gem('Sapphire') } }
+  const inventory = new TroveSnapshot()
+  for (const name of reverse ? ['Sapphire', 'Ruby'] : ['Ruby', 'Sapphire'])
+    inventory.record('Ruby Ring', 'Shared Bank', '', 1, 'BtA', 1, [name])
+  inventory.record('Ruby', 'Shared Bank', '', 1, 'BtA')
+  inventory.record('Sapphire', 'Alt (Inventory)', 'Alt', 1, 'BtC')
+  const tasks = farmingList(setup, inventory, 'Hero')
+  expect(tasks.every(task => task.status === 'Collect')).toBe(true)
+  expect(tasks.find(task => task.name === 'Sapphire')?.notes).toEqual(['Installed in Ruby Ring'])
+})
+
+it('reserves a single loose ruby across different host items', () => {
+  const setup = ringSetup()
+  const second = setup.equipment['Second Finger']
+  if (!second) throw new Error('Missing ring fixture')
+  setup.equipment['Second Finger'] = { ...second, source: { name: 'Other Ring' } }
+  const gem = (name: string) => ({ name, augmentType: 'Colorless', minLevel: 1, effectsAdded: [], source: {} })
+  setup.slottedAugments = {
+    'First Finger': { 0: gem('Ruby'), 1: gem('Sapphire') }, 'Second Finger': { 0: gem('Ruby') }
+  }
+  const inv = new TroveSnapshot()
+  for (const name of ['Ruby', 'Sapphire']) inv.record('Ruby Ring', 'Shared Bank', '', 1, 'BtA', 1, [name])
+  inv.record('Other Ring', 'Shared Bank', '', 1, 'BtA', 1, ['Ruby'])
+  inv.record('Ruby', 'Shared Bank', '', 1, 'BtA')
+  expect(farmingList(setup, inv, 'Hero').some(task => task.status === 'Farm')).toBe(false)
+})

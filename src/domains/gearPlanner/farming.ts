@@ -44,33 +44,86 @@ function matchingGems(installed: readonly string[], planned: readonly string[]) 
   })
 }
 
-// For each subset of same-name slots, keep the assignment that covers the most gems.
-function assignInstalledHosts(hosts: EquippedHost[], holdings: TroveHolding[], target: string) {
-  const assignments = new Map<number, { score: number; matches: HostMatch[] }>([[0, { score: 0, matches: [] }]])
-  for (const holding of holdings) {
-    const status = troveHoldingAvailability(holding, target)
-    if (!holding.installedAugments?.length || (status !== 'Owned' && status !== 'Collect')) continue
-    const choices = hosts.flatMap(({ slot, item, planned }, index) => {
-      if (troveLevelMatch(holding, item) !== 'match') return []
-      const matched = matchingGems(holding.installedAugments ?? [], planned)
-      const match: HostMatch = { slot, holding, matched, status }
-      // One extra matched gem takes priority over all ownership tie-breaks.
-      const score = matched.length * (hosts.length + 1) + Number(status === 'Owned')
-      return matched.length ? [{ bit: 1 << index, match, score }] : []
-    })
-    for (let copy = 0; copy < Math.min(holding.quantity, choices.length); copy++) {
-      for (const [mask, prior] of [...assignments]) {
-        for (const choice of choices) {
-          if (mask & choice.bit) continue
-          const next = mask | choice.bit
-          const score = prior.score + choice.score
-          if (score > (assignments.get(next)?.score ?? 0))
-            assignments.set(next, { score, matches: [...prior.matches, choice.match] })
+interface Assignment {
+  mask: number
+  score: number
+  remaining: number[]
+  matches: HostMatch[]
+}
+
+function keepBest(states: Map<string, Assignment>, entry: Assignment) {
+  const key = [entry.mask, ...entry.remaining].join(',')
+  if (entry.score > (states.get(key)?.score ?? -1)) states.set(key, entry)
+}
+
+function assignInstalledHosts(hosts: EquippedHost[], inventory: TroveSnapshot, target: string) {
+  const groups = Map.groupBy(hosts.filter(host => host.planned.length), host => host.item.source.name.trim().toLowerCase())
+  const planned = hosts.flatMap(host => host.planned.map(name => name.toLowerCase()))
+  const demand = new Map<string, number>()
+  for (const gem of planned) demand.set(gem, (demand.get(gem) ?? 0) + 1)
+  const covered = new Set<string>()
+  const partial = new Map<string, number>()
+  const shortages: number[] = []
+  for (const [name, needed] of demand) {
+    const loose = (inventory.holdings.get(name) ?? []).reduce((sum, holding) => {
+      const status = troveHoldingAvailability(holding, target)
+      return status === 'Owned' || status === 'Collect' ? sum + holding.quantity : sum
+    }, 0)
+    if (loose >= needed) covered.add(name)
+    else if (loose > 0) {
+      partial.set(name, shortages.length)
+      shortages.push(needed - loose)
+    }
+  }
+
+  // Avoid farming first, then prefer more installed gems, then gear already on the character.
+  const gemWeight = hosts.length + 1
+  const shortfallWeight = (planned.length + 1) * gemWeight
+  const states = new Map<string, Assignment>()
+  keepBest(states, { mask: 0, score: 0, remaining: shortages, matches: [] })
+  for (const [name, group] of groups) {
+    for (const holding of inventory.holdings.get(name) ?? []) {
+      const status = troveHoldingAvailability(holding, target)
+      if (!holding.installedAugments?.length || (status !== 'Owned' && status !== 'Collect')) continue
+      const choices = group.flatMap(({ slot, item, planned: sockets }, index) => {
+        if (troveLevelMatch(holding, item) !== 'match') return []
+        const matched = matchingGems(holding.installedAugments ?? [], sockets)
+        const match: HostMatch = { slot, holding, matched, status }
+        return matched.length ? [{ bit: 1 << index, match }] : []
+      })
+      for (let copy = 0; copy < Math.min(holding.quantity, choices.length); copy++) {
+        for (const prior of [...states.values()]) {
+          for (const { bit, match } of choices) {
+            if (prior.mask & bit) continue
+            const remaining = [...prior.remaining]
+            let score = prior.score + match.matched.length * gemWeight + Number(status === 'Owned')
+            for (const gem of match.matched) {
+              const key = gem.toLowerCase()
+              const index = partial.get(key)
+              if (covered.has(key) || (index !== undefined && !remaining[index])) continue
+              if (index !== undefined) remaining[index]--
+              score += shortfallWeight
+            }
+            keepBest(states, { mask: prior.mask | bit, score, remaining, matches: [...prior.matches, match] })
+          }
         }
       }
     }
+    // Slots of this item cannot compete for a different item. Only shared gem shortages carry forward.
+    for (const host of group) {
+      for (const gemName of host.planned) {
+        const key = gemName.toLowerCase()
+        demand.set(key, (demand.get(key) ?? 0) - 1)
+      }
+    }
+    const candidates = [...states.values()]
+    states.clear()
+    for (const candidate of candidates) {
+      for (const [gem, index] of partial) if (!demand.get(gem)) candidate.remaining[index] = 0
+      keepBest(states, { ...candidate, mask: 0 })
+    }
   }
-  return [...assignments.values()].reduce((best, entry) => (entry.score > best.score ? entry : best)).matches
+  return [...states.values()].reduce((best, entry) => (entry.score > best.score ? entry : best)).matches
 }
 
 function equippedNeeds(setup: GearPlannerSetup, inventory: TroveInventory, target: string) {
@@ -84,15 +137,9 @@ function equippedNeeds(setup: GearPlannerSetup, inventory: TroveInventory, targe
   const matches = new Map<GearPlannerSlot, HostMatch>()
   const used = new Map<TroveHolding, number>()
   if (inventory instanceof TroveSnapshot) {
-    const groups = Map.groupBy(
-      hosts.filter((host) => host.planned.length),
-      (host) => host.item.source.name.trim().toLowerCase()
-    )
-    for (const [name, group] of groups) {
-      for (const match of assignInstalledHosts(group, inventory.holdings.get(name) ?? [], target)) {
-        matches.set(match.slot, match)
-        used.set(match.holding, (used.get(match.holding) ?? 0) + 1)
-      }
+    for (const match of assignInstalledHosts(hosts, inventory, target)) {
+      matches.set(match.slot, match)
+      used.set(match.holding, (used.get(match.holding) ?? 0) + 1)
     }
   }
   const installed: FarmTask[] = []
