@@ -85,7 +85,8 @@ describe('Server status', () => {
     expect(screen.queryByText('Lamannia')).toBeNull()
     readable = false
     await act(() => vi.advanceTimersByTimeAsync(60000))
-    expect(screen.getByText('unknown')).toBeTruthy()
+    expect(screen.getAllByText('Status unavailable').length).toBeGreaterThan(0)
+    expect(screen.queryByText('unknown')).toBeNull()
     expect(screen.queryByText('offline')).toBeNull()
     unmount()
     const calls = request.mock.calls.length
