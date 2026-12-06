@@ -122,7 +122,7 @@ const isAllowedFeedbackValue = ({ floatValue }: { floatValue?: number }): boolea
   floatValue === undefined || (Number.isInteger(floatValue) && floatValue >= 0 && floatValue <= 4)
 
 const MastermindPage = () => {
-  const { currentGuess, possibleCount, guesses, finished, reset, submitFeedback } = useMastermindSolver(
+  const { currentGuess, possibleCount, guesses, finished, calculating, reset, submitFeedback } = useMastermindSolver(
     INITIAL_GUESS,
     MAX_ATTEMPTS
   )
@@ -140,6 +140,7 @@ const MastermindPage = () => {
   const handleSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault()
 
+    if (calculating) return
     if (!isValidInput(black) || !isValidInput(white)) {
       setFeedbackError({ kind: 'input', error: 'Enter whole numbers from 0 to 4 for both feedback values.' })
       return
@@ -182,6 +183,7 @@ const MastermindPage = () => {
               </Text>
               <SimpleGrid cols={{ base: 1, xs: 2 }} spacing='sm'>
                 <NumberInput
+                  disabled={calculating}
                   label='Black feedback'
                   description='Correct color and position'
                   value={black}
@@ -193,6 +195,7 @@ const MastermindPage = () => {
                   isAllowed={isAllowedFeedbackValue}
                 />
                 <NumberInput
+                  disabled={calculating}
                   label='White feedback'
                   description='Correct color, different position'
                   value={white}
@@ -209,7 +212,7 @@ const MastermindPage = () => {
                   {feedbackError.error} Check the in-game feedback and try again.
                 </Alert>
               )}
-              <Button type='submit' fullWidth>
+              <Button type='submit' disabled={calculating} fullWidth>
                 Submit feedback
               </Button>
             </Stack>
@@ -231,7 +234,7 @@ const MastermindPage = () => {
 
   return (
     <ToolLayout>
-      {!finished && (
+      {!finished && !calculating && (
         <VisuallyHidden role='status' aria-live='polite' aria-atomic='true'>
           {guesses.length === 0 ? 'Initial guess' : 'New guess generated'}: {describeCode(currentGuess)}. Attempt{' '}
           {displayedAttempt} of {MAX_ATTEMPTS}. {possibleCount} possibilities remain.
@@ -272,7 +275,7 @@ const MastermindPage = () => {
               <Title order={2} size='h3'>
                 {guessLabel}
               </Title>
-              <CodePegs code={currentGuess} label={guessLabel} />
+              {calculating ? <Text role='status'>Calculating next guess…</Text> : <CodePegs code={currentGuess} label={guessLabel} />}
             </Stack>
           </Stack>
         </Paper>

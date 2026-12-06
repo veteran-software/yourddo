@@ -78,6 +78,7 @@ describe('MastermindPage', () => {
       currentGuess: [1, 2, 3, 4],
       possibleCount: 100,
       guesses: [{ code: [3, 4, 5, 6], feedback: { black: 0, white: 0 } }],
+      calculating: false,
       finished: false,
       reset: vi.fn(),
       submitFeedback: vi.fn()
@@ -130,9 +131,28 @@ describe('MastermindPage', () => {
     expect(screen.getByRole('img', { name: 'Attempt 1 guess: Blue 1, Blue 1, Green 2, Green 2' })).toBeTruthy()
     expect(screen.getByLabelText('1 black, 1 white')).toBeTruthy()
     expect(screen.queryByText('No feedback submitted yet.')).toBeNull()
-    expect(screen.getByRole('status').textContent).toMatch(
-      /New guess generated: .+ Attempt 2 of 10\. 208 possibilities remain\./
-    )
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toMatch(/New guess generated: .+ Attempt 2 of 10\. 208 possibilities remain\./)
+    })
+  })
+
+  it('allows a reset while the next guess is pending and prevents duplicate feedback', () => {
+    vi.useFakeTimers()
+    try {
+      renderPage()
+      const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Submit feedback' })
+      fireEvent.click(submit)
+      expect(screen.getByRole('status').textContent).toBe('Calculating next guess…')
+      expect(submit.disabled).toBe(true)
+      expect(screen.queryByRole('img', { name: /^Next guess/ })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Reset solver' }))
+      act(() => { vi.runAllTimers() })
+      expect(screen.getByRole('img', { name: 'Next guess: Blue 1, Blue 1, Green 2, Green 2' })).toBeTruthy()
+      expect(screen.getByText('No feedback submitted yet.')).toBeTruthy()
+      expect(submit.disabled).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows invalid feedback without changing the attempt or history', async () => {
@@ -202,6 +222,7 @@ describe('MastermindPage', () => {
       currentGuess: [1, 1, 2, 2],
       possibleCount: 8,
       guesses,
+      calculating: false,
       finished: true,
       reset: vi.fn(),
       submitFeedback: vi.fn()

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import useMastermindSolver, {
   type Color,
@@ -34,7 +34,11 @@ describe('Mastermind solver', () => {
       [2, 2, 2, 2]
     ]
 
-    expect(possible).toContainEqual(selectNextGuess(possible, generateAllCodes()))
+    const search = selectNextGuess(possible, generateAllCodes())
+    let step = search.next()
+    expect(step.done).toBe(false)
+    while (!step.done) step = search.next()
+    expect(possible).toContainEqual(step.value)
   })
 
   it('starts with the legacy guess and all possibilities', () => {
@@ -46,7 +50,7 @@ describe('Mastermind solver', () => {
     expect(result.current.finished).toBe(false)
   })
 
-  it('records valid feedback, narrows possibilities, and advances the guess', () => {
+  it('records valid feedback, narrows possibilities, and advances the guess', async () => {
     const { result } = renderHook(() => useMastermindSolver())
 
     act(() => {
@@ -55,6 +59,8 @@ describe('Mastermind solver', () => {
 
     expect(result.current.possibleCount).toBe(256)
     expect(result.current.guesses).toEqual([{ code: [1, 1, 2, 2], feedback: { black: 0, white: 0 } }])
+    expect(result.current.calculating).toBe(true)
+    await waitFor(() => { expect(result.current.calculating).toBe(false) })
     expect(result.current.currentGuess).not.toEqual([1, 1, 2, 2])
   })
 
