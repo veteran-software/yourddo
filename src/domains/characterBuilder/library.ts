@@ -114,6 +114,9 @@ export function useBuildLibrary() {
     }
   }
   const saved = useRef({ raw: null as string | null, library, unreadable: [] as unknown[] })
+  // A tab keeps its own open character. Only an explicit selection changes what a new tab opens.
+  const resumeId = useRef(library.active)
+  const pendingSelection = useRef(false)
   const draft = useRef(library)
   const mergeNotice = useRef('')
   useEffect(() => {
@@ -126,6 +129,7 @@ export function useBuildLibrary() {
         const stored = decoded.characters.length ? decoded : empty(decoded.nextId, decoded.generation)
         const active = draft.current.active
         const current = keepActive && stored.characters.some((c) => c.id === active) ? { ...stored, active } : stored
+        resumeId.current = stored.active
         saved.current = { raw, library: current, unreadable }
         setUnreadableCount(unreadable.length)
         draft.current = current
@@ -154,10 +158,15 @@ export function useBuildLibrary() {
           ? { library: draft.current, message: '' }
           : reconcile(saved.current.library, draft.current, stored.library)
       const { unreadable } = stored
-      const serialized = JSON.stringify(
-        unreadable.length ? { ...next.library, unreadableCharacters: unreadable } : next.library
-      )
+      const previousResume = stored === saved.current ? resumeId.current : stored.library.active
+      const resume = !pendingSelection.current && next.library.characters.some(c => c.id === previousResume)
+        ? previousResume : next.library.active
+      const serialized = JSON.stringify({
+        ...next.library, active: resume, ...(unreadable.length && { unreadableCharacters: unreadable })
+      })
       localStorage.setItem(key, serialized)
+      resumeId.current = resume
+      pendingSelection.current = false
       saved.current = { raw: serialized, library: next.library, unreadable }
       setUnreadableCount(unreadable.length)
       draft.current = next.library
@@ -178,6 +187,8 @@ export function useBuildLibrary() {
       const next = { generation: crypto.randomUUID(), active: id, nextId: id + 1, characters: [{ id, build }] }
       const raw = JSON.stringify(next)
       localStorage.setItem(key, raw)
+      resumeId.current = next.active
+      pendingSelection.current = false
       saved.current = { raw, library: next, unreadable: [] }
       draft.current = next
       mergeNotice.current = ''
@@ -222,6 +233,7 @@ export function useBuildLibrary() {
     })
   }
   function create(build: Build) {
+    pendingSelection.current = true
     edit((current) => {
       const id = current.nextId
       return { ...current, active: id, nextId: id + 1, characters: [...current.characters, { id, build }] }
@@ -235,7 +247,9 @@ export function useBuildLibrary() {
     })
   }
   function open(id: number) {
-    edit((current) => (current.characters.some((c) => c.id === id) ? { ...current, active: id } : current))
+    if (!library.characters.some(c => c.id === id)) return
+    pendingSelection.current = true
+    edit(current => ({ ...current, active: id }))
   }
   return {
     library,

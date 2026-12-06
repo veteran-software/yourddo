@@ -207,3 +207,18 @@ it('keeps a distinct recovery generation across saves, new characters and an emp
   })
   expect(savedCharacters().map(c => c.generation)).toEqual([recovered.generation, recovered.generation])
 })
+
+it.each([false, true])('keeps the explicit resume character across a background edit (storage event: %s)', notified => {
+  const older = renderHook(useBuildLibrary).result
+  act(() => { older.current.save({ ...older.current.build, name: 'Bard' }) })
+  const other = renderHook(useBuildLibrary).result
+  act(() => { other.current.create({ ...newBuild(), name: 'Monk' }) })
+  if (notified) act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'yourddo:character-builder:v1', storageArea: localStorage }))
+  })
+  act(() => { older.current.save({ ...older.current.build, name: 'Edited bard' }) })
+  expect(older.current.build.name).toBe('Edited bard')
+  expect(renderHook(useBuildLibrary).result.current.build.name).toBe('Monk')
+  act(() => { older.current.open(older.current.library.active) })
+  expect(renderHook(useBuildLibrary).result.current.build.name).toBe('Edited bard')
+})
