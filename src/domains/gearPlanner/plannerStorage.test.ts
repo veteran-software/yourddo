@@ -757,8 +757,8 @@ describe('Gear Planner filigree persistence', () => {
     expect(comparisonRows(before.Stats, after.Stats)).toContainEqual(
       expect.objectContaining({ label: 'Melee Power', delta: '-5' })
     )
-    expect(after.Sets.has('Prowess · 3-piece')).toBe(false)
-    expect(after.Sets.has('Prowess · 2-piece')).toBe(true)
+    expect(after.Sets.has('filigree:Prowess:1')).toBe(false)
+    expect(after.Sets.has('filigree:Prowess:0')).toBe(true)
     state = equipGearPlannerSetupItem(state, first.slot, first)
     expect(loadoutSnapshot(state.setups[0], 'Character', catalog, essence)).toEqual(before)
   })

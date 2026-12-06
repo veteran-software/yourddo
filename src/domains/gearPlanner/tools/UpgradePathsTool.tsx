@@ -21,7 +21,7 @@ import type { EssenceCraftingData } from '../../essenceCrafting/essenceCrafting.
 import { ownerSlots, type GearOwner } from '../character'
 import LoadoutComparison from '../components/LoadoutComparison'
 import type { GearPlannerData } from '../gearPlanner.types'
-import type { GearPlannerSetState } from '../sets'
+import { setTierOption, type GearPlannerSetState } from '../sets'
 import type { GearPlannerSetup } from '../setups'
 import { useStatCatalog } from './useStatCatalog'
 import { focusSummary } from '../focusStats'
@@ -67,17 +67,17 @@ export function UpgradePathsTool({
   const characters = useMemo(() => troveCharacterNames(inventory), [inventory])
   const { stats, equipped } = useStatCatalog(data, owner, effects)
   const active = sets.sets.flatMap((s) =>
-    s.thresholds.filter((t) => t.isActive).map((t) => s.name + ' · ' + String(t.threshold) + '-piece')
+    s.thresholds.filter((t) => t.isActive).map((t) => setTierOption(s, t))
   )
   const next = sets.sets.flatMap((s) => {
     const tier = s.thresholds.find((t) => !t.isActive)
-    return tier ? [s.name + ' · ' + String(tier.threshold) + '-piece'] : []
+    return tier ? [setTierOption(s, tier)] : []
   })
   const focus = setup.character.focusStats ?? []
   const valid =
     kind === 'Focus stats'
       ? focus.length > 0
-      : objective && (kind === 'Stat' ? stats.has(objective) : next.includes(objective))
+      : objective && (kind === 'Stat' ? stats.has(objective) : next.some((t) => t.value === objective))
   return (
     <Stack p='md' gap='md'>
       <div>
@@ -137,7 +137,7 @@ export function UpgradePathsTool({
           label='Protect active tiers'
           placeholder='Choose tiers to retain'
           data={active}
-          value={protectedTiers.filter((t) => active.includes(t))}
+          value={protectedTiers.filter((t) => active.some((option) => option.value === t))}
           onChange={setProtectedTiers}
         />
       )}
@@ -155,11 +155,12 @@ export function UpgradePathsTool({
         onClick={() => {
           if (valid)
             onFind({
+              tierLabels: Object.fromEntries([...active, ...next].map(t => [t.value, t.label])),
               kind,
               objective: kind === 'Focus stats' ? 'Focus stats' : (objective ?? ''),
               bonusType,
               locked,
-              protectedTiers: protectedTiers.filter((t) => active.includes(t)),
+              protectedTiers: protectedTiers.filter((t) => active.some((option) => option.value === t)),
               character
             })
         }}
@@ -218,13 +219,13 @@ export function UpgradeResults({
           {owner} · {setup.name}
         </Text>
         <Text fw={700} size='lg'>
-          {request.objective}
+          {request.tierLabels?.[request.objective] ?? request.objective}
           {request.bonusType && ' · ' + bonusLabel(request.bonusType)}
         </Text>
         <Text size='sm' c='dimmed'>
           Single equipment changes and compatible open sockets
           {request.locked.length ? ' · Locked: ' + request.locked.join(', ') : ''}
-          {request.protectedTiers.length ? ' · Protected: ' + request.protectedTiers.join(', ') : ''}
+          {request.protectedTiers.length ? ' · Protected: ' + request.protectedTiers.map(id => request.tierLabels?.[id] ?? id).join(', ') : ''}
         </Text>
       </div>
       <Group justify='space-between'>

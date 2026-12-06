@@ -96,8 +96,8 @@ export function* findSlotReplacements(
     const gains = changes.filter(isGain)
     // A changed nonnumeric effect needs review even when its name survives the swap.
     const losses = changes.filter((row) => !isGain(row))
-    const gainedSets = [...after.Sets.keys()].filter((key) => !before.Sets.has(key))
-    const lostSets = [...before.Sets.keys()].filter((key) => !after.Sets.has(key))
+    const gainedSets = [...after.Sets].flatMap(([key, tier]) => before.Sets.has(key) ? [] : [tier.label ?? key])
+    const lostSets = [...before.Sets].flatMap(([key, tier]) => after.Sets.has(key) ? [] : [tier.label ?? key])
     const displaced = ownerSlots[owner].flatMap((key) =>
       key !== slot && setup.equipment[key] && !next.equipment[key] ? [setup.equipment[key].source.name] : []
     )

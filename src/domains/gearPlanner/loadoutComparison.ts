@@ -22,10 +22,11 @@ import {
   gearPlannerReforgingChoiceForState,
   getEffectiveGearPlannerAugmentSlotsByItem
 } from './reforging'
-import { collectActiveSetEffectSources, resolveGearPlannerSetState, type GearPlannerSetState } from './sets'
+import { collectActiveSetEffectSources, resolveGearPlannerSetState, setTierOption, type GearPlannerSetState } from './sets'
 import type { GearPlannerSetup } from './setups'
 
 interface Value {
+  label?: string
   item?: GearPlannerItem
   text: string
   amount?: number
@@ -162,7 +163,7 @@ function activeSetTiers(sets: GearPlannerSetState) {
   const tiers: Entries = new Map()
   for (const set of sets.sets)
     for (const tier of set.thresholds)
-      if (tier.isActive) tiers.set(`${set.name} · ${String(tier.threshold)}-piece`, { text: 'Active' })
+      if (tier.isActive) tiers.set(tier.id, { text: 'Active', label: setTierOption(set, tier).label })
   return tiers
 }
 
@@ -240,7 +241,7 @@ export function comparisonRows(before: Entries, after: Entries) {
       }
       const showLevel = a?.item && b?.item && a.text === b.text && a.item.minimumLevel !== b.item.minimumLevel
       return {
-        label, before: showLevel ? a.text + ' (ML ' + String(a.item?.minimumLevel) + ')' : a?.text ?? '—',
+        key: label, label: b?.label ?? a?.label ?? label, before: showLevel ? a.text + ' (ML ' + String(a.item?.minimumLevel) + ')' : a?.text ?? '—',
         after: showLevel ? b.text + ' (ML ' + String(b.item?.minimumLevel) + ')' : b?.text ?? '—',
         delta, direction, changed
       }

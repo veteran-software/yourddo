@@ -25,6 +25,7 @@ import type { GearPlannerSetup } from './setups'
 import type { TroveInventory } from './trove'
 
 export interface PathRequest {
+  tierLabels?: Record<string, string>
   kind: 'Stat' | 'Set tier' | 'Focus stats'
   objective: string
   bonusType?: string

@@ -1758,9 +1758,9 @@ describe('GearPlannerPage', () => {
       ['Sapphire', '+2']
     ])
     expect(run({ ...base, locked: ['Off Hand'] }).map((p) => p.name)).toEqual(['Sapphire'])
-    expect(run({ ...base, protectedTiers: ['Test set · 1-piece'] }).map((p) => p.name)).toEqual(['Sapphire'])
+    expect(run({ ...base, protectedTiers: ['item:Test set:0'] }).map((p) => p.name)).toEqual(['Sapphire'])
     expect(run({ ...base, locked: ['Off Hand', 'Head'] })).toEqual([])
-    expect(run({ ...base, kind: 'Set tier', objective: 'Test set · 2-piece' }).map((p) => p.name)).toEqual(['Sapphire'])
+    expect(run({ ...base, kind: 'Set tier', objective: 'item:Test set:1' }).map((p) => p.name)).toEqual(['Sapphire'])
     const [bound, bank] = run({ ...base, character: 'Main' })
     expect(bound.availability).toBe('Farm')
     expect(bound.losses).toContain('Unequips Shield')
@@ -2774,4 +2774,25 @@ describe('GearPlannerPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enchantments' }))
     expect(await screen.findByText('Dexterity')).toBeTruthy()
   })
+})
+
+it('distinguishes same-name set tiers in upgrade choices and comparison rows', async () => {
+  const { resolveGearPlannerSetState, setTierOption } = await import('./sets')
+  const name = 'Find the balance...'
+  const definitions = new Map([64, 65].map(id => [id, { name, thresholds: [{ threshold: 1, effects: [] }] }]))
+  const member = (id: number, slot: 'Main Hand' | 'Off Hand', label: string) => {
+    const base = item(String(id), slot, label, 15)
+    return { ...base, source: { ...base.source, setBonus: [{ id, name }] } }
+  }
+  const first = member(64, 'Main Hand', 'Sunken Obscurity')
+  const second = member(65, 'Off Hand', 'Sunken Blasphemy')
+  const setup = createGearPlannerSetup('sunken', 'Sunken')
+  const equipment = { ...setup.equipment, 'Main Hand': first, 'Off Hand': second }
+  const options = resolveGearPlannerSetState(equipment, {}, definitions).sets.map(s => setTierOption(s, s.thresholds[0]))
+  expect(new Set(options.map(o => o.value)).size).toBe(2)
+  expect(new Set(options.map(o => o.label)).size).toBe(2)
+  const catalog = { ...dataWithItems([first, second]), standardSets: definitions }
+  const snapshot = (hand: 'Main Hand' | 'Off Hand') =>
+    loadoutSnapshot({ ...setup, equipment: { ...equipment, [hand]: null } }, 'Character', catalog, essenceData).Sets
+  expect(comparisonRows(snapshot('Off Hand'), snapshot('Main Hand')).map(r => r.delta).sort()).toEqual(['Gained', 'Lost'])
 })
