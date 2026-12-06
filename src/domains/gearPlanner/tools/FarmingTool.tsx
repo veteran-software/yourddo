@@ -1,3 +1,4 @@
+import { checklistStorageKeys } from '../checklistStorage'
 import { useMemo, useState } from 'react'
 import { Anchor, Autocomplete, Badge, Checkbox, Group, SegmentedControl, Stack, Text, Title } from '@mantine/core'
 import { IconListCheck, IconBackpack, IconCheck, IconHelpCircle } from '@tabler/icons-react'
@@ -38,7 +39,7 @@ export default function FarmingTool({
   reforging
 }: Readonly<{ setup: GearPlannerSetup; essence: EssenceCraftingData; reforging: GearPlannerReforgingData }>) {
   const { inventory, importedAt } = useTroveInventory()
-  const [character, setCharacter] = useLocalStorage({ key: 'yourddo:farming-character:' + setup.id, defaultValue: '' })
+  const [character, setCharacter] = useLocalStorage({ key: checklistStorageKeys(setup.id).character, defaultValue: '' })
   const [mode, setMode] = useState<'gear' | 'crafting'>('gear')
   const names = useMemo(() => troveCharacterNames(inventory), [inventory])
   return (
@@ -98,7 +99,7 @@ function GearFarmingList({
   character
 }: Readonly<{ setup: GearPlannerSetup; inventory: TroveInventory; character: string }>) {
   const [checked, setChecked] = useLocalStorage<string[]>({
-    key: 'yourddo:farming-progress:' + setup.id,
+    key: checklistStorageKeys(setup.id).gearProgress,
     defaultValue: []
   })
   const [view, setView] = useState<'To do' | 'All items'>('To do')

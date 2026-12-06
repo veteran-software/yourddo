@@ -1,3 +1,4 @@
+import { checklistStorageKeys } from './checklistStorage'
 import { milestoneStorageKey, readMilestones } from './levelMilestones'
 import { isImportedCharacter, type ImportedCharacter } from './importedCharacter'
 import { convertLegacyGearSave } from './legacyImport'
@@ -1232,7 +1233,9 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
       let activeSetupId = state.activeSetupId
       const serialized = serializeGearPlannerState(state)
       const setups = state.setups.map((setup, index) => {
-        if (!linked.has(setup.id) || JSON.stringify(previous.get(setup.id)) === JSON.stringify(serialized.setups[index])) return setup
+        if (JSON.stringify(previous.get(setup.id)) === JSON.stringify(serialized.setups[index])) return setup
+        const hasChecklist = Object.values(checklistStorageKeys(setup.id)).some(key => storage?.getItem(key) != null)
+        if (!linked.has(setup.id) && !hasChecklist) return setup
         const id = createGearPlannerSetupId()
         if (setup.id === state.activeSetupId) activeSetupId = id
         return { ...setup, id }

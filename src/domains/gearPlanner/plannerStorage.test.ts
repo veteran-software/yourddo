@@ -1129,3 +1129,20 @@ it('preserves another tab’s active setup on edits and backups until this tab s
   await b.save({ ...initial, activeSetupId: 'raid', setups: initial.setups.filter(s => s.id !== 'solo') })
   expect(read().activeSetupId).toBe('raid')
 })
+
+it.each(['farming-character', 'farming-progress', 'crafting-binding', 'crafting-progress'])(
+  'isolates %s when a different backup reuses a setup ID', async (kind) => {
+    const key = 'yourddo:' + kind + ':default'
+    const disk = storage({ [key]: JSON.stringify('previous value') })
+    const original = createDefaultGearPlannerState()
+    const session = gearPlannerSessionSave(original, false, disk)
+    await session.save(original)
+    expect(await session.replace(original, session.reviewReplacement(original))).toEqual(original)
+    const incoming = { ...original, setups: original.setups.map(s => ({ ...s, name: 'Raid Monk' })) }
+    const restored = await session.replace(incoming, session.reviewReplacement(original))
+    expect(restored.activeSetupId).not.toBe('default')
+    expect(restored.setups[0].id).toBe(restored.activeSetupId)
+    expect(disk.getItem('yourddo:' + kind + ':' + restored.activeSetupId)).toBeNull()
+    expect(disk.getItem(key)).toBe(JSON.stringify('previous value'))
+  }
+)
