@@ -245,7 +245,7 @@ export function addTroveLoadouts(
     }
     const name = ['Equipped', character, server].filter(Boolean).join(' · ')
     const setup = createGearPlannerSetup(prefix + id, nextSetupName(setups, name))
-    setups.push({ ...setup, equipment, slottedAugments })
+    setups.push({ ...setup, troveServer: server, equipment, slottedAugments })
     activeSetupId ??= setup.id
   }
   if (!activeSetupId || (setups.length === state.setups.length && activeSetupId === state.activeSetupId)) return state

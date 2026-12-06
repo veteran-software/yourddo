@@ -28,7 +28,8 @@ import { useBrowserFocusRank } from './useBrowserFocusRank'
 import CharacterSetupTool from './tools/CharacterSetupTool'
 import { ownsTroveItem } from './trove'
 import { gearPlannerAugmentIdentity } from './augments'
-import { useTroveInventory } from './troveContext'
+import { inventoryForServer } from './trove'
+import { TroveContext, useTroveInventory } from './troveContext'
 import ItemMaterial from './components/ItemMaterial'
 import SetBonusPreview from './components/SetBonusPreview'
 import ItemSetLinks from './components/ItemSetLinks'
@@ -1777,7 +1778,11 @@ const GearPlannerWorkspace = () => {
     }
   }, [dataState.status])
 
-  const { pendingEquipped, clearPendingEquipped } = useTroveInventory()
+  const trove = useTroveInventory()
+  const { pendingEquipped, clearPendingEquipped } = trove
+  const inventory = inventoryForServer(trove.inventory, activeSetup.troveServer)
+  const matchingServer = inventory === trove.inventory
+  const setupTrove = matchingServer ? trove : { ...trove, inventory, ownedOnly: false, importedAt: undefined }
   const appliedTroveRows = useRef<readonly TroveEquippedItem[] | null>(null)
   const [troveReport, setTroveReport] = useState<EquippedImportReport | null>(null)
   const confirmTroveLoadouts = (selected: readonly TroveEquippedItem[], batch: readonly TroveEquippedItem[]) => {
@@ -2033,8 +2038,10 @@ const GearPlannerWorkspace = () => {
     )
 
   return (
+    <TroveContext.Provider value={setupTrove}>
     <WorkspaceLayout tools={tools} scrollMain={false} toolPanelWidth='27.8rem'>
       <Stack className={classes.planner} gap='sm' p={{ base: 'xs', sm: 'md' }}>
+        {!matchingServer && <Text size='sm'>Import Trove for {activeSetup.troveServer} to check ownership for this setup.</Text>}
         <Group className={`${workspace.banner} ${classes.masthead}`} justify='space-between'>
           <Group gap='sm' wrap='nowrap'>
             <span className={`${workspace.crest} ${classes.crest}`}>
@@ -2576,6 +2583,7 @@ const GearPlannerWorkspace = () => {
         )}
       </Stack>
     </WorkspaceLayout>
+    </TroveContext.Provider>
   )
 }
 

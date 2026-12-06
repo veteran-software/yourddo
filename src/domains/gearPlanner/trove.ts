@@ -25,6 +25,7 @@ function bindingRestriction(binding: unknown): TroveHolding['binding'] {
 }
 
 export class TroveSnapshot extends Map<string, string[]> {
+  server?: string
   importedAt?: string
   readonly displayNames = new Map<string, string>()
   readonly holdings = new Map<string, TroveHolding[]>()
@@ -59,6 +60,14 @@ export class TroveSnapshot extends Map<string, string[]> {
   }
 }
 
+const noServerInventory: TroveInventory = new Map()
+
+export function inventoryForServer(inventory: TroveInventory, server?: string) {
+  return server && inventory instanceof TroveSnapshot && inventory.server && itemKey(server) !== itemKey(inventory.server)
+    ? noServerInventory
+    : inventory
+}
+
 export function legacyTroveCharacter(location: string) {
   if (!location.endsWith(')')) return ''
   const [prefix] = location.slice(0, -1).split(' · ', 1)
@@ -83,7 +92,7 @@ export function serializeTroveInventory(inventory: TroveInventory, importedAt: s
     inventory instanceof TroveSnapshot ? inventory.holdings.get(name) : undefined,
     inventory instanceof TroveSnapshot ? inventory.displayNames.get(name) : undefined
   ])
-  return JSON.stringify({ items, importedAt })
+  return JSON.stringify({ items, importedAt, server: inventory instanceof TroveSnapshot ? inventory.server : undefined })
 }
 
 export function troveLevelMatch(holding: TroveHolding, item?: GearPlannerItem) {
@@ -182,6 +191,7 @@ function restoreSnapshot(inventory: TroveSnapshot, saved: string) {
   if (isRecord(payload) && typeof payload.importedAt === 'string' && Number.isFinite(Date.parse(payload.importedAt))) {
     inventory.importedAt = payload.importedAt
   }
+  if (isRecord(payload) && typeof payload.server === 'string') inventory.server = payload.server
   for (const entry of items) restoreEntry(inventory, entry)
 }
 

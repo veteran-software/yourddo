@@ -112,6 +112,7 @@ export interface PersistedGearPlannerReforgingV1 {
 }
 
 export interface PersistedGearPlannerSetupV1 {
+  troveServer?: string
   id: string
   name: string
   minimumLevel: number
@@ -451,6 +452,7 @@ const parseSetup = (
   if (minimumLevel > maximumLevel) throw new InvalidGearPlannerStateError(`${path} has an invalid level range`)
   return {
     ...(importedCharacter && { importedCharacter }),
+    troveServer: typeof record.troveServer === 'string' ? record.troveServer : /^trove-equipped:\["([a-z]+)",/i.exec(id)?.[1],
     id,
     name,
     minimumLevel,
@@ -528,6 +530,7 @@ export const serializeGearPlannerState = (state: GearPlannerSetupsState): Persis
   setups: state.setups.map((setup) => ({
     id: setup.id,
     name: setup.name,
+    ...(setup.troveServer && { troveServer: setup.troveServer }),
     minimumLevel: setup.minimumLevel,
     maximumLevel: setup.maximumLevel,
     character: setup.character,
@@ -969,6 +972,7 @@ export const restorePersistedGearPlannerState = (
     const focusStats = character.focusStats?.map((name) => data.enchantmentAliases?.get(name.toLowerCase()) ?? name)
     let setup: GearPlannerSetup = {
       ...createGearPlannerSetup(savedSetup.id, savedSetup.name),
+      troveServer: savedSetup.troveServer,
       ...(savedSetup.importedCharacter && {
         importedCharacter:
           origin === 'portable'

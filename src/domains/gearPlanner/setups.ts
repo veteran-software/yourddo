@@ -32,6 +32,7 @@ export const gearPlannerMinimumLevel = 1
 export const gearPlannerMaximumLevel = 36
 
 export interface GearPlannerSetup extends GearPlannerSelectionState {
+  troveServer?: string
   importedCharacter?: ImportedCharacter
   character: CharacterSettings
   id: string

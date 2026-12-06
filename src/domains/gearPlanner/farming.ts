@@ -1,6 +1,6 @@
 import { enabledOwners, ownerSlots } from './character'
 import type { GearPlannerSetup } from './setups'
-import { legacyTroveCharacter, troveLevelMatch, TroveSnapshot, type TroveHolding, type TroveInventory } from './trove'
+import { inventoryForServer, legacyTroveCharacter, troveLevelMatch, TroveSnapshot, type TroveHolding, type TroveInventory } from './trove'
 
 import type { GearPlannerItem, GearPlannerSlot } from './gearPlanner.types'
 
@@ -194,6 +194,7 @@ export function farmingList(
   character: string,
   names?: ReadonlySet<string>
 ) {
+  inventory = inventoryForServer(inventory, setup.troveServer)
   const tasks: FarmTask[] = []
   const target = character.trim().toLowerCase()
   const { needs, installed, used } = equippedNeeds(setup, inventory, target)

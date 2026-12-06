@@ -248,6 +248,7 @@ export async function importTroveV5(files: readonly File[]) {
   }
   await snapshots.reduce((previous, file) => previous.then(() => importSnapshot(file)), Promise.resolve())
   const [server] = servers
+  inventory.server = server
   return { inventory, equipped, scannedCharacters, server, fileCount: snapshots.length }
 }
 

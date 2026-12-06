@@ -23,6 +23,19 @@ function ringSetup() {
   }
   return setup
 }
+it('counts inventory only for matching server setups and retains compatibility with unspecified servers', () => {
+  const setup = ringSetup()
+  const inventory = new TroveSnapshot()
+  inventory.record('Ruby Ring', 'Shared Bank', '', 2, 'BtA')
+  inventory.server = 'moonsea'
+  setup.troveServer = 'Cormyr'
+  expect(farmingList(setup, inventory, '')[0].status).toBe('Farm')
+  setup.troveServer = 'Moonsea'
+  expect(farmingList(setup, inventory, '')[0].status).toBe('Owned')
+  delete inventory.server
+  expect(farmingList(setup, inventory, '')[0].status).toBe('Owned')
+})
+
 it('allocates copies to the target first, then transferable stock, and farms a shortfall despite a bound alt copy', async () => {
   const prefix = 'Name,Character,Location,Quantity,Binding\n'
   const inventory = await parseTroveCsv(prefix + 'Ruby Ring,Alt,Bank,5,BtC\nRuby Ring,Hero,Inventory,1,BtA')
