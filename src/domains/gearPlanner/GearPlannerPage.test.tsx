@@ -263,6 +263,22 @@ describe('GearPlannerPage', () => {
     expect(checkbox.checked).toBe(false)
   })
 
+  it('labels same-level gear changes with a distinguishing published effect or value', () => {
+    const name = "Epic Treasure Hunter's Spyglass"
+    const gear = (id: string, effect: string, modifier: number) => {
+      const setup = createGearPlannerSetup('test', 'Test')
+      setup.equipment.Trinket = item(id, 'Trinket', name, 20, [{ name: 'True Seeing' }, { name: effect, modifier }])
+      return loadoutSnapshot(setup, 'Character', data, essenceData).Gear
+    }
+    const repair = gear('one', 'Repair', 5)
+    for (const [effect, value] of [['Use Magic Device', 5], ['Repair', 7]] as const) {
+      expect(comparisonRows(repair, gear('two', effect, value))[0]).toMatchObject({
+        before: name + ' · Repair 5', after: name + ' · ' + effect + ' ' + String(value), changed: true
+      })
+    }
+    expect(comparisonRows(repair, repair)[0]).toMatchObject({ before: name, after: name, changed: false })
+  })
+
   it('distinguishes level variants and preserves unchanged gear in milestone comparisons', () => {
     const name = 'Ring of the Stalker'
     const snapshot = (id: string, ml: number) => {

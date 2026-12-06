@@ -23,7 +23,7 @@ import {
   gearPlannerReforgingChoiceForState,
   getEffectiveGearPlannerAugmentSlotsByItem
 } from './reforging'
-import { collectActiveSetEffectSources, resolveGearPlannerSetState, setTierOption, type GearPlannerSetState } from './sets'
+import { collectActiveSetEffectSources, formatGearPlannerSetEffect, resolveGearPlannerSetState, setTierOption, type GearPlannerSetState } from './sets'
 import type { GearPlannerSetup } from './setups'
 
 interface Value {
@@ -217,6 +217,24 @@ function addCraftedAttributes(
   }
 }
 
+function comparisonItemText(value: Value | undefined, other: Value | undefined, fallback: string) {
+  const item = value?.item
+  const peer = other?.item
+  if (!item || !peer || item.id === peer.id || value.text !== other.text) return value?.text ?? '—'
+  if (item.minimumLevel !== peer.minimumLevel) return value.text + ' (ML ' + String(item.minimumLevel) + ')'
+  function details(record: GearPlannerItem) {
+    return [
+      ...(record.source.enchantments ?? []).map(formatGearPlannerSetEffect),
+      ...(record.source.setBonus ?? []).map(set => set.name),
+      ...(record.source.augments ?? []).map(slot => slot.augmentType + ' slot'),
+      record.source.type, record.source.material
+    ]
+  }
+  const shared = new Set(details(peer))
+  const detail = details(item).find(entry => entry && !shared.has(entry))
+  return value.text + ' · ' + (detail ?? fallback)
+}
+
 export function comparisonRows(before: Entries, after: Entries) {
   return [...new Set([...before.keys(), ...after.keys()])]
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
@@ -245,10 +263,10 @@ export function comparisonRows(before: Entries, after: Entries) {
         delta = '—'
         direction = 'unavailable'
       }
-      const showLevel = a?.item && b?.item && a.text === b.text && a.item.minimumLevel !== b.item.minimumLevel
       return {
-        key: label, label: b?.label ?? a?.label ?? label, before: showLevel ? a.text + ' (ML ' + String(a.item?.minimumLevel) + ')' : a?.text ?? '—',
-        after: showLevel ? b.text + ' (ML ' + String(b.item?.minimumLevel) + ')' : b?.text ?? '—',
+        key: label, label: b?.label ?? a?.label ?? label,
+        before: comparisonItemText(a, b, 'Original version'),
+        after: comparisonItemText(b, a, 'Replacement version'),
         delta, direction, changed
       }
     })
