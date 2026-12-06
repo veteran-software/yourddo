@@ -47,6 +47,10 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
   const selected = choices.find((c) => c.id === id)
   const max = selected ? importLevel(selected.build) : 0
 
+  function matchesSnapshot(character: (typeof choices)[number]) {
+    return character.id === snapshot?.sourceId && character.generation === snapshot.sourceGeneration
+  }
+
   function open() {
     setError('')
     setOpened(true)
@@ -54,7 +58,7 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
       const characters = savedCharacters().filter(
         (c) => c.build.iconicId !== null || c.build.levels.some((l) => l.classId !== null)
       )
-      const previous = characters.find((c) => c.id === snapshot?.sourceId)
+      const previous = characters.find(matchesSnapshot)
       const initial = previous ?? (snapshot ? undefined : characters[0])
       setChoices(characters)
       setId(initial?.id ?? 0)
@@ -80,7 +84,7 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
       const { importSavedCharacter } = await import('../characterImport')
       const next = await importSavedCharacter(id, { ...selected.build, activelyBlocking: blocking }, level, aliases)
       if (request.current !== token) return
-      onChange(next)
+      onChange({ ...next, sourceGeneration: selected.generation })
       close()
     } catch {
       if (request.current === token) {
@@ -223,7 +227,7 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
                   Cancel
                 </Button>
                 <Button disabled={!selected} loading={busy} onClick={() => void apply()}>
-                  {snapshot?.sourceId === id ? 'Refresh snapshot' : 'Import character'}
+                  {selected && matchesSnapshot(selected) ? 'Refresh snapshot' : 'Import character'}
                 </Button>
               </Group>
             </>

@@ -971,6 +971,26 @@ describe('GearPlannerPage', () => {
     }
   })
 
+  it('requires a new character choice after library recovery reuses the snapshot ID', async () => {
+    const build = newBuild()
+    build.levels[0].classId = 1879048302
+    localStorage.setItem('yourddo:character-builder:v1', JSON.stringify({
+      generation: 'recovered', active: 2, nextId: 3, characters: [{ id: 2, build }]
+    }))
+    const state = createDefaultGearPlannerState()
+    state.setups[0].importedCharacter = {
+      sourceId: 2, name: 'Earlier Wizard', classes: 'Wizard 1', level: 1, skipped: 0, modifiers: [], abilityModifiers: []
+    }
+    localStorage.setItem(GEAR_PLANNER_STORAGE_KEY, JSON.stringify(createGearPlannerExport(state)))
+    await renderReadyPage(data)
+    fireEvent.click(screen.getByRole('button', { name: 'Character setup' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh or change build' }))
+    const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Saved character' })
+    expect(select.value).toBe('0')
+    fireEvent.change(select, { target: { value: '2' } })
+    expect(screen.getByRole('button', { name: 'Import character' })).toBeTruthy()
+  })
+
   it('opens the Trove import guide and copies the path for the selected format', async () => {
     const user = userEvent.setup()
     localStorage.setItem(troveStorageKey, JSON.stringify(['ring', 'boots']))

@@ -969,7 +969,7 @@ export const restorePersistedGearPlannerState = (
       ...(savedSetup.importedCharacter && {
         importedCharacter:
           origin === 'portable'
-            ? { ...savedSetup.importedCharacter, sourceId: undefined }
+            ? { ...savedSetup.importedCharacter, sourceId: undefined, sourceGeneration: undefined }
             : savedSetup.importedCharacter
       }),
       character: focusStats ? { ...character, focusStats: [...new Set(focusStats)] } : character,

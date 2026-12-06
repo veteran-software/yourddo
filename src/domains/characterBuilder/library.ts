@@ -7,12 +7,13 @@ interface Saved {
   build: Build
 }
 interface Library {
+  generation?: string
   active: number
   nextId: number
   characters: Saved[]
 }
-function empty(id = 1): Library {
-  return { active: id, nextId: id + 1, characters: [{ id, build: newBuild() }] }
+function empty(id = 1, generation?: string): Library {
+  return { generation, active: id, nextId: id + 1, characters: [{ id, build: newBuild() }] }
 }
 function read(raw: string | null): { library: Library; unreadable: unknown[] } {
   if (!raw) return { library: empty(), unreadable: [] }
@@ -37,7 +38,8 @@ function read(raw: string | null): { library: Library; unreadable: unknown[] } {
   }
   const characters = [...healthy.values()]
   const active = value.active !== undefined && healthy.has(value.active) ? value.active : characters[0]?.id
-  return { library: { active: active ?? nextId, characters, nextId }, unreadable }
+  const generation = typeof value.generation === 'string' ? value.generation : undefined
+  return { library: { generation, active: active ?? nextId, characters, nextId }, unreadable }
 }
 // Builds contain only JSON values. Treat compound fields such as level decisions as a unit.
 function same(a: unknown, b: unknown) {
@@ -53,6 +55,7 @@ function mergeBuild(base: Build, local: Build, stored: Build) {
 
 function reconcile(base: Library, local: Library, stored: Library) {
   const characters = new Map(stored.characters.map((c) => [c.id, c]))
+  const sameGeneration = base.generation === stored.generation
   const original = new Map(base.characters.map((c) => [c.id, c.build]))
   let nextId = Math.max(local.nextId, stored.nextId)
   let active = local.active
@@ -62,7 +65,7 @@ function reconcile(base: Library, local: Library, stored: Library) {
     original.delete(id)
     if (same(before, build)) continue
     const remote = characters.get(id)
-    if (before && remote) {
+    if (sameGeneration && before && remote) {
       const merged = mergeBuild(before, build, remote.build)
       if (merged) {
         characters.set(id, { id, build: merged })
@@ -80,18 +83,19 @@ function reconcile(base: Library, local: Library, stored: Library) {
   }
   for (const [id, before] of original) {
     const remote = characters.get(id)
-    if (!remote || same(before, remote.build)) characters.delete(id)
+    if (sameGeneration && (!remote || same(before, remote.build))) characters.delete(id)
     else message = 'Another tab edited a character you deleted. Its updated version was kept.'
   }
   const entries = [...characters.values()]
-  if (!entries.length) return { library: empty(nextId), message }
+  if (!entries.length) return { library: empty(nextId, stored.generation), message }
   if (!characters.has(active)) active = characters.has(stored.active) ? stored.active : entries[0].id
-  return { library: { nextId, active, characters: entries }, message }
+  return { library: { generation: stored.generation, nextId, active, characters: entries }, message }
 }
 
 export function savedCharacters() {
   const raw = localStorage.getItem(key)
-  return raw ? read(raw).library.characters : []
+  const { characters, generation } = read(raw).library
+  return raw ? characters.map((character) => ({ ...character, generation })) : []
 }
 export function useBuildLibrary() {
   const [library, setLibrary] = useState<Library>(empty),
@@ -118,7 +122,7 @@ export function useBuildLibrary() {
         const raw = localStorage.getItem(key)
         if (raw === saved.current.raw) return
         const { library: decoded, unreadable } = decode(raw)
-        const stored = decoded.characters.length ? decoded : empty(decoded.nextId)
+        const stored = decoded.characters.length ? decoded : empty(decoded.nextId, decoded.generation)
         const active = draft.current.active
         const current = keepActive && stored.characters.some((c) => c.id === active) ? { ...stored, active } : stored
         saved.current = { raw, library: current, unreadable }
@@ -168,7 +172,7 @@ export function useBuildLibrary() {
       if (localStorage.getItem(key) !== reviewedRaw)
         throw new Error('The library changed after review. Reload before recovering it.')
       const id = draft.current.nextId
-      const next = { active: id, nextId: id + 1, characters: [{ id, build }] }
+      const next = { generation: crypto.randomUUID(), active: id, nextId: id + 1, characters: [{ id, build }] }
       const raw = JSON.stringify(next)
       localStorage.setItem(key, raw)
       saved.current = { raw, library: next, unreadable: [] }
@@ -215,13 +219,13 @@ export function useBuildLibrary() {
   function create(build: Build) {
     edit((current) => {
       const id = current.nextId
-      return { active: id, nextId: id + 1, characters: [...current.characters, { id, build }] }
+      return { ...current, active: id, nextId: id + 1, characters: [...current.characters, { id, build }] }
     })
   }
   function removeCharacter(id: number) {
     edit((current) => {
       const characters = current.characters.filter((c) => c.id !== id)
-      if (!characters.length) return empty(current.nextId)
+      if (!characters.length) return empty(current.nextId, current.generation)
       return { ...current, characters, active: current.active === id ? characters[0].id : current.active }
     })
   }

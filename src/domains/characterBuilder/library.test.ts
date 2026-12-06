@@ -191,3 +191,19 @@ it('preserves damaged data on a failed recovery or when another tab changes it',
   await expect(tab.current.recover(build, '{broken')).rejects.toThrow(/changed after review/)
   expect(localStorage.getItem(key)).toBe('changed')
 })
+
+it('keeps a distinct recovery generation across saves, new characters and an emptied library', async () => {
+  const key = 'yourddo:character-builder:v1'
+  localStorage.setItem(key, '{broken')
+  const tab = renderHook(useBuildLibrary).result
+  await act(() => tab.current.recover(newBuild(), '{broken'))
+  const recovered = savedCharacters()[0]
+  expect(recovered.generation).toEqual(expect.any(String))
+  act(() => {
+    tab.current.removeCharacter(recovered.id)
+  })
+  act(() => {
+    tab.current.create(newBuild())
+  })
+  expect(savedCharacters().map(c => c.generation)).toEqual([recovered.generation, recovered.generation])
+})
