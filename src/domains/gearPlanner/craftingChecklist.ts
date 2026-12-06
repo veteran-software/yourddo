@@ -3,7 +3,7 @@ import type { EssenceBinding, EssenceCraftingData } from '../essenceCrafting/ess
 import { calculatePlannedItemMaterials } from '../essenceCrafting/materialCalculations'
 import { enabledOwners, ownerSlots } from './character'
 import type { CraftingMaterial } from './crafting'
-import { createGearPlannerEssenceCraftingConfiguration, hasGearPlannerEssenceExtraSlot } from './essenceCrafting'
+import { createGearPlannerEssenceCraftingConfiguration, getGearPlannerEssenceCraftingLevel, hasGearPlannerEssenceExtraSlot } from './essenceCrafting'
 import { troveHoldingAvailability } from './farming'
 import type { GearPlannerItem, GearPlannerSlot } from './gearPlanner.types'
 import {
@@ -48,7 +48,8 @@ function essenceChecklistSteps(
     },
     minimumLevel,
     binding,
-    slot?.id
+    slot?.id,
+    getGearPlannerEssenceCraftingLevel(essence, configuration, setup.slottedCurses[item.id])
   )
   return steps.map((step) => {
     const enhancement = step.selection && essence.indexes.enhancementById.get(step.selection.enhancementId)

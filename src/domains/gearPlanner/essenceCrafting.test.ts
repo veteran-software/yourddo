@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { validateEssenceCraftingDataset } from '../essenceCrafting/data.ts'
 import type { EssenceAffixPosition, EssenceEnhancement } from '../essenceCrafting/essenceCrafting.types.ts'
 import { createEssenceCraftingTestPayload } from '../essenceCrafting/test-fixture.ts'
+import { craftingChecklistItems } from './craftingChecklist'
+import { emptyGearPlannerReforgingData } from './reforging'
 import { statValue } from './loadoutComparison'
 import { createCandidateComparison } from './finding.ts'
 import { aggregateEffectSummary, collectEquippedEffects, conflictEligibleEffectSources } from './effects.ts'
@@ -219,6 +221,26 @@ describe('Gear Planner Essence Crafting behavior', () => {
     expect(
       getGearPlannerEssenceEnhancementChoices(current, ring, configuration, null, 'extra').map(({ id }) => id)
     ).toContain('enhancement-ring-extra')
+  })
+
+  it('prices boosted affixes while keeping the actual minimum-level shard on the checklist', () => {
+    const current = data()
+    const essence = { ...current, recipes: current.recipes.map(recipe => recipe.kind === 'enhancement-shard'
+      ? { ...recipe, placements: current.indexes.enhancementById.get('enhancement-level-two-suffix')?.placements }
+      : recipe) }
+    const setup = createDefaultGearPlannerState().setups[0]
+    const item = crafted(gearPlannerSlots.mainHand)
+    setup.equipment = { ...setup.equipment, [item.slot]: item }
+    setup.essenceCrafting = { [item.id]: {
+      ...createGearPlannerEssenceCraftingConfiguration(essence, 1), suffixId: 'enhancement-level-two-suffix'
+    } }
+    const steps = () => craftingChecklistItems(setup, emptyGearPlannerReforgingData, essence, 'bound')[0].steps
+    const [levelShard, suffix] = steps()
+    expect(levelShard.label).toBe('Minimum Level 1 shard')
+    expect(suffix.materials).toBeUndefined()
+    setup.slottedCurses = { [item.id]: masterworks('Curse of Major Masterworks') }
+    expect(steps()[0]).toEqual(levelShard)
+    expect(steps()[1].materials).toEqual([{ id: 'ingredient-essence', name: 'Magic Item Essence', quantity: 10 }])
   })
 
   it('resolves all current evaluator effects while stale lowered selections grant none', () => {
