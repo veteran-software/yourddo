@@ -198,3 +198,28 @@ it('keeps pending equipment for same-server partial imports and drops it on a se
     .toEqual([{ ...robin.equipped[0], server: 'cormyr' }])
   expect(replaceScannedEquipment(restored, [], new Set(), robin.server)).toEqual([])
 })
+
+it('fills interchangeable sockets in order and flags ambiguous gems or socket kinds', async () => {
+  const gems = ['Arrowbound Topaz', 'Brightbane Emerald'].map(name => ({
+    name, minLevel: 1, augmentType: 'Yellow', effectsAdded: [], source: {}
+  }))
+  const resolve = async (colors: string[], reportedColor?: string, catalog = gems) => {
+    const data = normalizeGearPlannerSources([{ fileName: 'ring.json', records: [{
+      name: 'Test Ring', type: 'Ring', enchantments: [{ name: 'Strength' }], minLevel: 15,
+      augments: colors.map(augmentType => ({ augmentType, name: augmentType + ' Augment Slot' }))
+    }] }], catalog)
+    const { equipped } = await importTroveV5([snapshot('hero-inventory.json', { Name: 'Hero', Inventory: [{
+      Name: 'Test Ring', Container: 'Equipped', EquipsTo: ['First Finger'],
+      AugmentSlots: gems.map(g => ({ Color: reportedColor, Effect: { Name: g.name } }))
+    }] })])
+    return resolveTroveLoadouts(equipped, data)
+  }
+  const result = await resolve(['Green', 'Blue', 'Green'], 'Green')
+  expect(result.issues).toEqual([])
+  const host = result.loadouts[0].equipment['First Finger']
+  if (!host) throw new Error('Expected the imported ring')
+  expect(result.loadouts[0].slottedAugments[host.id]).toMatchObject({ 0: gems[0], 2: gems[1] })
+  expect((await resolve(['Green', 'Yellow'])).issues).toHaveLength(2)
+  expect((await resolve(['Green', 'Green'], 'Green', [...gems, { ...gems[0], minLevel: 10 }])).issues)
+    .toEqual(['Hero · Test Ring · Review slotted augment Arrowbound Topaz'])
+})

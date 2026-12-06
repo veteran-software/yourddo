@@ -104,8 +104,13 @@ function applyTroveModifications(
         .filter((augment) => isCompatibleGearPlannerAugment(slot, augment))
         .map((augment) => ({ augment, index }))
     })
-    if (matches.length === 1) {
-      const [{ augment, index }] = matches
+    const first = matches[0]
+    const socketKind = (index: number) => {
+      const slot = sockets[index]
+      return JSON.stringify([slot.name, slot.augmentType, slot.slotTypes?.toSorted()])
+    }
+    if (first && matches.every(m => m.augment === first.augment && socketKind(m.index) === socketKind(first.index))) {
+      const { augment, index } = first
       next = setGearPlannerSlottedAugment(next, item.id, index, augment, sockets)
     } else {
       report(row.name, 'Review slotted augment ' + name)
