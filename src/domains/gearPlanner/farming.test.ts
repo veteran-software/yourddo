@@ -94,7 +94,18 @@ it('matches known ring levels and flags ambiguous legacy ownership in both plann
   const legacy = new TroveSnapshot()
   legacy.record(name, 'Hero (Bank)', 'Hero', 1, 'BtA')
   expect(owned(legacy)).toEqual([])
-  expect(farmingList(setup, legacy, 'Hero').map((task) => task.status)).toEqual(['Check', 'Check'])
+  const unresolved = farmingList(setup, legacy, 'Hero')
+  expect(unresolved.map(task => [task.status, task.quantity, task.minimumLevel])).toEqual([
+    ['Check', 1, undefined], ['Farm', 1, undefined]
+  ])
+  expect(unresolved[1].uses).toEqual(['First Finger (ML 3)', 'Second Finger (ML 15)'])
+  legacy.record(name, 'Hero (Bank)', 'Hero', 1, 'BtA', 15)
+  expect(farmingList(setup, legacy, 'Hero')).toMatchObject([
+    { status: 'Owned', quantity: 1, minimumLevel: 15 }, { status: 'Check', quantity: 1, minimumLevel: 3 }
+  ])
+  const twoUnknown = new TroveSnapshot()
+  twoUnknown.record(name, 'Hero (Bank)', 'Hero', 2, 'BtA')
+  expect(farmingList(setup, twoUnknown, 'Hero')).toMatchObject([{ status: 'Check', quantity: 2 }])
   inventory.record(name, 'Hero (Inventory)', 'Hero', 1, undefined, 15)
   expect(owned(inventory)).toEqual([15, 3])
   expect(farmingList(setup, inventory, 'Hero').every((task) => task.status === 'Owned')).toBe(true)

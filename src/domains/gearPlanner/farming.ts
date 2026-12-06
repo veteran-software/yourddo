@@ -150,9 +150,35 @@ export function farmingList(
   const tasks: FarmTask[] = []
   const target = character.trim().toLowerCase()
   const { needs, installed, used } = equippedNeeds(setup, inventory, target)
-  for (const need of needs.values()) {
-    if (!names || names.has(need.name.toLowerCase()))
-      tasks.push(...farmingTasks(need.name.trim().toLowerCase(), need, inventory, target, used))
+  const byName = Map.groupBy(needs.values(), (need) => need.name.trim().toLowerCase())
+  for (const [name, group] of byName) {
+    if (names && !names.has(name)) continue
+    const holdings = inventory instanceof TroveSnapshot ? inventory.holdings.get(name) : undefined
+    const unknown = holdings?.filter((h) => h.minimumLevel === undefined)
+    if (
+      group.length < 2 ||
+      !group.every((need) => need.item?.hasLevelVariants) ||
+      !unknown?.some((h) => troveHoldingAvailability(h, target) !== 'bound')
+    ) {
+      for (const need of group) tasks.push(...farmingTasks(name, need, inventory, target, used, holdings))
+      continue
+    }
+    // Match known versions first, then share the unverified stock among all remaining needs.
+    const known = holdings?.filter((h) => h.minimumLevel !== undefined)
+    const exact = group.flatMap((need) => farmingTasks(name, need, inventory, target, used, known))
+    tasks.push(...exact.filter((task) => task.status !== 'Farm'))
+    const missing = exact.filter((task) => task.status === 'Farm')
+    if (!missing.length) continue
+    const versions = missing.flatMap((task) =>
+      task.uses.map((slot) => slot + ' (ML ' + String(task.minimumLevel) + ')')
+    )
+    const pooled = farmingTasks(name, { ...group[0], uses: versions }, inventory, target, used, unknown)
+    for (const task of pooled) {
+      task.minimumLevel = missing.length === 1 ? missing[0].minimumLevel : undefined
+      task.uses = missing.length === 1 ? missing[0].uses : versions
+      if (task.status === 'Farm') task.notes.push(...new Set(missing.flatMap((entry) => entry.notes)))
+    }
+    tasks.push(...pooled)
   }
   for (const task of installed) {
     if (names && !names.has(task.name.toLowerCase())) continue
@@ -177,7 +203,8 @@ function farmingTasks(
   need: Need,
   inventory: TroveInventory,
   target: string,
-  used: ReadonlyMap<TroveHolding, number>
+  used: ReadonlyMap<TroveHolding, number>,
+  holdings: TroveHolding[] | undefined
 ) {
   const tasks: FarmTask[] = []
   let remaining = need.uses.length
@@ -201,7 +228,6 @@ function farmingTasks(
     remaining -= quantity
   }
   const owners = inventory.get(key)
-  const holdings = inventory instanceof TroveSnapshot ? inventory.holdings.get(key) : undefined
   // Earlier imports prove at least one copy at each named location.
   const stock =
     holdings ??
