@@ -179,14 +179,15 @@ export function UpgradeResults({
   request,
   onSave
 }: Props & { request: PathRequest; onSave: (setup: GearPlannerSetup) => void }) {
-  const { inventory } = useTroveInventory()
+  const { inventory, importedAt } = useTroveInventory()
+  const hasInventory = inventory.size > 0 || Boolean(importedAt)
   const [checked, setChecked] = useState(0)
   const [paths, setPaths] = useState<UpgradePath[] | null>(null)
   const [owned, setOwned] = useState(false)
   const [limit, setLimit] = useState(12)
   const [preview, setPreview] = useState<GearPlannerSetup | null>(null)
   useEffect(() => {
-    const iterator = searchUpgradePaths(setup, owner, data, essence, request, inventory)
+    const iterator = searchUpgradePaths(setup, owner, data, essence, request, inventory, hasInventory)
     let timer = window.setTimeout(run, 0)
     let count = 0,
       lastUpdate = 0
@@ -209,8 +210,8 @@ export function UpgradeResults({
     return () => {
       window.clearTimeout(timer)
     }
-  }, [setup, owner, data, essence, request, inventory])
-  const visible = paths?.filter((p) => !owned || p.availability === 'Owned' || p.availability === 'Collect')
+  }, [setup, owner, data, essence, request, inventory, hasInventory])
+  const visible = paths?.filter((p) => !inventory.size || !owned || p.availability === 'Owned' || p.availability === 'Collect')
   const countLabel = visible?.length === 1 ? ' path' : ' paths'
   return (
     <Stack p='md' gap='sm'>
@@ -228,6 +229,7 @@ export function UpgradeResults({
           {request.protectedTiers.length ? ' · Protected: ' + request.protectedTiers.map(id => request.tierLabels?.[id] ?? id).join(', ') : ''}
         </Text>
       </div>
+      {!hasInventory && <Text size='sm' c='dimmed'>Import Trove to check ownership.</Text>}
       <Group justify='space-between'>
         <Text role='status' size='sm'>
           {visible ? String(visible.length) + countLabel : 'Checking loadout changes… ' + checked.toLocaleString()}
@@ -271,12 +273,12 @@ export function UpgradeResults({
                 <SuggestedAugments augments={path.augments} />
                 {path.bonusChanges.length > 0 && <Text size='xs'>{path.bonusChanges.join(' · ')}</Text>}
                 <Group gap='xs'>
-                  <Badge
+                  {path.availability && <Badge
                     variant='light'
                     color={path.availability === 'Owned' || path.availability === 'Collect' ? 'teal' : 'gray'}
                   >
                     {path.availability}
-                  </Badge>
+                  </Badge>}
                   <Text size='xs' c='dimmed'>
                     {path.location}
                   </Text>

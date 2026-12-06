@@ -1747,12 +1747,14 @@ describe('GearPlannerPage', () => {
     const inventory = new TroveSnapshot()
     inventory.record('Greatsword', 'Alt (Backpack)', 'Alt', 1, 'BtC')
     inventory.record('Sapphire', 'Shared Bank', '', 1, 'BtA')
-    const run = (request: PathRequest) => {
-      const search = searchUpgradePaths(setup, 'Character', catalog, essenceData, request, inventory)
+    const run = (request: PathRequest, stock = inventory, imported = stock.size > 0) => {
+      const search = searchUpgradePaths(setup, 'Character', catalog, essenceData, request, stock, imported)
       let step = search.next()
       while (!step.done) step = search.next()
       return step.value
     }
+    expect(run(base, new TroveSnapshot()).every(p => p.availability === undefined)).toBe(true)
+    expect(run(base, new TroveSnapshot(), true).map(p => p.availability)).toEqual(['Farm', 'Farm'])
     expect(run(base).map((p) => [p.name, p.delta])).toEqual([
       ['Greatsword', '+3'],
       ['Sapphire', '+2']

@@ -46,7 +46,7 @@ export interface UpgradePath {
   totals?: string
   delta: string
   losses: string[]
-  availability: string
+  availability?: string
   location: string
   augments: readonly RecommendedAugment[]
 }
@@ -64,7 +64,8 @@ export function* searchUpgradePaths(
   data: GearPlannerData,
   essence: EssenceCraftingData,
   request: PathRequest,
-  inventory: TroveInventory
+  inventory: TroveInventory,
+  hasInventory = inventory.size > 0
 ) {
   const snapshot = (next: GearPlannerSetup) =>
     loadoutSnapshot(next, owner, data, essence, request.kind === 'Stat' ? request.objective : undefined, false)
@@ -159,7 +160,7 @@ export function* searchUpgradePaths(
       const displaced = setup.equipment[key]
       if (key !== slot && displaced && !next.equipment[key]) losses.unshift('Unequips ' + displaced.source.name)
     }
-    const needs = inventory.size
+    const needs = hasInventory
       ? farmingList(
           next,
           inventory,
@@ -187,7 +188,7 @@ export function* searchUpgradePaths(
         .filter((row) => row.changed)
         .map((row) => bonusLabel(row.label) + ' ' + row.before + ' → ' + row.after),
       losses,
-      availability: inventory.size ? (task?.status ?? 'Check') : 'Unknown',
+      availability: hasInventory ? (task?.status ?? 'Check') : undefined,
       location: task ? [task.group, ...task.notes].filter(Boolean).join(' · ') : '',
       augments
     })
