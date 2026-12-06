@@ -17,7 +17,7 @@ import { IconArrowRight, IconFlag, IconPlus, IconX } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
 import type { EssenceCraftingData } from '../../essenceCrafting/essenceCrafting.types'
 import { allGearPlannerSlots, type GearPlannerData } from '../gearPlanner.types'
-import { milestoneStorageKey, readMilestones, validLevel, type Milestone } from '../levelMilestones'
+import { milestoneItemLevel, milestoneStorageKey, readMilestones, validLevel, type Milestone } from '../levelMilestones'
 import { enabledOwners } from '../character'
 import { comparisonRows, loadoutSnapshot } from '../loadoutComparison'
 import { gearPlannerMaximumLevel, gearPlannerMinimumLevel, type GearPlannerSetup } from '../setups'
@@ -125,11 +125,7 @@ export default function LevelMilestonesTool({
             ? allGearPlannerSlots.flatMap((slot) => {
                 const item = setup.equipment[slot]
                 if (!item || !gear.has(slot)) return []
-                const minimum = Math.max(
-                  setup.essenceCrafting[item.id]?.minimumLevel ?? item.minimumLevel,
-                  item.absoluteMinimumLevel ?? 0,
-                  ...Object.values(setup.slottedAugments[item.id] ?? {}).map(augment => augment.minLevel)
-                )
+                const minimum = milestoneItemLevel(setup, item)
                 return minimum > level
                   ? [item.source.name + ' (ML ' + String(minimum) + ')']
                   : []

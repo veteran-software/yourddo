@@ -1,3 +1,4 @@
+import { milestoneItemLevel } from './levelMilestones'
 import type { ImportedCharacter } from './importedCharacter'
 import { setImportedCharacter } from './setups'
 import rawCurses from './fixtures/deckOfManyCurses.json'
@@ -1146,3 +1147,18 @@ it.each(['farming-character', 'farming-progress', 'crafting-binding', 'crafting-
     expect(disk.getItem(key)).toBe(JSON.stringify('previous value'))
   }
 )
+
+it('uses the edited Essence crafting level for milestones before and after restoration', () => {
+  const essence = validateEssenceCraftingDataset(createEssenceCraftingTestPayload())
+  const helmet = getEssenceCraftedGearPlannerItems('Head', 20)[0]
+  let state = equipGearPlannerSetupItem(createDefaultGearPlannerState(), 'Head', helmet, essence)
+  state = setGearPlannerSetupEssenceCraftingConfiguration(state, helmet.id, { kind: 'minimum-level', minimumLevel: 2 }, essence)
+  const restored = restorePersistedGearPlannerState(serializeGearPlannerState(state), data([]), essence)
+  for (const setup of [state.setups[0], restored.state.setups[0]]) {
+    const equipped = setup.equipment.Head
+    if (!equipped) throw new Error('Missing crafted helmet')
+    expect(milestoneItemLevel(setup, equipped)).toBe(2)
+    setup.slottedAugments = { [equipped.id]: { 0: { ...augment('Diamond'), minLevel: 12 } } }
+    expect(milestoneItemLevel(setup, equipped)).toBe(12)
+  }
+})

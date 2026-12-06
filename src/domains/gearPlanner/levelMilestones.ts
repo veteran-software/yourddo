@@ -1,4 +1,5 @@
-import { gearPlannerMaximumLevel, gearPlannerMinimumLevel } from './setups'
+import type { GearPlannerItem } from './gearPlanner.types'
+import { gearPlannerMaximumLevel, gearPlannerMinimumLevel, type GearPlannerSetup } from './setups'
 
 export const milestoneStorageKey = 'yourddo:gear-planner:level-milestones:v1'
 
@@ -33,4 +34,12 @@ export function readMilestones(raw: string | undefined): Milestone[] {
   } catch {
     return []
   }
+}
+
+export function milestoneItemLevel(setup: GearPlannerSetup, item: GearPlannerItem) {
+  return Math.max(
+    setup.essenceCrafting[item.id]?.minimumLevel ?? item.minimumLevel,
+    item.absoluteMinimumLevel ?? 0,
+    ...Object.values(setup.slottedAugments[item.id] ?? {}).map(augment => augment.minLevel)
+  )
 }
