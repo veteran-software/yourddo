@@ -93,15 +93,6 @@ function shelfEntries(saved: string[]) {
   })
 }
 
-async function readActiveSetupName() {
-  try {
-    const { GEAR_PLANNER_STORAGE_KEY, parsePersistedGearPlannerState } = await import('../gearPlanner/plannerStorage')
-    const saved = parsePersistedGearPlannerState(JSON.parse(localStorage.getItem(GEAR_PLANNER_STORAGE_KEY) ?? 'null'))
-    return saved.setups.find((s) => s.id === saved.activeSetupId)?.name
-  } catch {
-    return undefined
-  }
-}
 function ContinueLink({ tool, setup }: Readonly<{ tool: { path: string; label: string }; setup?: string }>) {
   return (
     <Anchor className={styles.continueLink} component={Link} to={tool.path}>
@@ -155,12 +146,25 @@ export default function HomePage() {
   const [setup, setSetup] = useState<string>()
   useEffect(() => {
     if (latest?.path !== '/gear-planner') return
-    let active = true
-    void readActiveSetupName().then((name) => {
-      if (active) setSetup(name)
+    const controller = new AbortController()
+    void import('../gearPlanner/plannerStorage').then(({ GEAR_PLANNER_STORAGE_KEY, parsePersistedGearPlannerState }) => {
+      if (controller.signal.aborted) return
+      function refresh(event?: StorageEvent) {
+        if (event && (event.storageArea !== localStorage || (event.key !== null && event.key !== GEAR_PLANNER_STORAGE_KEY))) return
+        try {
+          const saved = parsePersistedGearPlannerState(JSON.parse(localStorage.getItem(GEAR_PLANNER_STORAGE_KEY) ?? 'null'))
+          setSetup(saved.setups.find((s) => s.id === saved.activeSetupId)?.name)
+        } catch {
+          setSetup(undefined)
+        }
+      }
+      window.addEventListener('storage', refresh, { signal: controller.signal })
+      refresh()
+    }).catch(() => {
+      if (!controller.signal.aborted) setSetup(undefined)
     })
     return () => {
-      active = false
+      controller.abort()
     }
   }, [latest?.path])
   return (

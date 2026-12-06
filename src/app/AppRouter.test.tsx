@@ -432,3 +432,30 @@ it('refreshes Continue and Recently Used when a different tab visits a tool or c
   })
   expect(screen.queryByRole('link', { name: /Continue Nearly Finished/ })).toBeNull()
 })
+
+it('updates the active setup subtitle after a remote rename, switch or removal', async () => {
+  const { GEAR_PLANNER_STORAGE_KEY: key, createGearPlannerExport } = await import('../domains/gearPlanner/plannerStorage')
+  const { createGearPlannerSetup } = await import('../domains/gearPlanner/setups')
+  const setups = [createGearPlannerSetup('hero', 'Heroic'), createGearPlannerSetup('raid', 'Raid')]
+  function save(id: string) {
+    localStorage.setItem(key, JSON.stringify(createGearPlannerExport({ setups, activeSetupId: id })))
+  }
+  function notify() {
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key, storageArea: localStorage })) })
+  }
+  save('hero')
+  localStorage.setItem(recentsKey, JSON.stringify(['/gear-planner']))
+  renderRoute('/')
+  await screen.findAllByRole('link', { name: /Continue Gear Planner Heroic/ })
+  setups[0].name = 'Leveling'
+  save('hero')
+  notify()
+  await screen.findAllByRole('link', { name: /Continue Gear Planner Leveling/ })
+  save('raid')
+  notify()
+  await screen.findAllByRole('link', { name: /Continue Gear Planner Raid/ })
+  localStorage.removeItem(key)
+  notify()
+  expect(screen.queryByRole('link', { name: /Continue Gear Planner Raid/ })).toBeNull()
+  expect(screen.getAllByRole('link', { name: 'Continue Gear Planner' }).length).toBeGreaterThan(0)
+})
