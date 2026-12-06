@@ -413,6 +413,9 @@
   margin: 0;
 }
 .equipDestinations {
+  min-width: 0;
+  margin: 0;
+  border: 0;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
   gap: var(--mantine-spacing-xs);

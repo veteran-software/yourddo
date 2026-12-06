@@ -92,7 +92,7 @@ export function ModifierPanel({
       const skill = skillsByName.get(key)
       const score = skill && skillScore(sheet, skill)
       let activeAdjustment = sheet.activeChanges.get(key) ?? 0
-      if (skill && score && score.total !== null && sheet.activeChanges.has(skill.keyAbility)) {
+      if (skill && score?.total != null && sheet.activeChanges.has(skill.keyAbility)) {
         const passiveAbility = (sheet.stats[skill.keyAbility] ?? 10) - (sheet.activeChanges.get(skill.keyAbility) ?? 0)
         activeAdjustment += score.abilityModifier - Math.floor((passiveAbility - 10) / 2)
       }
@@ -112,6 +112,9 @@ export function ModifierPanel({
       words.every((word) => (name + ' ' + modifierGroups[group]).toLowerCase().includes(word))
     )
   const selected = entries.find((row) => row.key === detailKey)
+  let totalLabel = 'Total modifier'
+  if (selected?.untrained) totalLabel = 'Bonuses awaiting training'
+  else if (selected?.isSkill) totalLabel = 'Total skill score'
   const contributions = selected?.sources ?? []
   const byGroup = Map.groupBy(entries, (entry) => entry.group)
   const groups = (Object.keys(modifierGroups) as (keyof typeof modifierGroups)[]).filter((group) => byGroup.has(group))
@@ -238,7 +241,7 @@ export function ModifierPanel({
           setDetailKey(null)
         }}
         closeLabel='Close modifier details'
-        totalLabel={selected?.untrained ? 'Bonuses awaiting training' : selected?.isSkill ? 'Total skill score' : 'Total modifier'}
+        totalLabel={totalLabel}
         total={String(selected?.value ?? 0) + (selected?.unit ?? '')}
         rows={contributions.map((c) => ({ ...c, amount: String(c.value) + (selected?.unit ?? '') }))}
         empty='No sources currently contribute to this modifier.'

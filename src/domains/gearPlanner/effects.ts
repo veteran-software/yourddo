@@ -441,7 +441,10 @@ export const previewPotentialEffectConflict = (
   if (!matches.length) return { isConflict: false, currentMax: 0, isRedundant: false }
 
   const strongest = matches.reduce(
-    (best, source) => ((penalty ? source.comparisonValue < best.comparisonValue : source.comparisonValue > best.comparisonValue) ? source : best),
+    (best, source) => {
+      const stronger = penalty ? source.comparisonValue < best.comparisonValue : source.comparisonValue > best.comparisonValue
+      return stronger ? source : best
+    },
     matches[0]
   )
   const currentMax = matches.some(isProwessStrength)

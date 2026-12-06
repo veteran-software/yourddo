@@ -365,30 +365,16 @@ export function createAugmentRecommender(
     return options
   }
 
-  return (item: GearPlannerItem): RecommendedAugment[] => {
-    if (!catalog.length) return []
-    const equipped = setup.equipment[item.slot]
-    if (equipped?.id === item.id) item = equipped
-    const slots = getEffectiveGearPlannerAugmentSlots(item, setup.reforging[item.id], data.reforging)
-    const level = itemAugmentLevel(setup, item)
-    const open = slots
-      .map((socket, index) => ({ socket, index, options: socketOptions(socket, level) }))
-      .filter(({ index, options }) => !setup.slottedAugments[item.id]?.[index] && options.length > 0)
-      .sort((a, b) => a.options.length - b.options.length)
-    if (!open.length || hasOtherGearPlannerMinorArtifact(setup.equipment, item.slot, item)) return []
-    const equipment = equipGearPlannerItem(setup.equipment, item.slot, item)
-    if (equipment[item.slot]?.id !== item.id) return []
+  function projectedLoadout(item: GearPlannerItem, equipment: GearPlannerEquipment) {
     const owner = slotOwner(item.slot)
     const character = needsCharacter && owner === 'Character' ? setup.importedCharacter : undefined
     const ownerEquipment = createEmptyGearPlannerEquipment()
     for (const slot of ownerSlots[owner]) ownerEquipment[slot] = equipment[slot]
     const equippedIds = new Set(Object.values(ownerEquipment).map((gear) => gear?.id))
-    let slottedAugments = setup.slottedAugments
-    const setSources = (slotted: typeof slottedAugments) =>
+    const setSources = (slotted: AugmentRecommendationSetup['slottedAugments']) =>
       collectActiveSetEffectSources(loadoutSets(ownerEquipment, { ...setup, slottedAugments: slotted }, data))
         .filter((source) => !source.effect.displayOnly)
         .map((source) => ({ ...source, ...recommendationSource(source.effect, source.category, source.id) }))
-    let activeSets = setSources(slottedAugments)
     const gear = retained.filter(
       (source) =>
         source.itemId &&
@@ -407,12 +393,34 @@ export function createAugmentRecommender(
           slot: item.slot
         }))
       )
-    const recommendations: RecommendedAugment[] = []
     const score = (sources: GearPlannerEffectSource[]) =>
       values(character ? combinedLoadoutEffects(sources, character, equipment, owner) : sources)
+    return { gear, score, setSources, character }
+  }
+
+  return (item: GearPlannerItem): RecommendedAugment[] => {
+    if (!catalog.length) return []
+    const equipped = setup.equipment[item.slot]
+    if (equipped?.id === item.id) item = equipped
+    const slots = getEffectiveGearPlannerAugmentSlots(item, setup.reforging[item.id], data.reforging)
+    const level = itemAugmentLevel(setup, item)
+    const open = slots
+      .map((socket, index) => ({ socket, index, options: socketOptions(socket, level) }))
+      .filter(({ index, options }) => !setup.slottedAugments[item.id]?.[index] && options.length > 0)
+      .sort((a, b) => a.options.length - b.options.length)
+    if (!open.length || hasOtherGearPlannerMinorArtifact(setup.equipment, item.slot, item)) return []
+    const equipment = equipGearPlannerItem(setup.equipment, item.slot, item)
+    if (equipment[item.slot]?.id !== item.id) return []
+    const { gear, score, setSources, character } = projectedLoadout(item, equipment)
+    let slottedAugments = setup.slottedAugments
+    let activeSets = setSources(slottedAugments)
+    const recommendations: RecommendedAugment[] = []
     let current = score([...gear, ...activeSets])
 
-    for (const { index, socket, options } of open) {
+    function withAugment(index: number, augment: GearPlannerAugment) {
+      return { ...slottedAugments, [item.id]: { ...slottedAugments[item.id], [index]: augment } }
+    }
+    function bestForSocket(index: number, options: typeof catalog) {
       const baseline = [...gear, ...activeSets]
       let best = character
         ? undefined
@@ -432,16 +440,19 @@ export function createAugmentRecommender(
             itemId: item.id,
             slot: item.slot
           }))
-        const sets = augment.setBonus?.length
-          ? setSources({ ...slottedAugments, [item.id]: { ...slottedAugments[item.id], [index]: augment } })
-          : activeSets
+        const sets = augment.setBonus?.length ? setSources(withAugment(index, augment)) : activeSets
         const next = score([...gear, ...sets, ...sources])
         if ((firstFocusChange(best?.values ?? current, next)?.delta ?? 0) > 0) best = { augment, sources, values: next }
       }
+      return best
+    }
+
+    for (const { index, socket, options } of open) {
+      const best = bestForSocket(index, options)
       if (!best) continue
       gear.push(...best.sources)
       if (best.augment.setBonus?.length) {
-        slottedAugments = { ...slottedAugments, [item.id]: { ...slottedAugments[item.id], [index]: best.augment } }
+        slottedAugments = withAugment(index, best.augment)
         activeSets = setSources(slottedAugments)
       }
       const gain = firstFocusChange(current, best.values)

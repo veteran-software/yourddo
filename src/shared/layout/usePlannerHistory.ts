@@ -156,14 +156,13 @@ export function usePlannerHistory<T>(initialize: () => T, planner: Planner) {
     }
   }
 
+  let entries = state.entries
+  if (state.entries === lastSaved.current.entries) entries = journal
+  else if (state.clears === lastSaved.current.clears) entries = [...pending(), ...journal].slice(0, journalLimit)
+
   return {
     current: state.current,
-    entries:
-      state.entries === lastSaved.current.entries
-        ? journal
-        : state.clears !== lastSaved.current.clears
-          ? state.entries
-          : [...pending(), ...journal].slice(0, journalLimit),
+    entries,
     saveEntries,
     edit: useCallback((update: (current: T) => T, describe?: DescribeEdit<T>) => {
       dispatch({ type: 'edit', update, describe, time: eventTime() })

@@ -28,7 +28,7 @@ export const emptyTroveEquipped: readonly TroveEquippedItem[] = []
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
 
 function gameRecordId(value: unknown): number | undefined {
-  const id = typeof value === 'string' && /^(?:0x[0-9a-f]+|[0-9]+)$/i.test(value.trim()) ? Number(value) : value
+  const id = typeof value === 'string' && /^(?:0x[\da-f]+|\d+)$/i.test(value.trim()) ? Number(value) : value
   return typeof id === 'number' && Number.isInteger(id) && id > 0 && id <= 0xffffffff ? id : undefined
 }
 
@@ -181,8 +181,7 @@ function collectItems(
       Quantity ?? 1,
       Binding,
       minimumLevel,
-      modifications.slottedAugments?.map((augment) => augment.name),
-      modifications.effectNames
+      { installedAugments: modifications.slottedAugments?.map((augment) => augment.name), effectNames: modifications.effectNames }
     )
   }
 }

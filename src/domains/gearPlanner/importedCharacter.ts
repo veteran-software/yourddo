@@ -205,6 +205,45 @@ const legacyArmorMultipliers: Readonly<Partial<Record<string, number>>> = {
   'Skill: Balance': 1, 'Skill: Hide': 1, 'Skill: Jump': 1, 'Skill: Move Silently': 1, 'Skill: Swim': 2, 'Skill: Tumble': 1
 }
 
+function applyArmorSkillPenalties(
+  skills: ImportedCharacter['abilityModifiers'],
+  activeGear: readonly GearPlannerEffectSource[],
+  equipment: GearPlannerEquipment,
+  add: (modifier: BuildModifier) => void
+) {
+  for (const slot of ['Armor', 'Off Hand'] as const) {
+    const item = equipment[slot]
+    const base = item?.source.baseStats?.Combat_SkillCheckPenalty
+    if (!item || typeof base !== 'number') continue
+    const adjustment = activeGear.filter(s => s.itemId === item.id && s.normalizedName === 'armor check penalty')
+      .reduce((sum, s) => sum + s.comparisonValue, 0)
+    const penalty = Math.min(0, base + adjustment)
+    if (!penalty) continue
+    for (const skill of skills) {
+      const multiplier = skill.armorCheckPenaltyMultiplier ?? legacyArmorMultipliers[skill.stat]
+      if (multiplier) add({ stat: skill.stat, value: penalty * multiplier, source: item.source.name + ' · Armor check penalty' })
+    }
+  }
+}
+
+function applyPoolPercentages(
+  core: CoreProfile | undefined,
+  sources: readonly GearPlannerEffectSource[],
+  add: (modifier: BuildModifier) => void
+) {
+  for (const name of poolStats) {
+    if (core && name === 'Maximum Spell Points') continue
+    const key = normalizeEffectName(name)
+    const percentKey = key + ' (%)'
+    if (!sources.some((s) => s.normalizedName === percentKey)) continue
+    const totals = aggregateEffectSummary(sources.filter((s) => [key, percentKey].includes(s.normalizedName)))
+    const points = totals.find((s) => s.normalizedName === key)?.total ?? 0
+    const percent = totals.find((s) => s.normalizedName === percentKey)?.total ?? 0
+    if (points && percent)
+      add({ stat: name, source: name + ' percentage bonuses', value: Math.floor((points * percent) / 100) })
+  }
+}
+
 export function combinedLoadoutEffects(
   gear: readonly GearPlannerEffectSource[],
   snapshot: ImportedCharacter | undefined,
@@ -241,19 +280,7 @@ export function combinedLoadoutEffects(
     })
   }
   for (const m of snapshot.modifiers) if (!m.mediumArmor || equipment.Armor?.source.type === 'Medium Armor') add(m)
-  for (const slot of ['Armor', 'Off Hand'] as const) {
-    const item = equipment[slot]
-    const base = item?.source.baseStats?.Combat_SkillCheckPenalty
-    if (!item || typeof base !== 'number') continue
-    const adjustment = activeGear.filter(s => s.itemId === item.id && s.normalizedName === 'armor check penalty')
-      .reduce((sum, s) => sum + s.comparisonValue, 0)
-    const penalty = Math.min(0, base + adjustment)
-    if (!penalty) continue
-    for (const skill of snapshot.abilityModifiers) {
-      const multiplier = skill.armorCheckPenaltyMultiplier ?? legacyArmorMultipliers[skill.stat]
-      if (multiplier) add({ stat: skill.stat, value: penalty * multiplier, source: item.source.name + ' · Armor check penalty' })
-    }
-  }
+  applyArmorSkillPenalties(snapshot.abilityModifiers, activeGear, equipment, add)
   const scores = new Map(
     aggregateEffectSummary(sources.filter((s) => abilityNames.has(s.normalizedName))).map((s) => [
       s.normalizedName,
@@ -272,17 +299,7 @@ export function combinedLoadoutEffects(
         ) * times
     })
   if (snapshot.core) applyCoreStats(snapshot.core, sources, activeGear, equipment, add)
-  for (const name of poolStats) {
-    if (snapshot.core && name === 'Maximum Spell Points') continue
-    const key = normalizeEffectName(name)
-    const percentKey = key + ' (%)'
-    if (!sources.some((s) => s.normalizedName === percentKey)) continue
-    const totals = aggregateEffectSummary(sources.filter((s) => [key, percentKey].includes(s.normalizedName)))
-    const points = totals.find((s) => s.normalizedName === key)?.total ?? 0
-    const percent = totals.find((s) => s.normalizedName === percentKey)?.total ?? 0
-    if (points && percent)
-      add({ stat: name, source: name + ' percentage bonuses', value: Math.floor((points * percent) / 100) })
-  }
+  applyPoolPercentages(snapshot.core, sources, add)
   if (!snapshot.untrainedSkills?.length) return sources
   const untrained = new Set(snapshot.untrainedSkills.map(normalizeEffectName))
   return sources.map(source => untrained.has(source.normalizedName) ? { ...source, requiresTraining: true } : source)

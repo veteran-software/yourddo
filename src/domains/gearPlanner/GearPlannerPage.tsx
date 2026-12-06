@@ -27,9 +27,8 @@ import FocusStatEditor from './tools/FocusStatEditor'
 import { applyRecommendedAugments, type AugmentSelection } from './augmentRecommendations'
 import { useBrowserFocusRank } from './useBrowserFocusRank'
 import CharacterSetupTool from './tools/CharacterSetupTool'
-import { ownsTroveItem } from './trove'
+import { inventoryForServer, ownsTroveItem } from './trove'
 import { gearPlannerAugmentIdentity } from './augments'
-import { inventoryForServer } from './trove'
 import { TroveContext, useTroveInventory } from './troveContext'
 import ItemMaterial from './components/ItemMaterial'
 import SetBonusPreview from './components/SetBonusPreview'
@@ -622,7 +621,15 @@ function equipDestinationKeys(candidates: readonly GearPlannerCandidate[]) {
 
 type BrowserResult = ReturnType<typeof useBrowserFocusRank>['results'][number]
 
-function FocusMatch({ matches }: Pick<BrowserResult, 'matches'>) {
+function hasDestinationCrafts(destinations: readonly BrowserResult[], setup: GearPlannerSetup) {
+  return destinations.length > 1 && destinations.some(({ candidate: { item } }) => {
+    const current = setup.equipment[item.slot]
+    return current?.id === item.id &&
+      Boolean(setup.essenceCrafting[item.id] || setup.reforging[item.id] || current.crafts?.length)
+  })
+}
+
+function FocusMatch({ matches }: Readonly<Pick<BrowserResult, 'matches'>>) {
   if (!matches.length) return null
   return (
     <Text size='xs' c='dimmed'>
@@ -630,6 +637,28 @@ function FocusMatch({ matches }: Pick<BrowserResult, 'matches'>) {
       {matches.map(({ name, position, text }) => `#${position.toString()} ${name} ${text}`).join(' · ')}
     </Text>
   )
+}
+
+function CandidateRecipes({ candidate, query, bonusType, exact }: Readonly<{
+  candidate: GearPlannerCandidate
+  query: string
+  bonusType: string | null
+  exact: boolean
+}>) {
+  const { item, effects } = candidate
+  if ((!query && !bonusType) || !(item.essenceCrafting || item.slaveLordsBase)) return null
+  const recipes = [...new Set(effects.flatMap(effect =>
+    effect.craft && matchesGearEffect(effect, query, bonusType, exact) ? [effect.craft] : []
+  ))]
+  if (recipes.length > 1 && item.slaveLordsBase) {
+    return (
+      <details>
+        <Text component='summary' size='xs'>{recipes.length} matching upgrades</Text>
+        {recipes.map(recipe => <Text key={recipe} size='xs'>{recipe}</Text>)}
+      </details>
+    )
+  }
+  return recipes.map(recipe => <Text key={recipe} size='xs'>Craftable {recipe}</Text>)
 }
 
 const ItemBrowser = ({
@@ -735,24 +764,22 @@ const ItemBrowser = ({
     [eligibleCandidates, equipment, finding, hideFilledSlots]
   )
   const filtered = useMemo(
-    () =>
-      catalog === 'Filigrees'
-        ? []
-        : filterGearPlannerCandidates(
-            filterSlot ? availableCandidates.filter(({ item }) => item.slot === filterSlot) : availableCandidates,
-            {
-              search,
-              minimumLevel,
-              maximumLevel,
-              type,
-              setName,
-              bonusType,
-              exactEffect,
-              inventory,
-              ownedOnly,
-              isConflicting: showConflicts ? undefined : comparison.isConflicting
-            }
-          ),
+    () => {
+      if (catalog === 'Filigrees') return []
+      const inSlot = filterSlot ? availableCandidates.filter(({ item }) => item.slot === filterSlot) : availableCandidates
+      return filterGearPlannerCandidates(inSlot, {
+        search,
+        minimumLevel,
+        maximumLevel,
+        type,
+        setName,
+        bonusType,
+        exactEffect,
+        inventory,
+        ownedOnly,
+        isConflicting: showConflicts ? undefined : comparison.isConflicting
+      })
+    },
     [
       availableCandidates,
       filterSlot,
@@ -921,6 +948,7 @@ const ItemBrowser = ({
     equip(targetSlot, item, augments)
   }
 
+  const itemCount = rows.length === 1 ? '1 item' : `${String(rows.length)} items`
   return (
     <Stack gap='md' p='md' data-testid='gear-item-browser'>
       {finding && (
@@ -983,7 +1011,7 @@ const ItemBrowser = ({
           )}
           <Group gap='xs'>
             <Text aria-live='polite' c='dimmed' size='sm'>
-              {ranking ? 'Ranking gear by Focus Stats…' : rows.length === 1 ? '1 item' : `${String(rows.length)} items`}
+              {ranking ? 'Ranking gear by Focus Stats…' : itemCount}
             </Text>
             <RevealFilteredResults
               count={hiddenCount}
@@ -1122,35 +1150,15 @@ const ItemBrowser = ({
           <ul className={classes.results} data-finder={finding || undefined}>
             {rows.slice(0, visibleCount).map(([rowKey, destinations]) => {
               const { candidate } = destinations[0]
-              const { item, sets: itemSets, effects, craftGroups } = candidate
+              const { item, sets: itemSets, craftGroups } = candidate
               const hasDestinations = destinationKeys?.has(item) ?? false
               const incumbent = equipment[item.slot]
               const equipped = incumbent?.id === item.id
               const essence = equipped ? essenceCrafting[item.id] : undefined
-              const slotSpecificDetails =
-                destinations.length > 1 &&
-                destinations.some(({ candidate: { item: option } }) => {
-                  const current = equipment[option.slot]
-                  return (
-                    current?.id === option.id &&
-                    Boolean(essenceCrafting[option.id] || setup.reforging[option.id] || current.crafts?.length)
-                  )
-                })
+              const slotSpecificDetails = hasDestinationCrafts(destinations, setup)
               const setSources = craftGroups
                 .filter((group) => !setName || group.sets.includes(setName))
                 .map((group) => group.label)
-              const matchingRecipes =
-                (effectQuery || bonusType) && (item.essenceCrafting || item.slaveLordsBase)
-                  ? [
-                      ...new Set(
-                        effects.flatMap((effect) =>
-                          effect.craft && matchesGearEffect(effect, effectQuery, bonusType, exactEffect)
-                            ? [effect.craft]
-                            : []
-                        )
-                      )
-                    ]
-                  : []
               const collapsed = collapsedSheets.has(rowKey)
               const sheetId = `candidate-enchantments-${encodeURIComponent(item.id)}`
               const toggleLabel = `${collapsed ? 'Expand' : 'Collapse'} enchantments for ${item.source.name}${hasDestinations ? '' : ' in ' + item.slot}`
@@ -1193,24 +1201,7 @@ const ItemBrowser = ({
                           onOpen={openSet}
                         />
                       )}
-                      {matchingRecipes.length > 1 && item.slaveLordsBase ? (
-                        <details>
-                          <Text component='summary' size='xs'>
-                            {matchingRecipes.length} matching upgrades
-                          </Text>
-                          {matchingRecipes.map((recipe) => (
-                            <Text key={recipe} size='xs'>
-                              {recipe}
-                            </Text>
-                          ))}
-                        </details>
-                      ) : (
-                        matchingRecipes.map((recipe) => (
-                          <Text key={recipe} size='xs'>
-                            Craftable {recipe}
-                          </Text>
-                        ))
-                      )}
+                      <CandidateRecipes candidate={candidate} query={effectQuery} bonusType={bonusType} exact={exactEffect} />
                       <TroveOwnership name={item} />
                     </Stack>
                     {Boolean(item.source.enchantments?.length) && (
@@ -1240,9 +1231,8 @@ const ItemBrowser = ({
                       </Tooltip>
                     )}
                   </div>
-                  <div
+                  <fieldset
                     className={classes.equipDestinations}
-                    role='group'
                     aria-label={`Equip options for ${item.source.name}`}
                   >
                     {destinations
@@ -1252,6 +1242,7 @@ const ItemBrowser = ({
                         const current = equipment[slotItem.slot]
                         const alreadyEquipped = current?.id === slotItem.id
                         const membership = incumbentSetLabel(memberships, current, setName)
+                        const slotSuffix = finding ? ' in ' + slotItem.slot : ''
                         const equipLabel = hasDestinations ? 'Equip to ' + slotItem.slot : 'Equip'
                         return (
                           <Stack key={slotItem.slot} role='group' aria-label={slotItem.slot} gap={4} align='flex-start'>
@@ -1262,7 +1253,7 @@ const ItemBrowser = ({
                                 aria-label={
                                   hasDestinations
                                     ? equipLabel + ': ' + slotItem.source.name
-                                    : 'Equip ' + slotItem.source.name + (finding ? ' in ' + slotItem.slot : '')
+                                    : 'Equip ' + slotItem.source.name + slotSuffix
                                 }
                                 onClick={() => {
                                   select(slotItem)
@@ -1314,7 +1305,7 @@ const ItemBrowser = ({
                           </Stack>
                         )
                       })}
-                  </div>
+                  </fieldset>
                   {!slotSpecificDetails && (
                     <CandidateEquipmentDetails
                       item={item}
@@ -1933,7 +1924,10 @@ const GearPlannerWorkspace = () => {
   const { pendingEquipped, clearPendingEquipped } = trove
   const inventory = inventoryForServer(trove.inventory, activeSetup.troveServer)
   const matchingServer = inventory === trove.inventory
-  const setupTrove = matchingServer ? trove : { ...trove, inventory, ownedOnly: false, importedAt: undefined }
+  const setupTrove = useMemo(
+    () => matchingServer ? trove : { ...trove, inventory, ownedOnly: false, importedAt: undefined },
+    [matchingServer, trove, inventory]
+  )
   const appliedTroveRows = useRef<readonly TroveEquippedItem[] | null>(null)
   const [troveReport, setTroveReport] = useState<EquippedImportReport | null>(null)
   const confirmTroveLoadouts = (selected: readonly TroveEquippedItem[], batch: readonly TroveEquippedItem[]) => {

@@ -6,7 +6,7 @@ import {
   type GearPlannerReforgingStageState
 } from '../gearPlanner/reforging'
 import { filigreeSetNames } from '../gearPlanner/filigrees'
-import type { GearPlannerData, GearPlannerSetBonus } from '../gearPlanner/gearPlanner.types'
+import type { GearPlannerData, GearPlannerItem, GearPlannerSetBonus } from '../gearPlanner/gearPlanner.types'
 import { formatGearPlannerSetEffect } from '../gearPlanner/sets'
 import type { GearPlannerStandardSetDefinition } from '../gearPlanner/standardSetDefinitions'
 
@@ -24,12 +24,41 @@ interface ReferenceSet extends GearPlannerStandardSetDefinition {
 
 const normalized = (text: string) => text.toLowerCase().trim()
 
-export function referenceSets(
-  data: Pick<
-    GearPlannerData,
-    'standardSets' | 'filigreeSetDefinitions' | 'items' | 'augments' | 'filigrees' | 'crafting' | 'reforging'
-  >
-) {
+type ReferenceData = Pick<GearPlannerData,
+  'standardSets' | 'filigreeSetDefinitions' | 'items' | 'augments' | 'filigrees' | 'crafting' | 'reforging'>
+
+function addMember(set: ReferenceSet | undefined, key: string, name: string, level: number, source: string) {
+  if (!set) return
+  const member = set.members.get(key)
+  if (member) member.sources.add(source)
+  else set.members.set(key, { name, level, sources: new Set([source]) })
+}
+
+type AddSet = (bonus: GearPlannerSetBonus, method: string) => void
+
+function addHeroismSets(data: ReferenceData, item: GearPlannerItem, add: AddSet) {
+  const heroism = data.crafting.heroism?.items.get(item.source.catalogId ?? 0)
+  for (const recipes of heroism?.stages.values() ?? []) {
+    for (const recipe of recipes) {
+      for (const set of recipe.sets) add(set, 'Attuned to Heroism')
+    }
+  }
+}
+
+function addReforgedSets(data: ReferenceData, item: GearPlannerItem, add: AddSet) {
+  for (const recipe of gearPlannerReforgingRecipesForItem(item, data.reforging)) {
+    const options: GearPlannerReforgingStageState[] =
+      recipe.kind === 'toggle'
+        ? [{ kind: 'active' }]
+        : recipe.choices.map((choice) => ({ kind: 'choice', choiceId: choice.id }))
+    for (const option of options) {
+      const tier = getGearPlannerEffectiveReforgingTier(item, { [recipe.stage]: option }, data.reforging)
+      for (const bonus of tier?.record.source.setBonus ?? []) add(bonus, gearPlannerReforgingStageLabel[recipe.stage])
+    }
+  }
+}
+
+export function referenceSets(data: ReferenceData) {
   const gear = [...(data.standardSets ?? [])].map(([id, set]): ReferenceSet => ({
     ...set,
     key: 'gear:' + String(id),
@@ -46,13 +75,6 @@ export function referenceSets(
   const gearByKey = new Map(gear.map((set) => [set.key, set]))
   const filigreeByName = new Map(filigreeSets.map((set) => [normalized(set.name), set]))
 
-  const addMember = (set: ReferenceSet | undefined, key: string, name: string, level: number, source: string) => {
-    if (!set) return
-    const member = set.members.get(key)
-    if (member) member.sources.add(source)
-    else set.members.set(key, { name, level, sources: new Set([source]) })
-  }
-
   const gearSetFor = (bonus: GearPlannerSetBonus) => {
     const exact = gearByKey.get('gear:' + String(bonus.id))
     if (exact) return exact
@@ -61,7 +83,7 @@ export function referenceSets(
   }
 
   const itemNamesById = new Map<number, string>()
-  for (const item of data.items) {
+  function addItem(item: GearPlannerItem) {
     if (item.source.catalogId !== undefined) itemNamesById.set(item.source.catalogId, item.source.name)
     const key = JSON.stringify([item.source.catalogId, item.source.name, item.minimumLevel])
     const { baseSets, craftGroups } = candidateSetDetails(item, data)
@@ -75,23 +97,10 @@ export function referenceSets(
     for (const group of craftGroups) {
       for (const name of group.sets) add({ name }, group.label)
     }
-    const heroism = data.crafting.heroism?.items.get(item.source.catalogId ?? 0)
-    for (const recipes of heroism?.stages.values() ?? []) {
-      for (const recipe of recipes) {
-        for (const set of recipe.sets) add(set, 'Attuned to Heroism')
-      }
-    }
-    for (const recipe of gearPlannerReforgingRecipesForItem(item, data.reforging)) {
-      const options: GearPlannerReforgingStageState[] =
-        recipe.kind === 'toggle'
-          ? [{ kind: 'active' }]
-          : recipe.choices.map((choice) => ({ kind: 'choice', choiceId: choice.id }))
-      for (const option of options) {
-        const tier = getGearPlannerEffectiveReforgingTier(item, { [recipe.stage]: option }, data.reforging)
-        for (const bonus of tier?.record.source.setBonus ?? []) add(bonus, gearPlannerReforgingStageLabel[recipe.stage])
-      }
-    }
+    addHeroismSets(data, item, add)
+    addReforgedSets(data, item, add)
   }
+  data.items.forEach(addItem)
   for (const augment of data.augments) {
     for (const bonus of augment.setBonus ?? []) {
       addMember(

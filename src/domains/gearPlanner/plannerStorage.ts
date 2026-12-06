@@ -1182,6 +1182,12 @@ export const saveGearPlannerState = (
   return writeBrowserSave(storage, serializeGearPlannerState(state), legacySaveImported)
 }
 
+function withSaveLock<T>(commit: () => T) {
+  return globalThis.navigator?.locks
+    ? navigator.locks.request(GEAR_PLANNER_STORAGE_KEY, () => Promise.resolve().then(commit))
+    : commit()
+}
+
 // Apply only edits made in this tab. An overlapping edit stays in memory for backup.
 export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: boolean, storage = browserStorage()) {
   let base = serializeGearPlannerState(initial)
@@ -1229,11 +1235,6 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
     } catch {
       return local
     }
-  }
-  function withSaveLock<T>(commit: () => T) {
-    return globalThis.navigator?.locks
-      ? navigator.locks.request(GEAR_PLANNER_STORAGE_KEY, () => Promise.resolve().then(commit))
-      : commit()
   }
   function save(state: GearPlannerSetupsState) {
     if (!storage) return false

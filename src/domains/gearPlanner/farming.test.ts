@@ -169,7 +169,7 @@ it('assigns both ring copies together regardless of import order or equipped slo
       const inventory = new TroveSnapshot()
       const copies = [['ruby', 'sapphire'], ['ruby']]
       for (const gems of reverseStock ? copies.reverse() : copies)
-        inventory.record('Ruby Ring', 'Shared Bank', '', 1, 'BtA', 1, gems)
+        inventory.record('Ruby Ring', 'Shared Bank', '', 1, 'BtA', 1, { installedAugments: gems })
       const tasks = farmingList(setup, inventory, 'Hero')
       expect(tasks.every(task => task.status === 'Collect')).toBe(true)
       expect(tasks.find(task => task.name === 'Ruby')?.quantity).toBe(2)
@@ -185,7 +185,7 @@ it.each([false, true])('uses loose stock when choosing between installed gems (r
   setup.slottedAugments = { 'First Finger': { 0: gem('Ruby'), 1: gem('Sapphire') } }
   const inventory = new TroveSnapshot()
   for (const name of reverse ? ['Sapphire', 'Ruby'] : ['Ruby', 'Sapphire'])
-    inventory.record('Ruby Ring', 'Shared Bank', '', 1, 'BtA', 1, [name])
+    inventory.record('Ruby Ring', 'Shared Bank', '', 1, 'BtA', 1, { installedAugments: [name] })
   inventory.record('Ruby', 'Shared Bank', '', 1, 'BtA')
   inventory.record('Sapphire', 'Alt (Inventory)', 'Alt', 1, 'BtC')
   const tasks = farmingList(setup, inventory, 'Hero')
@@ -203,8 +203,8 @@ it('reserves a single loose ruby across different host items', () => {
     'First Finger': { 0: gem('Ruby'), 1: gem('Sapphire') }, 'Second Finger': { 0: gem('Ruby') }
   }
   const inv = new TroveSnapshot()
-  for (const name of ['Ruby', 'Sapphire']) inv.record('Ruby Ring', 'Shared Bank', '', 1, 'BtA', 1, [name])
-  inv.record('Other Ring', 'Shared Bank', '', 1, 'BtA', 1, ['Ruby'])
+  for (const name of ['Ruby', 'Sapphire']) inv.record('Ruby Ring', 'Shared Bank', '', 1, 'BtA', 1, { installedAugments: [name] })
+  inv.record('Other Ring', 'Shared Bank', '', 1, 'BtA', 1, { installedAugments: ['Ruby'] })
   inv.record('Ruby', 'Shared Bank', '', 1, 'BtA')
   expect(farmingList(setup, inv, 'Hero').some(task => task.status === 'Farm')).toBe(false)
 })

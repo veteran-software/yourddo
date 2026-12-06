@@ -1,7 +1,14 @@
 import { catalogIdentity } from './troveVariants'
 import { enabledOwners, ownerSlots } from './character'
 import type { GearPlannerSetup } from './setups'
-import { inventoryForServer, legacyTroveCharacter, troveLevelMatch, TroveSnapshot, type TroveHolding, type TroveInventory } from './trove'
+import {
+  inventoryForServer,
+  legacyTroveCharacter,
+  troveLevelMatch,
+  TroveSnapshot,
+  type TroveHolding,
+  type TroveInventory
+} from './trove'
 
 import type { GearPlannerItem, GearPlannerSlot } from './gearPlanner.types'
 
@@ -24,7 +31,14 @@ export interface FarmTask {
 }
 
 export function farmTaskKey(task: FarmTask, character: string) {
-  const parts: unknown[] = [character.trim().toLowerCase(), task.name, task.status, task.group, task.quantity, task.uses]
+  const parts: unknown[] = [
+    character.trim().toLowerCase(),
+    task.name,
+    task.status,
+    task.group,
+    task.quantity,
+    task.uses
+  ]
   if (task.minimumLevel !== undefined) parts.push(task.minimumLevel)
   if (task.variantKey) parts.push(task.variantKey)
   return JSON.stringify(parts)
@@ -65,9 +79,8 @@ function keepBest(states: Map<string, Assignment>, entry: Assignment) {
   if (entry.score > (states.get(key)?.score ?? -1)) states.set(key, entry)
 }
 
-function assignInstalledHosts(hosts: EquippedHost[], inventory: TroveSnapshot, target: string) {
-  const groups = Map.groupBy(hosts.filter(host => host.planned.length), host => host.item.source.name.trim().toLowerCase())
-  const planned = hosts.flatMap(host => host.planned.map(name => name.toLowerCase()))
+function gemDemand(hosts: EquippedHost[], inventory: TroveSnapshot, target: string) {
+  const planned = hosts.flatMap((host) => host.planned.map((name) => name.toLowerCase()))
   const demand = new Map<string, number>()
   for (const gem of planned) demand.set(gem, (demand.get(gem) ?? 0) + 1)
   const covered = new Set<string>()
@@ -88,74 +101,139 @@ function assignInstalledHosts(hosts: EquippedHost[], inventory: TroveSnapshot, t
   // Avoid farming first, then prefer more installed gems, then gear already on the character.
   const gemWeight = hosts.length + 1
   const shortfallWeight = (planned.length + 1) * gemWeight
-  const states = new Map<string, Assignment>()
-  const unassigned: Assignment = { mask: 0, score: 0, remaining: shortages, matches: [] }
+  return { counts: demand, covered, partial, shortages, gemWeight, shortfallWeight }
+}
+
+function installedHostChoices(group: EquippedHost[], holding: TroveHolding, target: string) {
+  const status = troveHoldingAvailability(holding, target)
+  const gems = holding.installedAugments
+  if (!gems?.length || (status !== 'Owned' && status !== 'Collect')) return []
+  return group.flatMap(({ slot, item, planned }, index) => {
+    if (troveLevelMatch(holding, item) !== 'match') return []
+    const matched = matchingGems(gems, planned)
+    const match: HostMatch = { slot, holding, matched, status }
+    return matched.length ? [{ bit: 1 << index, match }] : []
+  })
+}
+
+function assignHolding(
+  states: Map<string, Assignment>,
+  choices: ReturnType<typeof installedHostChoices>,
+  quantity: number,
+  demand: ReturnType<typeof gemDemand>
+) {
+  function assign(prior: Assignment, bit: number, match: HostMatch) {
+    const remaining = [...prior.remaining]
+    let score = prior.score + match.matched.length * demand.gemWeight + Number(match.status === 'Owned')
+    for (const gem of match.matched) {
+      const key = gem.toLowerCase()
+      const index = demand.partial.get(key)
+      if (demand.covered.has(key) || (index !== undefined && !remaining[index])) continue
+      if (index !== undefined) remaining[index]--
+      score += demand.shortfallWeight
+    }
+    keepBest(states, { mask: prior.mask | bit, score, remaining, matches: [...prior.matches, match] })
+  }
+  for (let copy = 0; copy < Math.min(quantity, choices.length); copy++) {
+    // Expand the previous generation only, so each physical copy is used at most once.
+    const previous = states
+    states = new Map(previous)
+    for (const prior of previous.values()) {
+      for (const { bit, match } of choices) {
+        if (!(prior.mask & bit)) assign(prior, bit, match)
+      }
+    }
+  }
+  return states
+}
+
+function finishHostGroup(group: EquippedHost[], states: Map<string, Assignment>, demand: ReturnType<typeof gemDemand>) {
+  // Slots of this item cannot compete for a different item. Only shared gem shortages carry forward.
+  for (const host of group) {
+    for (const gemName of host.planned) {
+      const key = gemName.toLowerCase()
+      demand.counts.set(key, (demand.counts.get(key) ?? 0) - 1)
+    }
+  }
+  const next = new Map<string, Assignment>()
+  for (const candidate of states.values()) {
+    for (const [gem, index] of demand.partial) if (!demand.counts.get(gem)) candidate.remaining[index] = 0
+    keepBest(next, { ...candidate, mask: 0 })
+  }
+  return next
+}
+
+function assignInstalledHosts(hosts: EquippedHost[], inventory: TroveSnapshot, target: string) {
+  const groups = Map.groupBy(
+    hosts.filter((host) => host.planned.length),
+    (host) => host.item.source.name.trim().toLowerCase()
+  )
+  const demand = gemDemand(hosts, inventory, target)
+  let states = new Map<string, Assignment>()
+  const unassigned: Assignment = { mask: 0, score: 0, remaining: demand.shortages, matches: [] }
   keepBest(states, unassigned)
   for (const [name, group] of groups) {
     for (const holding of inventory.holdings.get(name) ?? []) {
-      const status = troveHoldingAvailability(holding, target)
-      if (!holding.installedAugments?.length || (status !== 'Owned' && status !== 'Collect')) continue
-      const choices = group.flatMap(({ slot, item, planned: sockets }, index) => {
-        if (troveLevelMatch(holding, item) !== 'match') return []
-        const matched = matchingGems(holding.installedAugments ?? [], sockets)
-        const match: HostMatch = { slot, holding, matched, status }
-        return matched.length ? [{ bit: 1 << index, match }] : []
-      })
-      for (let copy = 0; copy < Math.min(holding.quantity, choices.length); copy++) {
-        for (const prior of [...states.values()]) {
-          for (const { bit, match } of choices) {
-            if (prior.mask & bit) continue
-            const remaining = [...prior.remaining]
-            let score = prior.score + match.matched.length * gemWeight + Number(status === 'Owned')
-            for (const gem of match.matched) {
-              const key = gem.toLowerCase()
-              const index = partial.get(key)
-              if (covered.has(key) || (index !== undefined && !remaining[index])) continue
-              if (index !== undefined) remaining[index]--
-              score += shortfallWeight
-            }
-            keepBest(states, { mask: prior.mask | bit, score, remaining, matches: [...prior.matches, match] })
-          }
-        }
-      }
+      states = assignHolding(states, installedHostChoices(group, holding, target), holding.quantity, demand)
     }
-    // Slots of this item cannot compete for a different item. Only shared gem shortages carry forward.
-    for (const host of group) {
-      for (const gemName of host.planned) {
-        const key = gemName.toLowerCase()
-        demand.set(key, (demand.get(key) ?? 0) - 1)
-      }
-    }
-    const candidates = [...states.values()]
-    states.clear()
-    for (const candidate of candidates) {
-      for (const [gem, index] of partial) if (!demand.get(gem)) candidate.remaining[index] = 0
-      keepBest(states, { ...candidate, mask: 0 })
-    }
+    states = finishHostGroup(group, states, demand)
   }
   return [...states.values()].reduce((best, entry) => (entry.score > best.score ? entry : best), unassigned).matches
 }
 
-function equippedNeeds(setup: GearPlannerSetup, inventory: TroveInventory, target: string) {
-  const hosts = enabledOwners(setup.character.classes).flatMap((owner) =>
+function equippedHosts(setup: GearPlannerSetup) {
+  return enabledOwners(setup.character.classes).flatMap((owner) =>
     ownerSlots[owner].flatMap((slot) => {
       const item = setup.equipment[slot]
       const planned = item ? Object.values(setup.slottedAugments[item.id] ?? {}).map((augment) => augment.name) : []
       return item ? [{ slot, item, planned }] : []
     })
   )
+}
+
+function installedGemTask(
+  host: HostMatch | undefined,
+  name: string,
+  item: GearPlannerItem,
+  use: string
+): FarmTask | undefined {
+  const index = host?.matched.indexOf(name) ?? -1
+  if (!host || index < 0) return
+  host.matched.splice(index, 1)
+  return {
+    name,
+    group: host.holding.location,
+    quantity: 1,
+    uses: [use],
+    status: host.status,
+    notes: ['Installed in ' + item.source.name]
+  }
+}
+
+function taskVariant(item?: GearPlannerItem) {
+  return {
+    variantKey: item?.sameLevelVariants && catalogIdentity(item),
+    minimumLevel: item?.hasLevelVariants ? item.minimumLevel : undefined
+  }
+}
+
+function equippedNeeds(setup: GearPlannerSetup, inventory: TroveInventory, target: string) {
+  const hosts = equippedHosts(setup)
   const matches = new Map<GearPlannerSlot, HostMatch>()
   const used = new Map<TroveHolding, number>()
-  if (inventory instanceof TroveSnapshot) {
-    for (const match of assignInstalledHosts(hosts, inventory, target)) {
-      matches.set(match.slot, match)
-      used.set(match.holding, (used.get(match.holding) ?? 0) + 1)
-    }
+  const assignments = inventory instanceof TroveSnapshot ? assignInstalledHosts(hosts, inventory, target) : []
+  for (const match of assignments) {
+    matches.set(match.slot, match)
+    used.set(match.holding, (used.get(match.holding) ?? 0) + 1)
   }
   const installed: FarmTask[] = []
   const needs = new Map<string, Need>()
   function add(name: string, use: string, filigree = false, item?: GearPlannerItem) {
-    const key = JSON.stringify([name.trim().toLowerCase(), item?.minimumLevel, item?.sameLevelVariants && catalogIdentity(item)])
+    const key = JSON.stringify([
+      name.trim().toLowerCase(),
+      item?.minimumLevel,
+      item?.sameLevelVariants && catalogIdentity(item)
+    ])
     const existing = needs.get(key)
     if (existing) {
       existing.uses.push(use)
@@ -168,8 +246,7 @@ function equippedNeeds(setup: GearPlannerSetup, inventory: TroveInventory, targe
     if (host)
       installed.push({
         name: item.source.name,
-        variantKey: item.sameLevelVariants && catalogIdentity(item),
-        minimumLevel: item.hasLevelVariants ? item.minimumLevel : undefined,
+        ...taskVariant(item),
         status: host.status,
         group: host.holding.location,
         quantity: 1,
@@ -179,24 +256,54 @@ function equippedNeeds(setup: GearPlannerSetup, inventory: TroveInventory, targe
     else add(item.source.name, slot, false, item)
     const use = slot + ' · Augment'
     for (const name of planned) {
-      const index = host?.matched.indexOf(name) ?? -1
-      if (!host || index < 0) add(name, use)
-      else {
-        host.matched.splice(index, 1)
-        const group = host.holding.location
-        installed.push({
-          name,
-          group,
-          quantity: 1,
-          uses: [use],
-          status: host.status,
-          notes: ['Installed in ' + item.source.name]
-        })
-      }
+      const task = installedGemTask(host, name, item, use)
+      if (task) installed.push(task)
+      else add(name, use)
     }
     for (const fil of Object.values(setup.slottedFiligrees[item.id] ?? {})) add(fil.name, slot + ' · Filigree', true)
   }
   return { needs, installed, used }
+}
+
+function pooledVariantTasks(missing: FarmTask[], allocate: (uses: string[]) => FarmTask[]) {
+  if (!missing.length) return []
+  const versions = missing.flatMap((task) =>
+    task.uses.map((slot) => (task.minimumLevel === undefined ? slot : slot + ' (ML ' + String(task.minimumLevel) + ')'))
+  )
+  const pooled = allocate(versions)
+  const single = missing.length === 1 ? missing[0] : undefined
+  const variants = missing.map((task) => task.variantKey)
+  const variantKey = variants.some(Boolean) ? JSON.stringify(variants) : undefined
+  for (const task of pooled) {
+    task.variantKey = single ? single.variantKey : variantKey
+    task.minimumLevel = single?.minimumLevel
+    task.uses = single?.uses ?? versions
+    if (task.status === 'Farm') task.notes.push(...new Set(missing.flatMap((entry) => entry.notes)))
+  }
+  return pooled
+}
+
+function farmingTasksForGroup(
+  name: string,
+  group: Need[],
+  inventory: TroveInventory,
+  target: string,
+  used: Map<TroveHolding, number>
+) {
+  const holdings = inventory instanceof TroveSnapshot ? inventory.holdings.get(name) : undefined
+  const unknown = holdings?.filter((h) => group.every((need) => troveLevelMatch(h, need.item) === 'unknown'))
+  const allocate = (need: Need, stock: TroveHolding[] | undefined) =>
+    farmingTasks(name, need, inventory, target, used, stock)
+  if (group.length < 2 || !unknown?.some((h) => troveHoldingAvailability(h, target) !== 'bound'))
+    return group.flatMap((need) => allocate(need, holdings))
+  // Match known versions first, then share the unverified stock among all remaining needs.
+  const known = holdings?.filter((h) => !unknown.includes(h))
+  const exact = group.flatMap((need) => allocate(need, known))
+  const missing = exact.filter((task) => task.status === 'Farm')
+  return [
+    ...exact.filter((task) => task.status !== 'Farm'),
+    ...pooledVariantTasks(missing, (uses) => allocate({ ...group[0], uses }, unknown))
+  ]
 }
 
 export function farmingList(
@@ -211,34 +318,7 @@ export function farmingList(
   const { needs, installed, used } = equippedNeeds(setup, inventory, target)
   const byName = Map.groupBy(needs.values(), (need) => need.name.trim().toLowerCase())
   for (const [name, group] of byName) {
-    if (names && !names.has(name)) continue
-    const holdings = inventory instanceof TroveSnapshot ? inventory.holdings.get(name) : undefined
-    const unknown = holdings?.filter(h => group.every(need => troveLevelMatch(h, need.item) === 'unknown'))
-    if (
-      group.length < 2 ||
-      !unknown?.some((h) => troveHoldingAvailability(h, target) !== 'bound')
-    ) {
-      for (const need of group) tasks.push(...farmingTasks(name, need, inventory, target, used, holdings))
-      continue
-    }
-    // Match known versions first, then share the unverified stock among all remaining needs.
-    const known = holdings?.filter(h => !unknown.includes(h))
-    const exact = group.flatMap((need) => farmingTasks(name, need, inventory, target, used, known))
-    tasks.push(...exact.filter((task) => task.status !== 'Farm'))
-    const missing = exact.filter((task) => task.status === 'Farm')
-    if (!missing.length) continue
-    const versions = missing.flatMap((task) =>
-      task.uses.map((slot) => task.minimumLevel === undefined ? slot : slot + ' (ML ' + String(task.minimumLevel) + ')')
-    )
-    const pooled = farmingTasks(name, { ...group[0], uses: versions }, inventory, target, used, unknown)
-    const variants = missing.map(task => task.variantKey)
-    for (const task of pooled) {
-      task.variantKey = missing.length === 1 ? variants[0] : variants.some(Boolean) ? JSON.stringify(variants) : undefined
-      task.minimumLevel = missing.length === 1 ? missing[0].minimumLevel : undefined
-      task.uses = missing.length === 1 ? missing[0].uses : versions
-      if (task.status === 'Farm') task.notes.push(...new Set(missing.flatMap((entry) => entry.notes)))
-    }
-    tasks.push(...pooled)
+    if (!names || names.has(name)) tasks.push(...farmingTasksForGroup(name, group, inventory, target, used))
   }
   for (const task of installed) {
     if (names && !names.has(task.name.toLowerCase())) continue
@@ -257,6 +337,21 @@ export function farmingList(
     } else tasks.push(task)
   }
   return tasks
+}
+
+function matchingStock(copies: readonly TroveHolding[], need: Need, target: string) {
+  return copies.flatMap((h) => {
+    const level = troveLevelMatch(h, need.item)
+    if (level === 'different') return []
+    const status = troveHoldingAvailability(h, target)
+    return [{ h, level, status: level === 'unknown' && status !== 'bound' ? 'Check' : status } as const]
+  })
+}
+
+function verificationNotes(need: Need, level: ReturnType<typeof troveLevelMatch>, status: FarmStatus) {
+  if (level === 'unknown')
+    return [need.item?.sameLevelVariants ? 'Verify the item version in Trove.' : 'Verify the minimum level in Trove.']
+  return status === 'Check' ? ['Verify owner or binding in Trove.'] : []
 }
 
 function farmingTasks(
@@ -279,8 +374,7 @@ function farmingTasks(
     } else
       tasks.push({
         name: need.name,
-        variantKey: need.item?.sameLevelVariants && catalogIdentity(need.item),
-        minimumLevel: need.item?.hasLevelVariants ? need.item.minimumLevel : undefined,
+        ...taskVariant(need.item),
         uses,
         status,
         group,
@@ -301,12 +395,7 @@ function farmingTasks(
     }))
   const blocked: string[] = []
   function allocateStock(copies: readonly TroveHolding[]) {
-    const available = copies.flatMap((h) => {
-      const level = troveLevelMatch(h, need.item)
-      if (level === 'different') return []
-      const status = troveHoldingAvailability(h, target)
-      return [{ h, level, status: level === 'unknown' && status !== 'bound' ? 'Check' : status }]
-    })
+    const available = matchingStock(copies, need, target)
     for (const status of ['Owned', 'Collect', 'Check', 'bound'] as const) {
       for (const { h, status: kind, level } of available) {
         const quantity = h.quantity - (used.get(h) ?? 0)
@@ -317,16 +406,7 @@ function farmingTasks(
         }
         const allocated = Math.min(remaining, quantity)
         used.set(h, (used.get(h) ?? 0) + allocated)
-        task(
-          status,
-          h.location || 'Location unavailable',
-          allocated,
-          level === 'unknown'
-            ? [need.item?.sameLevelVariants ? 'Verify the item version in Trove.' : 'Verify the minimum level in Trove.']
-            : status === 'Check'
-              ? ['Verify owner or binding in Trove.']
-              : []
-        )
+        task(status, h.location || 'Location unavailable', allocated, verificationNotes(need, level, status))
       }
     }
   }

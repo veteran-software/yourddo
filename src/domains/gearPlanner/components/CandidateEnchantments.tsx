@@ -16,7 +16,9 @@ interface Props {
 function comparisonNote(comparison: Props['comparison'], item: GearPlannerItem, effect: GearPlannerEffect) {
   const result = comparison.compareEffect(item, effect)
   if (!result?.isConflict) return { note: '', upgrade: false }
-  const status = result.isUpgrade ? 'Upgrade from' : result.isOverpowered ? 'Below equipped' : 'Matches equipped'
+  let status = 'Matches equipped'
+  if (result.isUpgrade) status = 'Upgrade from'
+  else if (result.isOverpowered) status = 'Below equipped'
   return { note: [status, result.currentModifier].filter((part) => part != null).join(' '), upgrade: result.isUpgrade }
 }
 

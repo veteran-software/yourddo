@@ -39,8 +39,7 @@ export class TroveSnapshot extends Map<string, string[]> {
     quantity: number,
     binding: unknown,
     minimumLevel?: number,
-    installedAugments?: string[],
-    effectNames?: string[]
+    { installedAugments, effectNames }: Pick<TroveHolding, 'installedAugments' | 'effectNames'> = {}
   ) {
     const key = itemKey(name)
     addTroveOwner(this, key, location)

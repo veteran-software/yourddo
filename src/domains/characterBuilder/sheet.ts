@@ -476,7 +476,7 @@ export function featChoiceDetails(data: Catalog) {
       const byEffect = Map.groupBy(group, (f) => (group.length > 1 ? shortFeatEffect(f.description) : ''))
       for (const [effect, matches] of byEffect) {
         matches
-          .sort((a, b) => a.id - b.id)
+          .toSorted((a, b) => a.id - b.id)
           .forEach((feat, i) => {
             const option = matches.length > 1 ? 'Option ' + String(i + 1) : ''
             labels.set(feat.id, [requirement, effect, option].filter(Boolean).join(' · '))
@@ -897,6 +897,13 @@ function hasAutomaticRoster(cls: Class | undefined, classLevel: number) {
   return (cls?.id === 1879048301 || cls?.baseClassId === 1879048301) && [5, 9, 14].includes(classLevel)
 }
 
+function classFeatOptions(ctx: LevelContext) {
+  const roster = ctx.trained ? (ctx.row?.featOptions?.map((f) => f.id) ?? []) : []
+  if (!hasAutomaticRoster(ctx.cls, ctx.classLevel)) return roster
+  grantAutomaticRoster(roster, ctx)
+  return []
+}
+
 function featAwards(ctx: LevelContext) {
   const { s, cls, classLevel, race, iconic, trained, row } = ctx
   // Common level awards follow the DDO manual and U29/U69 progression; see the package gap report.
@@ -909,10 +916,7 @@ function featAwards(ctx: LevelContext) {
   }
   if (trained && (row?.awardsBonusFeat || row?.awardsCombatFeat || (cls?.id === 1879098842 && classLevel === 1)))
     remaining.Class = 1
-  const roster = trained ? (row?.featOptions?.map((f) => f.id) ?? []) : []
-  const automaticRoster = hasAutomaticRoster(cls, classLevel)
-  if (automaticRoster) grantAutomaticRoster(roster, ctx)
-  const classOptions = automaticRoster ? [] : roster
+  const classOptions = classFeatOptions(ctx)
   const racialOptions = s.level === 1 ? (race?.racialFeatOptions?.map((f) => f.id) ?? []) : []
   // Update 74 gives Dark Bargainers one Dark Gift at character creation, in addition to their Warlock pact.
   if (s.level === 1 && iconic?.id === 1879297150 && race?.iconicClassId === iconic.id) remaining['Racial choice'] = 1
@@ -1084,6 +1088,13 @@ function toggleStance(d: Extract<Decision, { kind: 'toggle' }>, s: Sheet, data: 
   } else s.active.delete(d.id)
 }
 
+function trainAbilityTome(d: Extract<Decision, { kind: 'tome' }>, s: Sheet, ownedTomes: Record<string, number>) {
+  if (d.bonus > maxAbilityTome) return 'Ability tomes are capped at +8'
+  if (d.bonus < ownedTomes[d.ability]) return 'Tome bonus is below the existing inherent bonus'
+  ownedTomes[d.ability] = d.bonus
+  if (s.level > 1) applyAbilityTomes(s, ownedTomes)
+}
+
 function applyDecision(
   d: Decision,
   ctx: LevelContext,
@@ -1093,13 +1104,8 @@ function applyDecision(
 ): string | undefined {
   const { s, data } = ctx
   switch (d.kind) {
-    case 'tome': {
-      if (d.bonus > maxAbilityTome) return 'Ability tomes are capped at +8'
-      if (d.bonus < ownedTomes[d.ability]) return 'Tome bonus is below the existing inherent bonus'
-      ownedTomes[d.ability] = d.bonus
-      if (s.level > 1) applyAbilityTomes(s, ownedTomes)
-      return
-    }
+    case 'tome':
+      return trainAbilityTome(d, s, ownedTomes)
     case 'ability': {
       if (trainedCharacterLevel(s) !== s.level)
         return s.level > 20 ? 'Complete 20 heroic class levels first' : 'Train the missing class levels first'

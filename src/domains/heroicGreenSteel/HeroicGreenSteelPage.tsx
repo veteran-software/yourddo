@@ -395,6 +395,7 @@ const HeroicGreenSteelPage = () => {
     setTier3State({ status: 'loading' })
     setTier3Attempt((value) => value + 1)
   }
+  const hasBaseForTier = (status: LoadState<unknown>['status']) => Boolean(baseItem) || (Boolean(permalink) && status === 'error')
   const renderAltars = () => {
     if (initialState.status === 'loading') return <Loading>Loading Heroic Green Steel base options…</Loading>
     if (initialState.status === 'error')
@@ -468,7 +469,7 @@ const HeroicGreenSteelPage = () => {
             <Grid gap='md'>
               <Grid.Col span={{ base: 12, md: 5 }}>
                 <TierAvailability
-                  hasBase={Boolean(baseItem) || (Boolean(permalink) && tier2State.status === 'error')}
+                  hasBase={hasBaseForTier(tier2State.status)}
                   state={tier2State}
                   prerequisite={tier3State}
                   loading='Loading available spells…'
@@ -544,7 +545,7 @@ const HeroicGreenSteelPage = () => {
                   {altarLabels.tier2}
                 </Title>
                 <TierAvailability
-                  hasBase={Boolean(baseItem) || (Boolean(permalink) && tier2State.status === 'error')}
+                  hasBase={hasBaseForTier(tier2State.status)}
                   state={tier2State}
                   prerequisite={tier3State}
                   loading='Loading Tier 2 upgrades and spells…'
@@ -581,7 +582,7 @@ const HeroicGreenSteelPage = () => {
                   {altarLabels.tier3}
                 </Title>
                 <TierAvailability
-                  hasBase={Boolean(baseItem) || (Boolean(permalink) && tier3State.status === 'error')}
+                  hasBase={hasBaseForTier(tier3State.status)}
                   state={tier3State}
                   prerequisite={tier2State}
                   loading='Loading Tier 3 upgrades…'

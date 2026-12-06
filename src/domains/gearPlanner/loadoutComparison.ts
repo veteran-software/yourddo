@@ -225,22 +225,27 @@ function addCraftedAttributes(
   }
 }
 
+function itemComparisonDetails(record: GearPlannerItem) {
+  return [
+    ...(record.source.enchantments ?? []).map(formatGearPlannerSetEffect),
+    ...(record.source.setBonus ?? []).map(set => set.name),
+    ...(record.source.augments ?? []).map(slot => slot.augmentType + ' slot'),
+    record.source.type, record.source.material
+  ]
+}
+
 function comparisonItemText(value: Value | undefined, other: Value | undefined, fallback: string) {
   const item = value?.item
   const peer = other?.item
   if (!item || !peer || item.id === peer.id || value.text !== other.text) return value?.text ?? '—'
   if (item.minimumLevel !== peer.minimumLevel) return value.text + ' (ML ' + String(item.minimumLevel) + ')'
-  function details(record: GearPlannerItem) {
-    return [
-      ...(record.source.enchantments ?? []).map(formatGearPlannerSetEffect),
-      ...(record.source.setBonus ?? []).map(set => set.name),
-      ...(record.source.augments ?? []).map(slot => slot.augmentType + ' slot'),
-      record.source.type, record.source.material
-    ]
-  }
-  const shared = new Set(details(peer))
-  const detail = details(item).find(entry => entry && !shared.has(entry))
+  const shared = new Set(itemComparisonDetails(peer))
+  const detail = itemComparisonDetails(item).find(entry => entry && !shared.has(entry))
   return value.text + ' · ' + (detail ?? fallback)
+}
+
+function comparableAmounts(a?: Value, b?: Value) {
+  return (!a || a.amount != null) && (!b || b.amount != null) && (!a || !b || a.unit === b.unit)
 }
 
 export function comparisonRows(before: Entries, after: Entries) {
@@ -256,12 +261,7 @@ export function comparisonRows(before: Entries, after: Entries) {
       let direction = changed ? 'changed' : 'same'
       if (!a) direction = 'gain'
       else if (!b) direction = 'loss'
-      if (
-        changed &&
-        (a == null || a.amount != null) &&
-        (b == null || b.amount != null) &&
-        (!a || !b || a.unit === b.unit)
-      ) {
+      if (changed && comparableAmounts(a, b)) {
         const difference = displayedGain(a, b)
         delta = formatAmount(difference, b?.unit ?? a?.unit, true)
         if (difference > 0) direction = 'gain'

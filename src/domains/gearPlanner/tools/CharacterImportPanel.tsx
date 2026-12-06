@@ -29,6 +29,37 @@ function importLevel(build: Build) {
   return Math.max(build.iconicId === null ? 0 : 1, lastPlannedLevel(build))
 }
 
+function ImportIssues({ snapshot }: Readonly<{ snapshot: ImportedCharacter }>) {
+  if (!snapshot.skipped) return null
+  return (
+    <Alert
+      color='orange'
+      variant='light'
+      role='region'
+      title={String(snapshot.skipped) + (snapshot.skipped === 1 ? ' validation issue' : ' validation issues')}
+    >
+      {snapshot.issues ? (
+        <List size='sm' spacing='xs'>
+          {keyedEntries(snapshot.issues).map(({ value: issue, key }) => (
+            <List.Item key={key}>
+              <Text component='span' fw={600}>
+                Level {issue.level}
+                {issue.selection && ' · ' + issue.selection}
+              </Text>
+              <Text size='sm'>{issue.reason}</Text>
+            </List.Item>
+          ))}
+        </List>
+      ) : (
+        <Text size='sm'>
+          This snapshot saved only the count. Choose <strong>Refresh or change build</strong> to see the
+          current issues.
+        </Text>
+      )}
+    </Alert>
+  )
+}
+
 export default function CharacterImportPanel({ snapshot, aliases, onChange }: Readonly<Props>) {
   const [opened, setOpened] = useState(false)
   const [choices, setChoices] = useState<ReturnType<typeof savedCharacters>>([])
@@ -121,33 +152,7 @@ export default function CharacterImportPanel({ snapshot, aliases, onChange }: Re
                 ? 'View combined totals and their sources in Enchantments.'
                 : 'Refresh this build to include class spell points, Ki and armor calculations.'}
             </Text>
-            {snapshot.skipped > 0 && (
-              <Alert
-                color='orange'
-                variant='light'
-                role='region'
-                title={String(snapshot.skipped) + (snapshot.skipped === 1 ? ' validation issue' : ' validation issues')}
-              >
-                {snapshot.issues ? (
-                  <List size='sm' spacing='xs'>
-                    {keyedEntries(snapshot.issues).map(({ value: issue, key }) => (
-                      <List.Item key={key}>
-                        <Text component='span' fw={600}>
-                          Level {issue.level}
-                          {issue.selection && ' · ' + issue.selection}
-                        </Text>
-                        <Text size='sm'>{issue.reason}</Text>
-                      </List.Item>
-                    ))}
-                  </List>
-                ) : (
-                  <Text size='sm'>
-                    This snapshot saved only the count. Choose <strong>Refresh or change build</strong> to see the
-                    current issues.
-                  </Text>
-                )}
-              </Alert>
-            )}
+            <ImportIssues snapshot={snapshot} />
           </>
         ) : (
           <Text size='sm' c='dimmed'>

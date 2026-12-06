@@ -233,7 +233,8 @@ function classGrantsNoShields(settings: CharacterSettings, key: ProficiencyKey) 
 
 export function selectedProficiencies(settings: CharacterSettings, key: ProficiencyKey, available: string[]) {
   if (settings.disabledProficiencies?.includes(key)) return []
-  return settings[key].length ? available.filter((type) => settings[key].includes(type)) : classGrantsNoShields(settings, key) ? [] : available
+  if (settings[key].length) return available.filter((type) => settings[key].includes(type))
+  return classGrantsNoShields(settings, key) ? [] : available
 }
 
 export function updateProficiencyGroup(

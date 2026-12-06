@@ -135,28 +135,27 @@ const SagaTrackerPage = () => {
               }
             : undefined
         )
-        if (saved) {
-          let persisted = progress.questDoneAt
-          for (const [id, stored] of conflicts) {
-            persisted = toggleQuest(persisted, id, stored !== undefined, stored ?? 0)
-            setQuestDoneAt((current) =>
-              current[id] === progress.questDoneAt[id]
-                ? toggleQuest(current, id, stored !== undefined, stored ?? 0)
-                : current
-            )
-          }
-          for (const [id, { status, cutoff }] of runConflicts) {
-            if (!active) continue
-            setSagaStatus((current) => ({ ...current, [id]: status }))
-            setTurnedInAt((current) => toggleQuest(current, id, cutoff !== undefined, cutoff ?? 0))
-          }
-          if (runConflicts.size)
-            setFeedback({ color: 'yellow', message: 'The saga run changed in another tab. The newer run was kept.' })
-          else if (conflicts.size)
-            setFeedback({ color: 'yellow', message: 'Quest progress changed in another tab. The newer edit was kept.' })
-          lastSaved.current = conflicts.size ? { ...progress, questDoneAt: persisted } : progress
-        }
         if (active) setStorageWarning(!saved)
+        if (!saved) return
+        let persisted = progress.questDoneAt
+        for (const [id, stored] of conflicts) {
+          persisted = toggleQuest(persisted, id, stored !== undefined, stored ?? 0)
+          setQuestDoneAt((current) =>
+            current[id] === progress.questDoneAt[id]
+              ? toggleQuest(current, id, stored !== undefined, stored ?? 0)
+              : current
+          )
+        }
+        for (const [id, { status, cutoff }] of runConflicts) {
+          if (!active) continue
+          setSagaStatus((current) => ({ ...current, [id]: status }))
+          setTurnedInAt((current) => toggleQuest(current, id, cutoff !== undefined, cutoff ?? 0))
+        }
+        if (runConflicts.size)
+          setFeedback({ color: 'yellow', message: 'The saga run changed in another tab. The newer run was kept.' })
+        else if (conflicts.size)
+          setFeedback({ color: 'yellow', message: 'Quest progress changed in another tab. The newer edit was kept.' })
+        lastSaved.current = conflicts.size ? { ...progress, questDoneAt: persisted } : progress
       })
       .catch(() => {
         if (active) setStorageWarning(true)

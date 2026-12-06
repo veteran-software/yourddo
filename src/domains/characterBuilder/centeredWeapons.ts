@@ -1,6 +1,6 @@
 import type { GearPlannerSourceItem } from '../gearPlanner/gearPlanner.types'
 
-const monkWeapons = ['Handwraps', 'Kama', 'Quarterstaff', 'Shuriken', 'Unarmed']
+const monkWeapons = new Set(['Handwraps', 'Kama', 'Quarterstaff', 'Shuriken', 'Unarmed'])
 const training = new Map<number, string[]>([
   [1879110234, ['Short Bow', 'Long Bow']], // Zen Archery
   [1879088344, ['Long Sword']], // Whirling Steel Strike
@@ -26,9 +26,15 @@ const focusWeapons = new Map<number, string[]>([
 
 export function trainedCenteringWeapons(has: (id: number) => boolean, dwarf: boolean) {
   const types = new Set<string>()
-  for (const [id, weapons] of training) if (has(id)) for (const type of weapons) types.add(type)
+  function addTrained(groups: ReadonlyMap<number, string[]>) {
+    for (const [id, weapons] of groups) {
+      if (!has(id)) continue
+      for (const type of weapons) types.add(type)
+    }
+  }
+  addTrained(training)
   if (has(1879177591)) {
-    for (const [id, weapons] of focusWeapons) if (has(id)) for (const type of weapons) types.add(type)
+    addTrained(focusWeapons)
     if (has(1879177081) && (dwarf || has(1879177089))) types.add('Dwarven War Axe')
     if (has(1879177079) && has(1879177089)) {
       types.add('Bastard Sword')
@@ -39,6 +45,6 @@ export function trainedCenteringWeapons(has: (id: number) => boolean, dwarf: boo
 }
 
 export function weaponAllowsCentering(item?: Pick<GearPlannerSourceItem, 'type' | 'enchantments'>, trained?: readonly string[]) {
-  return !item || monkWeapons.includes(item.type ?? '') || !!trained?.includes(item.type ?? '') ||
+  return !item || monkWeapons.has(item.type ?? '') || !!trained?.includes(item.type ?? '') ||
     !!item.enchantments?.some(e => e.name.toLowerCase() === 'ki weapon')
 }

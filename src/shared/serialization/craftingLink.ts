@@ -1,5 +1,5 @@
 export function encodeCraftingChoices(base: number, recipes: readonly number[]) {
-  return '1.' + btoa([base, ...recipes].join(',')).replace(/=+$/, '')
+  return '1.' + btoa([base, ...recipes].join(',')).replace(/={1,2}$/, '')
 }
 
 export function decodeCraftingChoices(token: string) {

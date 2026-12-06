@@ -60,16 +60,16 @@ function reconcile(base: Library, local: Library, stored: Library) {
   let nextId = Math.max(local.nextId, stored.nextId)
   let active = local.active
   let message = ''
-  for (const { id, build } of local.characters) {
+  function applyLocalEdit({ id, build }: Saved) {
     const before = original.get(id)
     original.delete(id)
-    if (same(before, build)) continue
+    if (same(before, build)) return
     const remote = characters.get(id)
     if (sameGeneration && before && remote) {
       const merged = mergeBuild(before, build, remote.build)
       if (merged) {
         characters.set(id, { id, build: merged })
-        continue
+        return
       }
     }
     // Another tab may have edited, deleted, or allocated this ID while our save was pending.
@@ -81,6 +81,7 @@ function reconcile(base: Library, local: Library, stored: Library) {
     if (id === local.active) active = savedId
     if (before) message = 'Another tab changed this character. Your edits were saved as a separate character.'
   }
+  local.characters.forEach(applyLocalEdit)
   for (const [id, before] of original) {
     const remote = characters.get(id)
     if (sameGeneration && (!remote || same(before, remote.build))) characters.delete(id)

@@ -248,6 +248,27 @@ function sameRun(left: SagaTrackerProgress, right: SagaTrackerProgress, id: stri
     left.turnedInAt[id] === right.turnedInAt[id]
 }
 
+function mergeQuestCompletions(
+  before: TimestampMap,
+  after: TimestampMap,
+  latest: TimestampMap,
+  onConflict?: (id: string, stored: number | undefined) => void
+) {
+  let questDoneAt = mergeEdits(before, after, latest)
+  for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const previous = before[id]
+    const next = after[id]
+    const stored = latest[id]
+    if (next === previous || stored === previous || stored === next) continue
+    // Undo only the completion originally seen. Concurrent completions keep the latest time.
+    if (next === undefined || (previous !== undefined && next < previous) || (stored !== undefined && stored > next)) {
+      questDoneAt = toggleQuest(questDoneAt, id, stored !== undefined, stored ?? 0)
+      onConflict?.(id, stored)
+    }
+  }
+  return questDoneAt
+}
+
 export function saveProgress(
   sagas: readonly SagaDefinition[],
   progress: SagaTrackerProgress,
@@ -263,18 +284,7 @@ export function saveProgress(
     if (!edit) return writeProgress(sagas, progress, driver)
     const { before, quests } = edit
     const { progress: latest } = await loadProgress(sagas, quests, driver, false)
-    let questDoneAt = mergeEdits(before.questDoneAt, progress.questDoneAt, latest.questDoneAt)
-    for (const id of new Set([...Object.keys(before.questDoneAt), ...Object.keys(progress.questDoneAt)])) {
-      const previous = before.questDoneAt[id]
-      const next = progress.questDoneAt[id]
-      const stored = latest.questDoneAt[id]
-      if (next === previous || stored === previous || stored === next) continue
-      // Undo only the completion originally seen. Concurrent completions keep the latest time.
-      if (next === undefined || (previous !== undefined && next < previous) || (stored !== undefined && stored > next)) {
-        questDoneAt = toggleQuest(questDoneAt, id, stored !== undefined, stored ?? 0)
-        edit.onQuestConflict?.(id, stored)
-      }
-    }
+    const questDoneAt = mergeQuestCompletions(before.questDoneAt, progress.questDoneAt, latest.questDoneAt, edit.onQuestConflict)
     const turnedInAt: TimestampMap = {}
     const sagaStatus = { ...latest.sagaStatus }
     const grouped = groupQuestsBySaga(sagas, quests)
@@ -284,16 +294,14 @@ export function saveProgress(
       const runEdited = !sameRun(before, progress, id)
       const conflict = runEdited && !sameRun(before, latest, id) && !sameRun(progress, latest, id)
       if (conflict) edit.onRunConflict?.(id, latest.sagaStatus[id], latest.turnedInAt[id])
-      const useLocalRun = runEdited && !conflict
-      if (useLocalRun) sagaStatus[id] = next
-      const cutoff = (useLocalRun ? progress : latest).turnedInAt[id]
+      const run = runEdited && !conflict ? progress : latest
+      const cutoff = run.turnedInAt[id]
       if (cutoff !== undefined) turnedInAt[id] = cutoff
+      const manualStatus = previous?.completed === next?.completed ? latest.sagaStatus[id] : next
       const completed = grouped[id].length
         ? getSagaCompletionState(id, grouped[id], questDoneAt, turnedInAt) === 'complete'
-        : previous?.completed === next?.completed
-          ? (latest.sagaStatus[id]?.completed ?? false)
-          : (next?.completed ?? false)
-      sagaStatus[id] = { turnedIn: false, ...sagaStatus[id], completed }
+        : (manualStatus?.completed ?? false)
+      sagaStatus[id] = { turnedIn: false, ...run.sagaStatus[id], completed }
     }
     return writeProgress(sagas, { questDoneAt, sagaStatus, turnedInAt }, driver)
   }

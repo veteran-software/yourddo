@@ -138,6 +138,16 @@ export const getAvailableHgsOptionIds = (
   return available
 }
 
+function applyInitialSelection(selection: HgsSelection, next: HgsSelection, field: keyof HgsSelection, baseItemById: ReadonlyMap<number, HgsBaseItem>) {
+  // Until all tiers load, only the base and Tier 1 can be chosen.
+  if (field === 'selectedBaseItemId' &&
+      baseItemById.get(selection.selectedBaseItemId ?? -1)?.type !== baseItemById.get(next.selectedBaseItemId ?? -1)?.type)
+    return { ...emptyHgsSelection, selectedBaseItemId: next.selectedBaseItemId }
+  if (field === 'selectedTier1Id' && next.selectedTier1Id !== selection.selectedTier1Id && next.selectedTier1Id !== null)
+    return { ...emptyHgsSelection, selectedBaseItemId: next.selectedBaseItemId, selectedTier1Id: next.selectedTier1Id }
+  return next
+}
+
 export const applyHgsSelection = <K extends keyof HgsSelection>(
   selection: HgsSelection,
   field: K,
@@ -147,15 +157,7 @@ export const applyHgsSelection = <K extends keyof HgsSelection>(
 ): HgsSelection => {
   const next: HgsSelection = { ...selection, [field]: value }
   if (field === 'selectedBaseItemId' && next.selectedBaseItemId === null) return { ...emptyHgsSelection }
-  if (!combinations) {
-    // Until all tiers load, only the base and Tier 1 can be chosen.
-    if (field === 'selectedBaseItemId' &&
-        baseItemById.get(selection.selectedBaseItemId ?? -1)?.type !== baseItemById.get(next.selectedBaseItemId ?? -1)?.type)
-      return { ...emptyHgsSelection, selectedBaseItemId: next.selectedBaseItemId }
-    if (field === 'selectedTier1Id' && next.selectedTier1Id !== selection.selectedTier1Id && next.selectedTier1Id !== null)
-      return { ...emptyHgsSelection, selectedBaseItemId: next.selectedBaseItemId, selectedTier1Id: next.selectedTier1Id }
-    return next
-  }
+  if (!combinations) return applyInitialSelection(selection, next, field, baseItemById)
   if (field === 'selectedTier2Id' && value !== null) {
     next.selectedSpellId = combinations.find((combination) => combination.tier2Id === value)?.spellId ?? null
   }
