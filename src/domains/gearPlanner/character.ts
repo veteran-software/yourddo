@@ -226,9 +226,14 @@ export function proficiencyGroups(weapons: string[]) {
   ]
 }
 
+function classGrantsNoShields(settings: CharacterSettings, key: ProficiencyKey) {
+  return key === 'shields' && settings.classes.length > 0 &&
+    settings.classes.every(name => CLASS_PROFICIENCIES[name]?.shields.length === 0)
+}
+
 export function selectedProficiencies(settings: CharacterSettings, key: ProficiencyKey, available: string[]) {
   if (settings.disabledProficiencies?.includes(key)) return []
-  return settings[key].length ? available.filter((type) => settings[key].includes(type)) : available
+  return settings[key].length ? available.filter((type) => settings[key].includes(type)) : classGrantsNoShields(settings, key) ? [] : available
 }
 
 export function updateProficiencyGroup(
@@ -245,7 +250,7 @@ export function updateProficiencyGroup(
   if (!values.length) disabled.push(key)
   return {
     ...rest,
-    [key]: values.length === available.length ? [] : values,
+    [key]: values.length === available.length && !classGrantsNoShields(settings, key) ? [] : values,
     ...(disabled.length && { disabledProficiencies: disabled })
   }
 }
@@ -341,7 +346,8 @@ export function characterAllowsItem(
   const type = item.source.type ?? ''
   const shield = SHIELD_TYPES.includes(type)
   const key = proficiencyGroup(item.slot, shield)
-  if (key && settings.disabledProficiencies?.includes(key)) return false
+  if (key && (settings.disabledProficiencies?.includes(key) ||
+    (!settings[key].length && classGrantsNoShields(settings, key)))) return false
   if (item.essenceCrafting) return true
   return (
     !key || !settings[key].length || settings[key].includes(type === 'Robe' || type === 'Outfit' ? 'Cloth Armor' : type)

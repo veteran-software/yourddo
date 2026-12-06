@@ -5,6 +5,7 @@ import {
   characterAllowsItem,
   defaultCharacter,
   proficiencyGroups,
+  selectedProficiencies,
   proficiencyOptions,
   updateProficiencyGroup
 } from './character'
@@ -87,6 +88,21 @@ describe('Gear Planner character setup', () => {
         character: { weapons: expected }
       })
     }
+  })
+
+  it('keeps class presets with no shields distinct from unrestricted and manually cleared filters', () => {
+    const all = proficiencyOptions.shields
+    const selected = (s: ReturnType<typeof defaultCharacter>) => selectedProficiencies(s, 'shields', all)
+    const wizard = changeClasses(defaultCharacter(), ['Wizard'])
+    const shield = { ...getEssenceCraftedGearPlannerItems('Off Hand', 1)[0], source: { name: 'Buckler', type: 'Buckler' } }
+    expect(selected(wizard)).toEqual([])
+    expect(characterAllowsItem(wizard, shield)).toBe(false)
+    expect(selected(changeClasses(wizard, []))).toEqual(all)
+    const multiclass = changeClasses(wizard, ['Wizard', 'Artificer'])
+    expect(selected(multiclass)).toContain('Rune Arm')
+    expect(selected(changeClasses(multiclass, ['Wizard']))).toEqual([])
+    expect(selected(updateProficiencyGroup(wizard, 'shields', all, all, all))).toEqual(all)
+    expect(selected(changeClasses(updateProficiencyGroup(wizard, 'shields', all, all, []), ['Fighter']))).toEqual([])
   })
 
   it('combines multiclass proficiencies, removes dropped class grants, and keeps manual extras', () => {
