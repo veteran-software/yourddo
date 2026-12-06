@@ -37,6 +37,7 @@ export function inventoryEntries(inventory: TroveInventory) {
             location,
             character: legacyTroveCharacter(location),
             binding: 'unknown' as const,
+            minimumLevel: undefined,
             quantity: null
           }))
       return {

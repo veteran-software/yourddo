@@ -149,14 +149,21 @@ export default function InventoryExplorerPage() {
                     </Accordion.Control>
                     <Accordion.Panel>
                       <Stack gap='xs'>
-                        {rows.map(({ location, quantity, bindingLabel }, index) => (
+                        {rows.map(({ location, quantity, bindingLabel, minimumLevel }, index) => (
                           <Group
                             key={JSON.stringify([location, bindingLabel, index])}
                             justify='space-between'
                             align='flex-start'
                           >
                             <div>
-                              <Text size='sm'>{location || 'Location unavailable'}</Text>
+                              <Group gap='xs'>
+                                <Text size='sm'>{location || 'Location unavailable'}</Text>
+                                {minimumLevel !== undefined && (
+                                  <Badge size='sm' variant='light'>
+                                    ML {minimumLevel}
+                                  </Badge>
+                                )}
+                              </Group>
                               <Text size='xs' c='dimmed'>
                                 {bindingLabel}
                               </Text>
