@@ -305,9 +305,9 @@ const HeroicGreenSteelPage = () => {
 
   const updateSelection = <K extends keyof HgsSelection>(field: K, value: HgsSelection[K]) => {
     setSelection((current) =>
-      initial && validCombinations
+      initial
         ? applyHgsSelection(current, field, value, validCombinations, initial.baseItemById)
-        : { ...current, [field]: value }
+        : current
     )
   }
 

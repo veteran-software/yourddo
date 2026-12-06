@@ -362,6 +362,23 @@ describe('HeroicGreenSteelPage', () => {
     expect(other).toHaveBeenCalledTimes(1)
   })
 
+  it('exports a compatible base after switching item type while tier data is offline', async () => {
+    mockLoadedData()
+    vi.mocked(loadHeroicGreenSteelTier2Data).mockRejectedValueOnce(new Error('Offline'))
+    renderPage()
+    const user = userEvent.setup()
+    await choose(user, 'Green Steel base item', /^Green Steel Dagger$/)
+    await choose(user, 'Tier 1 upgrade', /^Electric Spell Critical Chance/)
+    await choose(user, 'Green Steel base item', /^Green Steel Great Axe$/)
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Tier 1 upgrade' }).value).toContain('Electric')
+    await choose(user, 'Green Steel base item', /^Green Steel Goggles$/)
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    await user.click(screen.getByRole('button', { name: 'Copy JSON' }))
+    expect(browserMocks.copyText).toHaveBeenLastCalledWith(formatHgsJsonBuild({
+      ...emptyHgsSelection, selectedBaseItemId: equipment.id
+    }))
+  })
+
   it('keeps Desired Spell between the base item and altar grid', async () => {
     mockLoadedData()
     renderPage()
