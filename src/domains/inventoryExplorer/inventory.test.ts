@@ -8,8 +8,8 @@ describe('Inventory Explorer', () => {
     inventory.set('item', ['Robin (Main) (Bank · Vault)', 'Robin (Inventory', 'Robin ()', 'Equipped'])
     expect(inventoryEntries(inventory)[0].rows.map((row) => row.storage)).toEqual([
       'Bank',
-      'Unknown',
-      'Unknown',
+      'Other locations',
+      'Other locations',
       'Equipped'
     ])
   })
@@ -25,7 +25,7 @@ describe('Inventory Explorer', () => {
     const filters = { query: 'gem', character: null, binding: null }
     expect(filterInventory(entries, { ...filters, storage: 'Bank' })[0].total).toBe(2)
     expect(filterInventory(entries, { ...filters, storage: 'Shared Bank' })[0].total).toBe(3)
-    expect(filterInventory(entries, { ...filters, storage: 'Unknown' })).toEqual([])
+    expect(filterInventory(entries, { ...filters, storage: 'Other locations' })).toEqual([])
   })
 
   it('totals the visible stock and leaves earlier imports with unknown quantities', () => {

@@ -7,21 +7,21 @@ export const storageLocations = [
   'Shared Bank',
   'Shared Crafting Bank',
   'Reincarnation Cache',
-  'Unknown'
+  'Other locations'
 ]
 
 const bindingLabels: Record<TroveHolding['binding'], string> = {
   character: 'Character-bound',
   transferable: 'Transferable',
-  unknown: 'Binding unknown'
+  unknown: ''
 }
 
 function storageLocation(location: string) {
   const [container] = location.split(' · ', 1)
   if (storageLocations.includes(container)) return container
-  if (!location.endsWith(')')) return 'Unknown'
+  if (!location.endsWith(')')) return 'Other locations'
   const [ownerAndContainer] = location.slice(0, -1).split(' · ', 1)
-  return storageLocations.find((key) => ownerAndContainer.endsWith(' (' + key)) ?? 'Unknown'
+  return storageLocations.find((key) => ownerAndContainer.endsWith(' (' + key)) ?? 'Other locations'
 }
 
 export function inventoryEntries(inventory: TroveInventory) {

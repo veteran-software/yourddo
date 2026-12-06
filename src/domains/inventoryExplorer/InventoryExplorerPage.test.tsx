@@ -23,6 +23,7 @@ it('shows the minimum level for each known holding in the expanded inventory row
   )
   const inventory = new TroveSnapshot()
   for (const level of [3, 15, undefined]) inventory.record('Ring of the Stalker', 'Shared Bank', '', 1, 'BtA', level)
+  inventory.set('legacy item', ['Shared Bank'])
   function Inventory() {
     const context = useTroveInventory()
     return (
@@ -36,6 +37,9 @@ it('shows the minimum level for each known holding in the expanded inventory row
       <Inventory />
     </MantineProvider>
   )
+  expect(screen.getByRole('button', { name: /legacy item.*Owned/i })).toBeTruthy()
+  expect(screen.getAllByText(/This import omits/)).toHaveLength(1)
+  expect(screen.queryByText(/quantity unknown|binding unknown/i)).toBeNull()
   const toggle = screen.getByRole('button', { name: /Ring of the Stalker/ })
   expect(toggle.textContent).toContain('×3')
   fireEvent.click(toggle)

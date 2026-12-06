@@ -16,7 +16,7 @@ export default function IngredientStock({ name, required }: { name: string; requ
   const owned = holdings?.reduce((sum, h) => sum + h.quantity, 0) ?? (inventory.has(key) ? undefined : 0)
   const label =
     owned === undefined
-      ? 'Owned · quantity unknown'
+      ? 'Owned'
       : owned.toLocaleString() + ' / ' + required.toLocaleString() + ' owned'
   return locations.length ? (
     <details>
