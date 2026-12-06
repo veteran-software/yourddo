@@ -723,11 +723,12 @@ function applyPastLives(s: Sheet, b: Build, data: Catalog) {
 }
 
 function grantLevelBenefits(s: Sheet, data: Catalog, lives: ReturnType<typeof pastLifeProgress>) {
-  if (s.level === 1 && lives.rows.Racial.length > 0 && lives.racial === lives.rows.Racial.length)
+  const level = trainedCharacterLevel(s)
+  if (level === 1 && lives.rows.Racial.length > 0 && lives.racial === lives.rows.Racial.length)
     grant(s, racialCompletionist, data)
-  if (s.level === 3 && lives.heroicTotal > 0 && lives.heroicFamilies === lives.heroicTotal)
+  if (level === 3 && lives.heroicTotal > 0 && lives.heroicFamilies === lives.heroicTotal)
     grant(s, heroicCompletionist, data)
-  if (s.level === data.destinyRules.fateBonusesMinimumCharacterLevel) {
+  if (level === data.destinyRules.fateBonusesMinimumCharacterLevel) {
     const r = data.destinyRules
     const epicCompletionistCount = Math.floor(lives.epic / r.epicPastLivesPerCompletionistPoint)
     for (let copy = 0; copy < epicCompletionistCount; copy++) grant(s, epicCompletionist, data, true)
@@ -1219,7 +1220,8 @@ function prepareLevel(
   l: Level,
   lastPlanned: number,
   showTraining: boolean,
-  ownedTomes: Record<string, number>
+  ownedTomes: Record<string, number>,
+  lives: ReturnType<typeof pastLifeProgress>
 ): LevelContext {
   if (s.level === 1) validateCreation(s, b, data, l, race, iconic, lastPlanned)
   if (s.level > 20 && l.classId !== null)
@@ -1236,6 +1238,7 @@ function prepareLevel(
   const trained = trainHeroicClass(s, b, data, cls, row, classLevel, lastPlanned)
   if (trained && s.trainedClassByLevel.size === reaperUnlockLevel) s.pools['Reaper Points'] = b.reaperPoints
   const completedHeroic = s.level > 20 && s.trainedClassByLevel.size === 20
+  if (trained || completedHeroic) grantLevelBenefits(s, data, lives)
   if (completedHeroic) grantEpicLevel(s, data)
   // The planner allocates the full AP award earned during each trained heroic level.
   s.pools['Ordinary AP'] = s.trainedClassByLevel.size * 4 - s.ordinarySpent
@@ -1338,9 +1341,8 @@ export function calculate(
   const character = { s, b, data, race, iconic }
   for (const [i, l] of levels.entries()) {
     s.level = i + 1
-    grantLevelBenefits(s, data, lives)
     const showTraining = listTraining && s.level === levels.length
-    const ctx = prepareLevel(character, l, lastPlanned, showTraining, ownedTomes)
+    const ctx = prepareLevel(character, l, lastPlanned, showTraining, ownedTomes, lives)
     if (i > 0) applyAbilityTomes(s, ownedTomes)
     const learnedBefore = s.learned.length
     const awards = featAwards(ctx)

@@ -1152,6 +1152,22 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(adjusted.pools['Racial AP']).toBe(16)
     expect(human.ids.map((id) => adjusted.feats.get(id) ?? 0)).toEqual([1, 1, 0])
   })
+  it('awards completionist only when training reaches the qualifying level', () => {
+    const b = build(Array<number>(20).fill(fighter))
+    b.levels.push(...Array.from({ length: 16 }, () => newLevel()))
+    const { rows } = pastLifeProgress(data, [])
+    b.pastLives = [
+      ...rows.Heroic.filter(row => !row.name.includes('(')).map(row => row.id),
+      ...rows.Epic.flatMap(row => Array<number>(row.max).fill(row.id))
+    ]
+    expect(calculate(b, data, 36).feats.get(1879201601)).toBe(4)
+    b.levels[1].classId = null
+    expect(calculate(b, data, 3).feats.has(1879106761)).toBe(false)
+    const sheet = calculate(b, data, 36)
+    expect(sheet.automatic.get(1879106761)).toEqual([4])
+    expect(sheet.feats.has(1879201601)).toBe(false)
+  })
+
   it('tracks unfinished choices by level and clears the marker when available training is complete', () => {
     const b = build(Array<number>(20).fill(wizard))
     b.levels.push(...Array.from({ length: 4 }, () => newLevel()))
