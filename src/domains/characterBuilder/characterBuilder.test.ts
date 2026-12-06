@@ -300,6 +300,32 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(totals().get('Blocking Armor Bonus')).toBe(2)
     expect((totals().get('Save: Reflex') ?? 0) - (standing.get('Save: Reflex') ?? 0)).toBe(5)
   }, 60000)
+  it('applies each equipped armor check penalty to the published skills and older imported scores', () => {
+    const b = build([fighter])
+    b.abilities.Strength = 14
+    const snapshot = snapshotCharacter(1, b, 1, data)
+    const legacy = { ...snapshot, abilityModifiers: snapshot.abilityModifiers.map(({ stat, times, ability }) => ({ stat, times, ability })) }
+    const equipment = createEmptyGearPlannerEquipment()
+    const scores = (character = snapshot) => {
+      const totals = new Map(aggregateEffectSummary(combinedLoadoutEffects(collectEquippedEffects(equipment), character, equipment, 'Character')).map(s => [s.name, s.total]))
+      return ['Jump', 'Swim', 'Spot'].map(name => totals.get('Skill: ' + name))
+    }
+    expect(scores()).toEqual([2, 2, -1])
+    equipment.Armor = { id: 'plate', slot: 'Armor', sourceFile: '', minimumLevel: 1, source: {
+      name: 'Plate', baseStats: { Combat_SkillCheckPenalty: -6 }, enchantments: [{ name: 'Armor Check Penalty', modifier: 1 }]
+    } }
+    expect(scores()).toEqual([-3, -8, -1])
+    equipment['Off Hand'] = { id: 'shield', slot: 'Off Hand', sourceFile: '', minimumLevel: 1, source: {
+      name: 'Shield', baseStats: { Combat_SkillCheckPenalty: -2 }
+    } }
+    expect(scores()).toEqual([-5, -12, -1])
+    expect(scores(legacy)).toEqual(scores())
+    equipment.Armor = null
+    expect(scores()).toEqual([0, -2, -1])
+    equipment['Off Hand'].source.baseStats = { Combat_SkillCheckPenalty: 0 }
+    expect(scores()).toEqual([2, 2, -1])
+  })
+
   it('uses the stronger armor and shield bonuses while retaining other AC types', () => {
     const b = build([fighter])
     b.abilities.Dexterity = 10

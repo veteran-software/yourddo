@@ -106,7 +106,7 @@ export function snapshotSheet(
     add(stat, 'Trained ranks', sheet.skills.get(skill.id) ?? 0)
     if (!skill.canUseUntrained && !(sheet.skills.get(skill.id) ?? 0)) untrainedSkills.push(stat)
     else if (isAbility(skill.keyAbility))
-      abilityModifiers.push({ stat, ability: skill.keyAbility, times: 1 })
+      abilityModifiers.push({ stat, ability: skill.keyAbility, times: 1, armorCheckPenaltyMultiplier: skill.armorCheckPenaltyMultiplier })
   }
   for (const key of ['fortitude', 'reflex', 'will'] as const) {
     const label = key[0].toUpperCase() + key.slice(1) + ' Save'

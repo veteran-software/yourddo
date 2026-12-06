@@ -32,7 +32,7 @@ export interface ImportedCharacter {
   level: number
   classes: string
   modifiers: BuildModifier[]
-  abilityModifiers: { stat: string; ability: Ability; times: number }[]
+  abilityModifiers: { stat: string; ability: Ability; times: number; armorCheckPenaltyMultiplier?: number }[]
   issues?: { level: number; reason: string; selection?: string }[]
   skipped: number
 }
@@ -83,7 +83,8 @@ export function isImportedCharacter(value: unknown): value is ImportedCharacter 
     Array.isArray(s.abilityModifiers) &&
     s.abilityModifiers.every(
       (m) =>
-        m && text(m.stat) && abilities.includes(m.ability) && Number.isInteger(m.times) && m.times >= 1 && m.times <= 36
+        m && text(m.stat) && abilities.includes(m.ability) && Number.isInteger(m.times) && m.times >= 1 && m.times <= 36 &&
+        (m.armorCheckPenaltyMultiplier === undefined || (Number.isSafeInteger(m.armorCheckPenaltyMultiplier) && m.armorCheckPenaltyMultiplier >= 0))
     )
   )
 }
@@ -199,6 +200,11 @@ function applyCoreStats(
   finish('Blocking Armor Bonus', result.blocking, 'Character blocking base and feats')
 }
 
+// Snapshots saved before skill multipliers were exported used these published skill names.
+const legacyArmorMultipliers: Readonly<Partial<Record<string, number>>> = {
+  'Skill: Balance': 1, 'Skill: Hide': 1, 'Skill: Jump': 1, 'Skill: Move Silently': 1, 'Skill: Swim': 2, 'Skill: Tumble': 1
+}
+
 export function combinedLoadoutEffects(
   gear: readonly GearPlannerEffectSource[],
   snapshot: ImportedCharacter | undefined,
@@ -235,6 +241,19 @@ export function combinedLoadoutEffects(
     })
   }
   for (const m of snapshot.modifiers) if (!m.mediumArmor || equipment.Armor?.source.type === 'Medium Armor') add(m)
+  for (const slot of ['Armor', 'Off Hand'] as const) {
+    const item = equipment[slot]
+    const base = item?.source.baseStats?.Combat_SkillCheckPenalty
+    if (!item || typeof base !== 'number') continue
+    const adjustment = activeGear.filter(s => s.itemId === item.id && s.normalizedName === 'armor check penalty')
+      .reduce((sum, s) => sum + s.comparisonValue, 0)
+    const penalty = Math.min(0, base + adjustment)
+    if (!penalty) continue
+    for (const skill of snapshot.abilityModifiers) {
+      const multiplier = skill.armorCheckPenaltyMultiplier ?? legacyArmorMultipliers[skill.stat]
+      if (multiplier) add({ stat: skill.stat, value: penalty * multiplier, source: item.source.name + ' · Armor check penalty' })
+    }
+  }
   const scores = new Map(
     aggregateEffectSummary(sources.filter((s) => abilityNames.has(s.normalizedName))).map((s) => [
       s.normalizedName,
