@@ -1,3 +1,4 @@
+import { weaponAllowsCentering } from '../characterBuilder/centeredWeapons'
 import { gearPlannerCharacterSlots } from './gearPlanner.types'
 import { abilityModifier, resolveCore, isCoreProfile, type CoreProfile } from '../characterBuilder/coreStats'
 import { abilities } from '../characterBuilder/model'
@@ -137,7 +138,7 @@ function applyCoreStats(
   )
   const total = (name: string) => totals.get(normalizeEffectName(name)) ?? 0
   const gearBonus = (name: string) => total(name) - (characterTotals.get(normalizeEffectName(name)) ?? 0)
-  function defenseItem(slot: 'Armor' | 'Off Hand') {
+  function defenseItem(slot: 'Armor' | 'Off Hand' | 'Main Hand') {
     const item = equipment[slot]
     if (!item) return
     const effects = activeGear.filter((e) => e.itemId === item.id && e.slot === slot)
@@ -147,12 +148,15 @@ function applyCoreStats(
   }
   const acGroups = allTotals.find(s => s.normalizedName === 'armor class')?.groups
   const typedAC = (type: string) => Math.max(0, acGroups?.find(g => g.bonusType === type)?.effectiveValue ?? 0)
+  const offhand = defenseItem('Off Hand')
+  const keepsCentering = weaponAllowsCentering(defenseItem('Main Hand'), profile.centeringWeapons) &&
+    weaponAllowsCentering(offhand, profile.centeringWeapons)
   const result = resolveCore(
-    profile,
+    keepsCentering ? profile : { ...profile, uncentered: true },
     Object.fromEntries(abilities.map((a) => [a, total(a)])),
     gearBonus,
     defenseItem('Armor'),
-    defenseItem('Off Hand'),
+    offhand,
     { armor: typedAC('armor'), shield: typedAC('shield') }
   )
   function finish(stat: string, value: number | undefined, source: string) {

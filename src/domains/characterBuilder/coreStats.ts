@@ -1,3 +1,4 @@
+import { trainedCenteringWeapons } from './centeredWeapons'
 import {
   barbarianRageId,
   heroicDurabilityId,
@@ -123,6 +124,7 @@ export interface CoreProfile {
   values: typeof defaults
   casters: { abilities: string[]; multiplier: number }[]
   kiAbilities: string[]
+  centeringWeapons?: string[]
   centeredAbilities: string[]
   armorField: string
   shieldField: string
@@ -149,6 +151,7 @@ export function isCoreProfile(x: unknown): x is CoreProfile {
     p.casters.every((c) => c && strings(c.abilities) && c.abilities.length && Number.isFinite(c.multiplier)) &&
     strings(p.kiAbilities) &&
     strings(p.centeredAbilities) &&
+    (p.centeringWeapons === undefined || strings(p.centeringWeapons)) &&
     [p.armorField, p.shieldField, p.dexField].every((k) => typeof k === 'string' && !!k) &&
     [p.blocking, p.deniedDex, p.uncentered, p.hasKiRow, p.mantleOnly].every((v) => typeof v === 'boolean') &&
     [p.loadCap, p.bodyCap, p.bodyArmor].every((v) => v === undefined || Number.isFinite(v))
@@ -319,6 +322,8 @@ export function coreProfile(s: Sheet, b: Build, data: Catalog): CoreProfile {
     casters: [],
     kiAbilities: [],
     centeredAbilities: [],
+    centeringWeapons: trainedCenteringWeapons(id => s.sources.has(id) || s.feats.has(id),
+      data.races.get(data.classes.get(b.iconicId ?? -1)?.raceId ?? b.raceId ?? -1)?.name === 'Dwarf'),
     armorField: ac.armorBaseField,
     shieldField: ac.shieldBaseField,
     dexField: ac.maximumDexterityField,

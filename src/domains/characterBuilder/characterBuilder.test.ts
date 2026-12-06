@@ -308,6 +308,35 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
       enchantments: [{ name: 'Armor Class', bonus: 'Shield', modifier: 5 }, { name: 'Armor Class', bonus: 'Deflection', modifier: 1 }] } }
     expect(ac()?.total).toBe(23)
   })
+  it('recalculates centered AC for both hands, trained exceptions, and explicitly uncentered builds', () => {
+    const b = build([1879075829])
+    b.alignment = 'Lawful Good'
+    b.abilities.Wisdom = 16
+    b.abilities.Dexterity = 10
+    const snapshot = snapshotCharacter(1, b, 1, data)
+    const equipment = createEmptyGearPlannerEquipment()
+    const ac = () => aggregateEffectSummary(combinedLoadoutEffects([], snapshot, equipment, 'Character'))
+      .find(s => s.name === 'Armor Class')?.total
+    expect(ac()).toBe(13)
+    const weapon = (type: string, slot: 'Main Hand' | 'Off Hand') =>
+      ({ id: type, source: { name: type, type }, slot, sourceFile: 'test', minimumLevel: 1 })
+    equipment['Main Hand'] = weapon('Great Sword', 'Main Hand')
+    expect(ac()).toBe(10)
+    const sheet = calculate(b, data, 1, true)
+    sheet.feats.set(1879177591, 1) // One With The Blade alone does not confer every focus.
+    snapshot.core = coreProfile(sheet, b, data)
+    expect(ac()).toBe(10)
+    sheet.feats.set(1879177079, 1)
+    snapshot.core = coreProfile(sheet, b, data)
+    expect(ac()).toBe(13)
+    equipment['Main Hand'] = weapon('Kama', 'Main Hand')
+    equipment['Off Hand'] = weapon('Dagger', 'Off Hand')
+    expect(ac()).toBe(10)
+    equipment['Off Hand'].source.enchantments = [{ name: 'Ki Weapon' }]
+    expect(ac()).toBe(13)
+    snapshot.core.uncentered = true
+    expect(ac()).toBe(10)
+  })
   it('scales only effect SP, changes casting abilities with gear, and applies conversions in order', () => {
     const b = build([1879098830, fighter])
     b.abilities.Charisma = 12
