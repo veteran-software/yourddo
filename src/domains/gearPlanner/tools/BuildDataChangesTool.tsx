@@ -3,8 +3,7 @@ import { IconArrowsDiff } from '@tabler/icons-react'
 import type { DataRevision } from '../../../shared/data/loadDataset'
 import { buildRevisionChanges, revisionSections, type useBuildRevision } from '../buildRevision'
 
-const releaseLabel = ({ gameVersion, dataVersion }: DataRevision) =>
-  'U' + gameVersion + ' · Data ' + String(dataVersion)
+const releaseLabel = ({ gameVersion }: DataRevision) => 'U' + gameVersion
 
 export default function BuildDataChangesTool({
   revision,
@@ -52,10 +51,10 @@ export default function BuildDataChangesTool({
         <Stack gap='xs'>
           <Group gap='sm'>
             <Badge color='gray' variant='light'>
-              {releaseLabel(before.revision)}
+              Previous catalog · {releaseLabel(before.revision)}
             </Badge>
             <IconArrowsDiff aria-hidden size={17} />
-            <Badge variant='light'>{releaseLabel(after.revision)}</Badge>
+            <Badge variant='light'>Current catalog · {releaseLabel(after.revision)}</Badge>
           </Group>
           <Text size='sm' c='dimmed'>
             Compares the last saved snapshot with the first time this setup loaded on the current release.

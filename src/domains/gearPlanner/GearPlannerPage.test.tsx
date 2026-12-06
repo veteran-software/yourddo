@@ -26,12 +26,24 @@ import { searchUpgradePaths, type PathRequest } from './upgradePaths'
 import { comparisonRows, loadoutSnapshot } from './loadoutComparison'
 import { gearPlannerPermalink } from './sharing'
 import { createDefaultGearPlannerState, createGearPlannerSetup } from './setups'
+import BuildDataChangesTool from './tools/BuildDataChangesTool'
 import GearPlannerPage from './GearPlannerPage.tsx'
 import { readTroveInventory, serializeTroveInventory, troveStorageKey, TroveSnapshot } from './trove'
 import { pendingTroveEquippedKey } from './troveV5'
 import { createGearPlannerExport, GEAR_PLANNER_STORAGE_KEY, parsePersistedGearPlannerState } from './plannerStorage.ts'
 import { createGearPlannerReforgingData, emptyGearPlannerReforgingData } from './reforging.ts'
 import type { ReforgingEntry } from '../nearlyFinished/nearlyFinished.types.ts'
+
+it('distinguishes catalog refreshes within one game release without exposing revision IDs', () => {
+  const revision = { gameVersion: '82.1.0', dataVersion: 1796264686 }
+  const sections = { Stats: [], Equipment: [], Augments: [], 'Set tiers': [] }
+  render(<MantineProvider env='test'><BuildDataChangesTool hasGear revision={revision} report={{ key: 'test',
+    comparison: { before: { revision: { ...revision, dataVersion: 1796264000 }, sections }, after: { revision, sections } }
+  }} /></MantineProvider>)
+  expect(screen.getByText('Previous catalog · U82.1.0')).toBeTruthy()
+  expect(screen.getByText('Current catalog · U82.1.0')).toBeTruthy()
+  expect(document.body.textContent).not.toContain('1796264')
+})
 
 const essenceData = validateEssenceCraftingDataset(createEssenceCraftingTestPayload())
 
