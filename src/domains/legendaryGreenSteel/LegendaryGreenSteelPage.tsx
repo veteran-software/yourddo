@@ -1,3 +1,4 @@
+import { useCraftingPermalink } from '../../shared/layout/useCraftingPermalink'
 import ItemIcon from '../../shared/items/ItemIcon'
 import { BuildHeader } from '../../shared/layout/GreenSteelBuildParts'
 import TierBadges from './TierBadges'
@@ -24,7 +25,7 @@ import {
   expandLgsRequirements,
   groupLgsBaseItems
 } from './logic.ts'
-import { decodeLgsPermalink, LGS_PERMALINK_QUERY_PARAMETER, validateLgsBuild } from './sharing.ts'
+import { decodeLgsPermalink, encodeLgsPermalink, LGS_PERMALINK_QUERY_PARAMETER, validateLgsBuild } from './sharing.ts'
 import CraftingBreakdownTool from './tools/CraftingBreakdownTool.tsx'
 import DetailsTool from './tools/DetailsTool.tsx'
 import IngredientsTool from './tools/IngredientsTool.tsx'
@@ -137,10 +138,7 @@ const LegendaryGreenSteelPage = () => {
   const [attempt, setAttempt] = useState(0)
   const [permalinkError, setPermalinkError] = useState<string | null>(null)
   const handledPermalink = useRef<string | null>(null)
-  const permalink =
-    typeof window === 'undefined'
-      ? null
-      : new URLSearchParams(window.location.search).get(LGS_PERMALINK_QUERY_PARAMETER)
+  const { permalink, edit: editPlan } = useCraftingPermalink(LGS_PERMALINK_QUERY_PARAMETER, encodeLgsPermalink, setPlan)
 
   useEffect(() => {
     let active = true
@@ -158,8 +156,10 @@ const LegendaryGreenSteelPage = () => {
 
   const data = dataState.status === 'loaded' ? dataState.data : undefined
   useEffect(() => {
+    if (!permalink) handledPermalink.current = null
     if (!permalink || handledPermalink.current === permalink || !data) return
     handledPermalink.current = permalink
+    setPermalinkError(null)
     try {
       setPlan(validateLgsBuild(decodeLgsPermalink(permalink), data))
     } catch (cause) {
@@ -201,7 +201,7 @@ const LegendaryGreenSteelPage = () => {
       }
     }
     return [
-      tool(lgsWorkspaceToolDefinitions[0], <SharingTool plan={plan} data={data} onImport={setPlan} />),
+      tool(lgsWorkspaceToolDefinitions[0], <SharingTool plan={plan} data={data} onImport={editPlan} />),
       tool(
         lgsWorkspaceToolDefinitions[1],
         <DetailsTool
@@ -248,11 +248,11 @@ const LegendaryGreenSteelPage = () => {
     tier1,
     tier2,
     tier3,
-    setPlan
+    editPlan
   ])
   const updatePlan = <Field extends keyof LgsPlan>(field: Field, value: LgsPlan[Field]) => {
     if (!data) return
-    setPlan((current) => reconcileLgsPlan(data, { ...current, [field]: value }))
+    editPlan(reconcileLgsPlan(data, { ...plan, [field]: value }))
   }
   const retry = () => {
     setDataState({ status: 'loading' })
@@ -281,7 +281,7 @@ const LegendaryGreenSteelPage = () => {
                 color='gray'
                 disabled={!hasSelection}
                 onClick={() => {
-                  setPlan(emptyLgsPlan())
+                  editPlan(emptyLgsPlan())
                 }}
               >
                 Reset plan

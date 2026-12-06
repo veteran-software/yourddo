@@ -1,7 +1,9 @@
 import { resolveThunderPlan, thunderDomain, thunderSelection, type ThunderData } from './data'
 
-export function thunderPlanPath(baseId: number, recipes: readonly number[]) {
-  const params = new URLSearchParams({ base: String(baseId) })
+export function thunderPlanPath(baseId: number, recipes: readonly number[], search = '') {
+  const params = new URLSearchParams(search)
+  params.set('base', String(baseId))
+  params.delete('recipes')
   if (recipes.length) params.set('recipes', recipes.join(','))
   return '/' + thunderDomain + '?' + params.toString()
 }

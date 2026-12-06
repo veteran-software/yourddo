@@ -9,7 +9,7 @@ import {
   IconSparkles
 } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import RecipeSelect from '../../shared/items/RecipeSelect'
 import { createCraftingSelection } from '../../shared/layout/craftingSession'
 import SharingPanel from '../../shared/layout/SharingPanel'
@@ -44,7 +44,8 @@ function ForgeHeader() {
 }
 
 function ThunderWorkspace({ data }: Readonly<{ data: ThunderData }>) {
-  const { search } = useLocation()
+  const { search, hash } = useLocation()
+  const navigate = useNavigate()
   const [selection, setSelection] = usePlan()
   const [appliedSearch, setAppliedSearch] = useState('')
   const [linkError, setLinkError] = useState('')
@@ -67,9 +68,16 @@ function ThunderWorkspace({ data }: Readonly<{ data: ThunderData }>) {
   const ids = plan.selected.map((recipe) => recipe.id)
   const permalink = new URL(thunderPlanPath(base.id, ids), window.location.origin).href
   const iconLayers = base.source.iconLayers
+  function editSelection(next: { baseId: number; recipes: ThunderSelection }) {
+    setSelection(next)
+    const linkedBase = data.bases.get(next.baseId)
+    if (!linkedBase || !new URLSearchParams(search).has('base')) return
+    const recipes = resolveThunderPlan(linkedBase, next.recipes).selected.map(recipe => recipe.id)
+    void navigate(thunderPlanPath(next.baseId, recipes, search) + hash, { replace: true })
+  }
   function choose(stage: ThunderStage, id: string | null) {
     const next = resolveThunderPlan(base, { ...selection.recipes, [stage]: id ? Number(id) : undefined })
-    setSelection({ baseId: base.id, recipes: thunderSelection(next.selected) })
+    editSelection({ baseId: base.id, recipes: thunderSelection(next.selected) })
   }
   function shareText(forum: boolean) {
     const escape = forum ? escapeBbCode : escapeMarkdown
@@ -106,7 +114,7 @@ function ThunderWorkspace({ data }: Readonly<{ data: ThunderData }>) {
           jsonImport={{
             label: 'Paste Thunder-Forged JSON',
             load: (text) => {
-              setSelection(importThunderPlan(text, data))
+              editSelection(importThunderPlan(text, data))
               return 'Thunder-Forged build loaded.'
             }
           }}
@@ -156,7 +164,7 @@ function ThunderWorkspace({ data }: Readonly<{ data: ThunderData }>) {
                 ]}
                 nothingFoundMessage='No matching items'
                 onChange={(id) => {
-                  if (id) setSelection({ baseId: Number(id), recipes: {} })
+                  if (id) editSelection({ baseId: Number(id), recipes: {} })
                 }}
               />
             </Stack>
@@ -173,7 +181,7 @@ function ThunderWorkspace({ data }: Readonly<{ data: ThunderData }>) {
                     variant='subtle'
                     leftSection={<IconRestore size={14} />}
                     onClick={() => {
-                      setSelection({ baseId: base.id, recipes: {} })
+                      editSelection({ baseId: base.id, recipes: {} })
                     }}
                   >
                     Clear upgrades

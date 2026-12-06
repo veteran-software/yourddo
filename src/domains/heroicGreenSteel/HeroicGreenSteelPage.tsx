@@ -1,3 +1,4 @@
+import { useCraftingPermalink } from '../../shared/layout/useCraftingPermalink'
 import ItemIcon from '../../shared/items/ItemIcon'
 import { createCraftingSelection } from '../../shared/layout/craftingSession'
 import {
@@ -42,7 +43,7 @@ import {
   resolveSpell
 } from './logic.ts'
 import { toHgsSelectOptions } from './selectOptions.ts'
-import { decodeHgsPermalink, HGS_PERMALINK_QUERY_PARAMETER, validateHgsBuild } from './sharing.ts'
+import { decodeHgsPermalink, encodeHgsPermalink, HGS_PERMALINK_QUERY_PARAMETER, validateHgsBuild } from './sharing.ts'
 import BuildSummaryTool from './tools/BuildSummaryTool.tsx'
 import CraftingBreakdownTool from './tools/CraftingBreakdownTool.tsx'
 import IngredientsTool from './tools/IngredientsTool.tsx'
@@ -170,10 +171,7 @@ const HeroicGreenSteelPage = () => {
   const [selection, setSelection] = useSelection()
   const [permalinkError, setPermalinkError] = useState<string | null>(null)
   const handledPermalink = useRef<string | null>(null)
-  const permalink =
-    typeof window === 'undefined'
-      ? null
-      : new URLSearchParams(window.location.search).get(HGS_PERMALINK_QUERY_PARAMETER)
+  const { permalink, edit: editSelection } = useCraftingPermalink(HGS_PERMALINK_QUERY_PARAMETER, encodeHgsPermalink, setSelection)
 
   const initial = initialState.status === 'loaded' ? initialState.data : null
   const needsTiers = selection.selectedBaseItemId !== null || Boolean(permalink)
@@ -304,14 +302,11 @@ const HeroicGreenSteelPage = () => {
   )
 
   const updateSelection = <K extends keyof HgsSelection>(field: K, value: HgsSelection[K]) => {
-    setSelection((current) =>
-      initial
-        ? applyHgsSelection(current, field, value, validCombinations, initial.baseItemById)
-        : current
-    )
+    if (initial) editSelection(applyHgsSelection(selection, field, value, validCombinations, initial.baseItemById))
   }
 
   useEffect(() => {
+    if (!permalink) handledPermalink.current = null
     if (
       !permalink ||
       handledPermalink.current === permalink ||
@@ -322,6 +317,7 @@ const HeroicGreenSteelPage = () => {
     )
       return
     handledPermalink.current = permalink
+    setPermalinkError(null)
     try {
       setSelection(
         validateHgsBuild(decodeHgsPermalink(permalink), {
@@ -349,7 +345,7 @@ const HeroicGreenSteelPage = () => {
               tier2={tier2Data ?? undefined}
               tier3={tier3Data ?? undefined}
               combinations={validCombinations ?? undefined}
-              onImport={setSelection}
+              onImport={editSelection}
             />
           )
         },
@@ -404,7 +400,7 @@ const HeroicGreenSteelPage = () => {
           message='We could not load the Heroic Green Steel catalog. Check your connection and try again.'
           cause={initialState.cause}
           retry={() => {
-            setSelection(emptyHgsSelection)
+            editSelection(emptyHgsSelection)
             setInitialState({ status: 'loading' })
             setInitialAttempt((value) => value + 1)
           }}
@@ -650,7 +646,7 @@ const HeroicGreenSteelPage = () => {
                 color='gray'
                 disabled={!hasSelection}
                 onClick={() => {
-                  setSelection(emptyHgsSelection)
+                  editSelection(emptyHgsSelection)
                 }}
               >
                 Reset build

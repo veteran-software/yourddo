@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
+import { BrowserRouter, createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { MantineProvider } from '@mantine/core'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
@@ -27,7 +28,7 @@ import { nativeEffects } from './nativeData'
 import HeroicGreenSteelPage from './HeroicGreenSteelPage.tsx'
 import { emptyHgsSelection } from './logic.ts'
 import { sortHgsSelectOptions } from './selectOptions.ts'
-import { formatHgsJsonBuild } from './sharing.ts'
+import { encodeHgsPermalink, formatHgsJsonBuild } from './sharing.ts'
 
 const browserMocks = vi.hoisted(() => ({ copyText: vi.fn().mockResolvedValue(undefined) }))
 
@@ -244,7 +245,7 @@ const recipeData: HgsRecipeData = {
 const renderPage = () =>
   render(
     <MantineProvider env='test'>
-      <HeroicGreenSteelPage />
+      <BrowserRouter><HeroicGreenSteelPage /></BrowserRouter>
     </MantineProvider>
   )
 
@@ -711,4 +712,24 @@ describe('HeroicGreenSteelPage', () => {
     })
     expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Tier 1 upgrade' }).value).toBe('')
   })
+})
+
+it('keeps shared recipe edits on Back and opens the original recipe independently', async () => {
+  mockLoadedData()
+  const original = '/green-steel?lang=en&build=' + encodeURIComponent(encodeHgsPermalink({ ...emptyHgsSelection, selectedBaseItemId: weapon.id })) + '#recipe'
+  const router = createMemoryRouter([
+    { path: '/green-steel', element: <HeroicGreenSteelPage /> },
+    { path: '/', element: <p>Home</p> }
+  ], { initialEntries: [original] })
+  render(<MantineProvider env='test'><RouterProvider router={router} /></MantineProvider>)
+  const base = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Green Steel base item' }).value
+  await waitFor(() => { expect(base()).toBe('Green Steel Dagger') })
+  await choose(userEvent.setup(), 'Green Steel base item', /^Green Steel Goggles$/)
+  expect(router.state.location.search).toContain('lang=en')
+  expect(router.state.location.hash).toBe('#recipe')
+  await act(() => router.navigate('/'))
+  await act(() => router.navigate(-1))
+  await waitFor(() => { expect(base()).toBe('Green Steel Goggles') })
+  await act(() => router.navigate(original))
+  await waitFor(() => { expect(base()).toBe('Green Steel Dagger') })
 })
