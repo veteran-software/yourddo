@@ -1183,7 +1183,8 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
       else merged.delete(id)
     }
     const setups = [...merged.values()]
-    const activeSetupId = merged.has(next.activeSetupId) ? next.activeSetupId : setups[0]?.id
+    const preferred = next.activeSetupId === base.activeSetupId ? remote?.activeSetupId : next.activeSetupId
+    const activeSetupId = [preferred, remote?.activeSetupId, next.activeSetupId].find(id => id !== undefined && merged.has(id)) ?? setups[0]?.id
     return { payload: { ...next, setups, activeSetupId: activeSetupId ?? next.activeSetupId }, changed, after, remote }
   }
   function backup(state: GearPlannerSetupsState) {

@@ -1110,3 +1110,22 @@ it('detaches a reused milestone ID on replacement and restores its link on undo'
   expect(disk.getItem('yourddo:gear-planner:level-milestones:v1')).toBe(storedMilestones)
   expect(await session.replace(original, session.reviewReplacement(original))).toEqual(original)
 })
+
+it('preserves another tab’s active setup on edits and backups until this tab switches', async () => {
+  const disk = storage()
+  const setups = addGearPlannerSetup(addGearPlannerSetup(createDefaultGearPlannerState(), 'raid'), 'solo')
+  const initial = { ...setups, activeSetupId: 'default' }
+  const a = gearPlannerSessionSave(initial, false, disk)
+  const b = gearPlannerSessionSave(initial, false, disk)
+  await b.save({ ...initial, activeSetupId: 'raid' })
+  const edit = { ...initial, setups: initial.setups.map(s => s.id === 'default' ? { ...s, name: 'Leveling' } : s) }
+  expect(a.backup(edit).activeSetupId).toBe('raid')
+  await a.save(edit)
+  const read = () => loadGearPlannerState(data([]), disk).state
+  expect(read().activeSetupId).toBe('raid')
+  expect(read().setups[0].name).toBe('Leveling')
+  await a.save({ ...edit, activeSetupId: 'solo' })
+  expect(read().activeSetupId).toBe('solo')
+  await b.save({ ...initial, activeSetupId: 'raid', setups: initial.setups.filter(s => s.id !== 'solo') })
+  expect(read().activeSetupId).toBe('raid')
+})
