@@ -526,6 +526,8 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     feats.set(jumpFocus.id, {
       ...jumpFocus,
       statChanges: [
+        { statId: 989876543, operation: 'LogicalOr', value: 1 },
+        { statId: 989876544, operation: 'Add', value: 4 },
         { statId: 268438125, displayName: 'Internal activation', internal: true, operation: 'Add', value: 3 },
         { statId: 268438125, displayName: 'Independent activation bonus', operation: 'Add', value: 2 },
         {
@@ -541,6 +543,7 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     const b = build([fighter])
     b.levels[0].decisions.push({ kind: 'feat', id: jumpFocus.id, slot: 'General' })
     const s = calculate(b, { ...data, feats }, 1, true)
+    expect([...s.totals.keys()].some(label => /98987654|Stat undefined/.test(label))).toBe(false)
     expect(s.totals.has('Internal activation')).toBe(false)
     expect(s.totals.get('Independent activation bonus')).toBe(2)
     expect(s.totals.get('Rune Arm: Charge Rate (%)')).toBe(5)

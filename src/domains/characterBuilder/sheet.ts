@@ -1469,7 +1469,7 @@ function applyHeroicDurability(s: Sheet, data: Catalog) {
 }
 
 function modifierLabel(c: Change, inReaper: boolean) {
-  const name = (c.displayName ?? 'Stat ' + String(c.statId)) + (c.reaperModeOnly && !inReaper ? ' (Reaper only)' : '')
+  const name = c.displayName + (c.reaperModeOnly && !inReaper ? ' (Reaper only)' : '')
   if (c.unit === 'percent') return name + (c.percentBasis === 'percentagePoints' ? ' (percentage points)' : ' (%)')
   return c.unit === 'multiplier' ? name + ' (×)' : name
 }
@@ -1545,8 +1545,9 @@ function summarize(s: Sheet, includeActive: boolean, blocking: boolean, inReaper
       replaceSaveAbility(s, c, c.toAbility)
       return
     }
+    if (!c.displayName?.trim()) return
     if (c.operation === 'LogicalOr' && typeof c.value === 'number') {
-      const key = c.displayName ?? 'Stat ' + String(c.statId)
+      const key = c.displayName
       const before = s.totals.get(key) ?? 0
       addStat(s, key, (before | c.value) - before, f.name, includeActive, detail)
       return
