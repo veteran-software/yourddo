@@ -348,7 +348,9 @@ export function characterAllowsItem(
   const key = proficiencyGroup(item.slot, shield)
   if (key && (settings.disabledProficiencies?.includes(key) ||
     (!settings[key].length && classGrantsNoShields(settings, key)))) return false
-  if (item.essenceCrafting) return true
+  if (item.essenceCrafting && !shield) return true
+  if (item.essenceCrafting?.kind === 'shield' && settings.shields.length)
+    return settings.shields.some(selected => selected === 'Buckler' || selected.includes('Shield'))
   return (
     !key || !settings[key].length || settings[key].includes(type === 'Robe' || type === 'Outfit' ? 'Cloth Armor' : type)
   )
