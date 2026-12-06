@@ -46,6 +46,18 @@ function catalogIdentity(item: GearPlannerItem) {
   return JSON.stringify([item.sourceFile, pageTitle ?? name, item.minimumLevel])
 }
 
+function matchReportedEffects(candidates: GearPlannerItem[], reported: readonly string[] = []) {
+  if (!reported.length || new Set(candidates.map(catalogIdentity)).size <= 1) return candidates
+  const variants = candidates.map(item => ({
+    item,
+    effects: new Set(item.source.enchantments?.map(effect => nameKey(effect.name)))
+  }))
+  // Ignore socket and upgrade effects that occur on none of the catalog bases.
+  const evidence = reported.map(nameKey).filter(effect => variants.some(variant => variant.effects.has(effect)))
+  const consistent = variants.filter(variant => evidence.every(effect => variant.effects.has(effect)))
+  return consistent.length ? consistent.map(variant => variant.item) : candidates
+}
+
 interface EquippedLoadout extends Pick<GearPlannerSelectionState, 'equipment' | 'slottedAugments'> {
   character: string
   server?: string
@@ -175,12 +187,13 @@ export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], dat
           gearPlannerCharacterSlots.some((characterSlot) => characterSlot === slot) &&
           (!hinted.size || hinted.has(slot))
       )
-      const candidates = minimumLevel === undefined ? allowed : allowed.filter((item) => item.minimumLevel === minimumLevel)
-      if (allowed.length && !candidates.length) {
+      const levelMatches = minimumLevel === undefined ? allowed : allowed.filter((item) => item.minimumLevel === minimumLevel)
+      if (allowed.length && !levelMatches.length) {
         const levels = [...new Set(allowed.map((item) => item.minimumLevel))].sort((a, b) => a - b)
         report(name, 'Trove reports ML ' + String(minimumLevel) + '. Available catalog levels: ' + levels.join(', '))
         return []
       }
+      const candidates = matchReportedEffects(levelMatches, row.effectNames)
       if (new Set(candidates.map(catalogIdentity)).size !== 1) {
         report(
           name,

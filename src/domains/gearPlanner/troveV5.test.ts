@@ -180,6 +180,30 @@ it('skips conflicting equipped levels while accepting exact and unambiguous unle
   expect(legacy.loadouts[0].equipment['First Finger']?.minimumLevel).toBe(15)
 })
 
+it('uses reported enchantments to identify same-level variants and retains genuine ambiguity', async () => {
+  const name = "Epic Treasure Hunter's Spyglass"
+  const records = ['Skill: Use Magic Device', 'Skill: Repair'].map((effect, index) => ({
+    name, catalogId: index + 1, type: 'Trinket', minLevel: 20,
+    enchantments: [{ name: 'True Seeing' }, { name: effect }]
+  }))
+  const data = normalizeGearPlannerSources([{ fileName: 'trinket.json', records }], [])
+  async function resolve(effects: string[]) {
+    const { equipped } = await importTroveV5([snapshot('hero-inventory.json', { Name: 'Finch', Inventory: [{
+      Name: name, Container: 'Equipped', MinimumLevel: 20, EquipsTo: ['Trinket'],
+      Effects: effects.map(Name => ({ Name }))
+    }] })])
+    return resolveTroveLoadouts(equipped, data)
+  }
+  const match = await resolve(['True Seeing', 'skill: use magic device', 'Other bonus'])
+  expect(match.issues).toEqual([])
+  expect(match.loadouts[0].equipment.Trinket?.source.catalogId).toBe(1)
+  for (const effects of [[], ['True Seeing'], ['Skill: Use Magic Device', 'Skill: Repair']]) {
+    const ambiguous = await resolve(effects)
+    expect(ambiguous.loadouts).toEqual([])
+    expect(ambiguous.issues).toEqual(['Finch · ' + name + ' · Multiple catalog matches'])
+  }
+})
+
 it('keeps pending equipment for same-server partial imports and drops it on a server switch', async () => {
   const scan = async (server: string, character: string) => {
     const file = snapshot(character + '-inventory.json', {
