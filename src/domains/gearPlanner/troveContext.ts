@@ -6,17 +6,15 @@ export const TroveContext = createContext<{
   inventory: TroveInventory
   ownedOnly: boolean
   setOwnedOnly: (value: boolean) => void
-  replace: (inventory: TroveInventory) => void
+  importFiles: (files: readonly File[], format: string) => Promise<string | undefined>
   pendingEquipped: readonly TroveEquippedItem[]
-  queueEquipped: (rows: readonly TroveEquippedItem[], scannedCharacters: ReadonlySet<string>, server?: string) => void
   clearPendingEquipped: (rows: readonly TroveEquippedItem[]) => void
 }>({
   inventory: new Map(),
   ownedOnly: false,
   setOwnedOnly: () => undefined,
-  replace: () => undefined,
+  importFiles: () => Promise.resolve(undefined),
   pendingEquipped: emptyTroveEquipped,
-  queueEquipped: () => undefined,
   clearPendingEquipped: () => undefined
 })
 export const useTroveInventory = () => useContext(TroveContext)
