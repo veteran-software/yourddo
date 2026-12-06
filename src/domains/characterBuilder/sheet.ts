@@ -709,7 +709,9 @@ function applyPastLives(s: Sheet, b: Build, data: Catalog) {
   for (const id of [...passiveLives, ...lives.racialFeats]) {
     const f = data.feats.get(id)
     if (!f?.file.startsWith('feat/past-life/') || (s.feats.get(id) ?? 0) >= (f.maxAcquisitions ?? 1)) {
-      s.issues.push({ level: 1, index: -1, reason: 'Invalid past life ' + String(id) })
+      s.issues.push({ level: 1, index: -1, reason: f?.file.startsWith('feat/past-life/')
+        ? 'Reduce the number of ' + f.name + ' acquisitions in Past Lives.'
+        : 'Remove the unavailable saved selection in Past Lives.' })
       continue
     }
     s.feats.set(id, (s.feats.get(id) ?? 0) + 1)
@@ -1296,7 +1298,7 @@ function applySkillTomes(s: Sheet, b: Build, data: Catalog) {
     const id = Number(key)
     const skill = data.skills.get(id)
     if (!skill) {
-      s.coverage.add('Unknown skill tome ' + key)
+      if (owned > 0) s.issues.push({ level: 1, index: -1, reason: 'Remove the unavailable skill tome in Tomes.' })
       continue
     }
     const bonus = effectiveTome(Math.min(owned, maxSkillTome), trainedCharacterLevel(s))

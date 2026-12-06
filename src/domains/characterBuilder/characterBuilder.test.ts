@@ -2359,6 +2359,18 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(refunded.granted.has(1879162540)).toBe(false)
     expect(refunded.learned).toEqual(sheet.learned)
   })
+  it('explains retired creation selections and omits them from both share formats', () => {
+    const b = build([fighter])
+    b.skillTomes = { 987654321: 2 }
+    b.pastLives = [987654321]
+    const sheet = calculate(b, data)
+    expect(sheet.issues.map(i => i.reason)).toEqual(expect.arrayContaining([
+      'Remove the unavailable saved selection in Past Lives.', 'Remove the unavailable skill tome in Tomes.'
+    ]))
+    const share = characterExport(b, data, sheet)
+    for (const text of [share.discord, share.forum]) expect(text).not.toMatch(/987654321|unknown|past lives|tomes:/i)
+  })
+
   it('exports the complete level plan, purchased ranks, spends and consumed tomes in both share formats', () => {
     const b = epic()
     b.name = 'Mira [b] [/CODE] ``` @everyone'

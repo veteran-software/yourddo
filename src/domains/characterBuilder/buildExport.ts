@@ -174,8 +174,10 @@ function setupRows(build: Build, data: Catalog, sheet: Sheet, training: ReturnTy
       .filter(([, n]) => n > 0)
       .map(([name, n]) => abilityName(name) + ' +' + String(n)),
     ...Object.entries(build.skillTomes)
-      .filter(([, n]) => n > 0)
-      .map(([id, n]) => (data.skills.get(Number(id))?.name ?? 'Unknown skill') + ' +' + String(n)),
+       .flatMap(([id, n]) => {
+        const skill = data.skills.get(Number(id))
+        return n > 0 && skill ? [skill.name + ' +' + String(n)] : []
+      }),
     ...(build.destinyTomes ? ['Destiny +' + String(build.destinyTomes)] : [])
   ]
   if (tomes.length) setup.push('Tomes: ' + listLines(tomes))
@@ -238,9 +240,11 @@ export function characterExport(build: Build, data: Catalog, sheet: Sheet) {
   section('Skill points per level', table(levelRuns(skills)))
 
   for (const [id, bought] of purchases) blocks.push(treeSection(id, bought, slotted.get(id), data, sheet))
-  const pastLives = [...Map.groupBy(build.pastLives, (id) => id)].map(
-    ([id, copies]) => (data.feats.get(id)?.name ?? 'Unknown past life') + times(copies.length)
-  )
+  const pastLives = [...Map.groupBy(build.pastLives, (id) => id)].flatMap(([id, copies]) => {
+    const feat = data.feats.get(id)
+    return feat?.file.startsWith('feat/past-life/') && sheet.feats.has(id)
+      ? [feat.name + times(Math.min(copies.length, feat.maxAcquisitions ?? 1))] : []
+  })
   if (pastLives.length) section('Past lives', [listLines(pastLives.toSorted((a, b) => a.localeCompare(b)))])
   const body = blocks.join('\n\n')
   const fence = '```'

@@ -20,6 +20,7 @@ interface SetupToolProps {
 
 export function Tomes({ build: b, data, update }: SetupToolProps & { data: Catalog }) {
   const [skillSearch, setSkillSearch] = useState('')
+  const knownTomes = Object.entries(b.skillTomes).filter(([id]) => data.skills.has(Number(id)))
   return (
     <Stack p='md'>
       <Stack gap='xs'>
@@ -73,6 +74,11 @@ export function Tomes({ build: b, data, update }: SetupToolProps & { data: Catal
         <Text size='sm'>
           Record the highest consumed tome for each skill, up to +5. Its inherent bonus is separate from trained ranks.
         </Text>
+        {knownTomes.length < Object.keys(b.skillTomes).length && (
+          <Button variant='light' onClick={() => update({ skillTomes: Object.fromEntries(knownTomes) })}>
+            Remove unavailable skill tomes
+          </Button>
+        )}
         <TextInput
           aria-label='Find a skill tome'
           placeholder='Find a skill'
