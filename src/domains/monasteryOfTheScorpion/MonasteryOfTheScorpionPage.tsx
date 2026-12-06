@@ -130,9 +130,9 @@ const MonasteryOfTheScorpionPage = () => {
   return (
     <ToolLayout>
       <WorkspaceHeader
-        title='Monastery of the Scorpion'
+        title='Monastery of the Scorpion / Toxic Treatment'
         icon={IconBug}
-        description="The Reaver's Reach"
+        description='Recreate the 4 × 5 puzzle board to find the tiles to press.'
         actions={
           <Anchor
             href='https://github.com/veteran-software/yourddo/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22Puzzle%20Solvers%22'
@@ -191,7 +191,7 @@ const MonasteryOfTheScorpionPage = () => {
             />
           )}
         </Stack>
-        <Box className={styles.board} role='group' aria-label='Monastery 4 by 5 puzzle board'>
+        <Box className={styles.board} role='group' aria-label='4 by 5 puzzle board'>
           <SimpleGrid
             cols={COLUMNS}
             spacing={0}

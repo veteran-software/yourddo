@@ -67,7 +67,7 @@ describe('MonasteryOfTheScorpionPage', () => {
   it('starts with the legacy 4 by 5 mask in edit mode', () => {
     renderPage()
 
-    expect(screen.getByRole('heading', { name: 'Monastery of the Scorpion' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Monastery of the Scorpion / Toxic Treatment' })).toBeTruthy()
     expect(screen.getByText('Mode: Edit')).toBeTruthy()
     expect(screen.getAllByRole('button', { name: /^Row / })).toHaveLength(20)
     expect(screen.getAllByRole('button', { name: /off, present, not a recommended solution press/ })).toHaveLength(20)
@@ -261,7 +261,7 @@ describe('MonasteryOfTheScorpionPage', () => {
   it.each<MantineColorScheme>(['light', 'dark', 'auto'])('renders in the %s color scheme', (scheme) => {
     renderPage(scheme)
 
-    expect(screen.getByRole('heading', { name: 'Monastery of the Scorpion' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Monastery of the Scorpion / Toxic Treatment' })).toBeTruthy()
     expect(screen.getAllByRole('button', { name: /^Row / })).toHaveLength(20)
   })
 
@@ -276,7 +276,7 @@ describe('MonasteryOfTheScorpionPage', () => {
     window.dispatchEvent(new Event('resize'))
     renderPage()
 
-    const board = screen.getByRole('group', { name: 'Monastery 4 by 5 puzzle board' })
+    const board = screen.getByRole('group', { name: '4 by 5 puzzle board' })
     const grid = board.querySelector<HTMLElement>('.mantine-SimpleGrid-root')
     const firstTile = tile(1, 1)
     expect(grid?.style.width).toBe('100%')
