@@ -147,10 +147,10 @@ export const formatResolvedEffectModifier = (modifier: EssenceEffectModifierDisp
   if (modifier.status !== 'resolved') return undefined
   if (typeof modifier.value === 'string') return modifier.value
 
-  const value = Math.trunc(modifier.value)
-  const prefix = value > 0 ? '+' : ''
   let suffix = ''
   if (modifier.representation === 'percentage') suffix = '%'
   else if (modifier.representation === 'dice') suffix = modifier.diceSuffix ?? ''
+  const value = suffix === '[W]' ? modifier.value : Math.trunc(modifier.value)
+  const prefix = value > 0 ? '+' : ''
   return `${prefix}${value.toString()}${suffix}`
 }

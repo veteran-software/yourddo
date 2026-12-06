@@ -261,7 +261,8 @@ describe('Gear Planner Essence Crafting behavior', () => {
     const shard = payload.enhancements[0]
     shard.effects = [
       { id: 'essence-power', displayName: 'Spell Power', modifier: { kind: 'fixed', unit: 'number', value: 4.75 } },
-      { id: 'essence-chance', displayName: 'Chance', modifier: { kind: 'fixed', unit: 'percent', value: -12.75 } }
+      { id: 'essence-chance', displayName: 'Chance', modifier: { kind: 'fixed', unit: 'percent', value: -12.75 } },
+      { id: 'weapon-dice', displayName: 'Weapon Damage Dice', modifier: { kind: 'fixed', unit: 'number', value: 0.75 } }
     ]
     const suffix = {
       ...shard,
@@ -291,10 +292,11 @@ describe('Gear Planner Essence Crafting behavior', () => {
         essenceCrafting: { [weapon.id]: config }
       }
     )
-    expect(effects.map(({ effect }) => effect.modifier)).toEqual(['+4', '-12%', '+4', '-12%'])
+    expect(effects.map(({ effect }) => effect.modifier)).toEqual(['+4', '-12%', '+0.75[W]', '+4', '-12%', '+0.75[W]'])
     expect(aggregateEffectSummary(effects).map((effect) => statValue(effect, true))).toMatchObject([
       { amount: -25.5, text: '-25%' },
-      { amount: 9.5, text: '+9' }
+      { amount: 9.5, text: '+9' },
+      { amount: 1.5, text: '+1.5[W]' }
     ])
   })
 

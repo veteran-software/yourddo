@@ -49,7 +49,7 @@ export function statValue(effect: GearPlannerEffectSummary, signed = false): Val
   if (units.size === 1 && unit != null) {
     const fractional = active.filter((e) => e.calculationValue !== undefined && !Number.isInteger(e.calculationValue))
     let rounding: Value['rounding']
-    if (fractional.length) rounding = fractional.every((e) => e.roundToNearest) ? 'round' : 'trunc'
+    if (unit !== '[W]' && fractional.length) rounding = fractional.every((e) => e.roundToNearest) ? 'round' : 'trunc'
     return { text: formatAmount(effect.total, unit, signed, rounding), amount: effect.total, unit, rounding }
   }
   return {
