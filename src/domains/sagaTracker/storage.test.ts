@@ -258,3 +258,18 @@ it('keeps a new run when another tab unchecks the previous turn-in', async () =>
     [TURNED_IN_AT_KEY, { known: 300 }]
   ]))
 })
+
+it.each([undefined, 5])('keeps the latest completion across a run cutoff with an original time of %s', async previous => {
+  const before = (await loadProgress(sagas, quests, driver())).progress
+  if (previous !== undefined) before.questDoneAt['known-quest'] = previous
+  const disk = driver({ [QUEST_DONE_AT_KEY]: { 'known-quest': 30 }, [TURNED_IN_AT_KEY]: { known: 25 } })
+  const conflict = vi.fn()
+  for (const time of [20, 40]) {
+    await saveProgress(sagas, { ...before, questDoneAt: { 'known-quest': time } }, disk, { before, quests, onQuestConflict: conflict })
+    expect(disk.setValues).toHaveBeenLastCalledWith(expect.arrayContaining([
+      [QUEST_DONE_AT_KEY, { 'known-quest': Math.max(30, time) }],
+      [SAGA_ITEMS_KEY, expect.arrayContaining([expect.objectContaining({ id: 'known', completed: true })])]
+    ]))
+  }
+  expect(conflict.mock.calls).toEqual([['known-quest', 30]])
+})

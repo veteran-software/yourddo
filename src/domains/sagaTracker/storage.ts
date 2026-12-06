@@ -264,12 +264,13 @@ export function saveProgress(
     const { before, quests } = edit
     const { progress: latest } = await loadProgress(sagas, quests, driver, false)
     let questDoneAt = mergeEdits(before.questDoneAt, progress.questDoneAt, latest.questDoneAt)
-    for (const [id, previous] of Object.entries(before.questDoneAt)) {
-      if (previous === undefined) continue
+    for (const id of new Set([...Object.keys(before.questDoneAt), ...Object.keys(progress.questDoneAt)])) {
+      const previous = before.questDoneAt[id]
       const next = progress.questDoneAt[id]
       const stored = latest.questDoneAt[id]
-      // A removal or undo belongs to the completion this tab originally saw.
-      if ((next === undefined || next < previous) && stored !== previous && stored !== next) {
+      if (next === previous || stored === previous || stored === next) continue
+      // Undo only the completion originally seen. Concurrent completions keep the latest time.
+      if (next === undefined || (previous !== undefined && next < previous) || (stored !== undefined && stored > next)) {
         questDoneAt = toggleQuest(questDoneAt, id, stored !== undefined, stored ?? 0)
         edit.onQuestConflict?.(id, stored)
       }
