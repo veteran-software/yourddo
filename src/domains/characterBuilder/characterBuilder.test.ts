@@ -95,6 +95,39 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
   function build(classes: number[]): Build {
     return { ...newBuild(), raceId: 1879048432, levels: classes.map((id) => newLevel(id)) }
   }
+  it('scales per-level bonuses by attained levels on the sheet and imported snapshot', () => {
+    const b = newBuild()
+    b.raceId = 1879048432
+    b.levels[0].classId = fighter
+    const feat = [...data.feats.values()].find((f) => f.name === 'Toughness')
+    if (!feat) throw Error('Missing Toughness')
+    const catalog = { ...data, feats: new Map(data.feats) }
+    catalog.feats.set(feat.id, {
+      ...feat,
+      statChanges: [
+        ...(feat.statChanges ?? []),
+        {
+          statId: data.sheetRules.spellPoints.featStatId,
+          operation: 'Add',
+          value: 2,
+          perCharacterLevel: 1
+        }
+      ]
+    })
+    b.levels[0].decisions.push({ kind: 'feat', slot: 'General', id: feat.id })
+    for (const [trained, expected] of [
+      [1, 3],
+      [2, 4],
+      [20, 38]
+    ]) {
+      for (const row of b.levels.slice(0, trained)) row.classId = fighter
+      const snapshot = snapshotCharacter(1, b, 36, catalog)
+      expect(snapshot.modifiers).toContainEqual(
+        expect.objectContaining({ source: 'Toughness', stat: 'Maximum Hit Points', value: expected })
+      )
+      expect(snapshot.core.values.featSP).toBe(expected)
+    }
+  })
   it('requires earned levels for heroic and epic ability increases in the picker and verified replay', () => {
     const b = newBuild()
     b.raceId = 1879048432

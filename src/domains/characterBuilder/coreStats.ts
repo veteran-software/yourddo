@@ -259,7 +259,7 @@ function collectCoreStats(
       profile.mantleOnly = !families.has(c.requiresAnyOf.classLevelIn) && n > 0
     }
     if (n === undefined) return
-    n += (c.perCharacterLevel ?? 0) * s.level + (c.perBaseAttackBonus ?? 0) * s.bab
+    n += (c.perCharacterLevel ?? 0) * trainedCharacterLevel(s) + (c.perBaseAttackBonus ?? 0) * s.bab
     if (c.unit === 'percent') n /= 100
     return n
   }

@@ -1479,7 +1479,7 @@ function modifierValue(s: Sheet, f: Feature, c: Change, base: number) {
     [268447584, 268447586, 268447591, 268447593, 268447596, 268447597, 268447601].includes(c.statId ?? -1)
       ? 2
       : base
-  return amount + (c.perCharacterLevel ?? 0) * s.level + (c.perBaseAttackBonus ?? 0) * s.bab
+  return amount + (c.perCharacterLevel ?? 0) * trainedCharacterLevel(s) + (c.perBaseAttackBonus ?? 0) * s.bab
 }
 
 function* activeEnchantments(f: Feature) {
