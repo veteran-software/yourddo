@@ -1,4 +1,4 @@
-import { toggleQuest } from './logic'
+import { getSagaCompletionState, groupQuestsBySaga, toggleQuest } from './logic'
 import { createStore, getMany, setMany } from 'idb-keyval'
 import {
   canonicalQuestId,
@@ -267,15 +267,27 @@ export function saveProgress(
         edit.onQuestConflict?.(id, stored)
       }
     }
-    return writeProgress(
-      sagas,
-      {
-        questDoneAt,
-        sagaStatus: mergeEdits(before.sagaStatus, progress.sagaStatus, latest.sagaStatus),
-        turnedInAt: mergeEdits(before.turnedInAt, progress.turnedInAt, latest.turnedInAt)
-      },
-      driver
-    )
+    const turnedInAt: TimestampMap = {}
+    const sagaStatus = { ...latest.sagaStatus }
+    const grouped = groupQuestsBySaga(sagas, quests)
+    for (const { id } of sagas) {
+      const previous = before.sagaStatus[id]
+      const next = progress.sagaStatus[id]
+      const runEdited =
+        previous?.turnedIn !== next?.turnedIn ||
+        previous?.runStartedAt !== next?.runStartedAt ||
+        before.turnedInAt[id] !== progress.turnedInAt[id]
+      if (runEdited) sagaStatus[id] = next
+      const cutoff = (runEdited ? progress : latest).turnedInAt[id]
+      if (cutoff !== undefined) turnedInAt[id] = cutoff
+      const completed = grouped[id].length
+        ? getSagaCompletionState(id, grouped[id], questDoneAt, turnedInAt) === 'complete'
+        : previous?.completed === next?.completed
+          ? (latest.sagaStatus[id]?.completed ?? false)
+          : (next?.completed ?? false)
+      sagaStatus[id] = { turnedIn: false, ...sagaStatus[id], completed }
+    }
+    return writeProgress(sagas, { questDoneAt, sagaStatus, turnedInAt }, driver)
   }
   return navigator.locks ? navigator.locks.request(LOCAL_ITEMS_KEY, commit) : commit()
 }

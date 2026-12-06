@@ -209,3 +209,30 @@ it.each([undefined, 5])('keeps a newer completion when an older tab undoes to %s
   expect(conflict).toHaveBeenCalledWith('known-quest', 200)
   expect(disk.setValues).toHaveBeenLastCalledWith(expect.arrayContaining([[QUEST_DONE_AT_KEY, { 'known-quest': 200 }]]))
 })
+
+it.each([
+  [90, false],
+  [110, true]
+] as const)('merges a stale completion at %i against the stored run cutoff', async (time, completed) => {
+  const before = (await loadProgress(sagas, quests, driver())).progress
+  const disk = driver({
+    [SAGA_ITEMS_KEY]: [{ id: 'known', completed: false, turnedIn: true, runStartedAt: 50 }],
+    [TURNED_IN_AT_KEY]: { known: 100 }
+  })
+  await saveProgress(
+    sagas,
+    {
+      ...before,
+      questDoneAt: { 'known-quest': time },
+      sagaStatus: { ...before.sagaStatus, known: { completed: true, turnedIn: false } }
+    },
+    disk,
+    { before, quests }
+  )
+  expect(disk.setValues).toHaveBeenCalledWith(
+    expect.arrayContaining([
+      [SAGA_ITEMS_KEY, expect.arrayContaining([{ id: 'known', completed, turnedIn: true, runStartedAt: 50 }])],
+      [TURNED_IN_AT_KEY, { known: 100 }]
+    ])
+  )
+})
