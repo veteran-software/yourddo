@@ -66,7 +66,7 @@ const isDualPrefix = (enhancement: EssenceEnhancement) =>
   enhancement.placements.some(({ position }) => position === 'prefix')
 
 const formatEffectDisplay = ({ effect, modifier, bonusType }: EssenceEffectDisplayData): string => {
-  const formattedModifier = formatResolvedEffectModifier(modifier, { truncateDecimals: true })
+  const formattedModifier = formatResolvedEffectModifier(modifier)
   return `${effect.displayName}${formattedModifier ? ': ' + formattedModifier : ''}${
     bonusType ? ' (' + bonusType.displayName + ')' : ''
   }`

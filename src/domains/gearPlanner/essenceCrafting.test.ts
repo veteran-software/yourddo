@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { validateEssenceCraftingDataset } from '../essenceCrafting/data.ts'
 import type { EssenceAffixPosition, EssenceEnhancement } from '../essenceCrafting/essenceCrafting.types.ts'
 import { createEssenceCraftingTestPayload } from '../essenceCrafting/test-fixture.ts'
+import { statValue } from './loadoutComparison'
 import { createCandidateComparison } from './finding.ts'
 import { aggregateEffectSummary, collectEquippedEffects, conflictEligibleEffectSources } from './effects.ts'
 import {
@@ -253,6 +254,48 @@ describe('Gear Planner Essence Crafting behavior', () => {
       current
     )
     expect(loweredState.essenceCrafting[weapon.id]?.suffixId).toBe('enhancement-level-two-suffix')
+  })
+
+  it('shows whole Essence modifiers and sums the original values before displaying totals', () => {
+    const payload = createEssenceCraftingTestPayload()
+    const shard = payload.enhancements[0]
+    shard.effects = [
+      { id: 'essence-power', displayName: 'Spell Power', modifier: { kind: 'fixed', unit: 'number', value: 4.75 } },
+      { id: 'essence-chance', displayName: 'Chance', modifier: { kind: 'fixed', unit: 'percent', value: -12.75 } }
+    ]
+    const suffix = {
+      ...shard,
+      id: 'typed-suffix',
+      placements: [{ position: 'suffix', itemCategoryIds: ['weapon'] }],
+      effects: shard.effects.map((effect) => ({
+        ...effect,
+        id: effect.id + '-typed',
+        bonusTypeId: 'bonus-enhancement'
+      }))
+    }
+    const current = validateEssenceCraftingDataset({ ...payload, enhancements: [...payload.enhancements, suffix] })
+    const weapon = crafted(gearPlannerSlots.mainHand)
+    const config = {
+      ...createGearPlannerEssenceCraftingConfiguration(current, 1),
+      prefixId: shard.id,
+      suffixId: suffix.id
+    }
+    const equipment = equipGearPlannerItem(createEmptyGearPlannerEquipment(), weapon.slot, weapon)
+    const effects = collectEquippedEffects(
+      equipment,
+      {},
+      {},
+      {},
+      {
+        essenceData: current,
+        essenceCrafting: { [weapon.id]: config }
+      }
+    )
+    expect(effects.map(({ effect }) => effect.modifier)).toEqual(['+4', '-12%', '+4', '-12%'])
+    expect(aggregateEffectSummary(effects).map((effect) => statValue(effect, true))).toMatchObject([
+      { amount: -25.5, text: '-25%' },
+      { amount: 9.5, text: '+9' }
+    ])
   })
 
   it('re-evaluates selected effects from Masterworks and restores baseline when curse clears', () => {

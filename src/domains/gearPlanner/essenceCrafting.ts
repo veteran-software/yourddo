@@ -1,4 +1,3 @@
-import { displayPercentModifier } from './effectAmounts'
 import { formatResolvedEffectModifier, resolveEnhancementEffects } from '../essenceCrafting/enhancementEffects.ts'
 import {
   getAvailableEnhancementChoicesForItemCategories,
@@ -294,7 +293,10 @@ export const resolveGearPlannerEssenceAffixes = (
         enhancement,
         effects: resolved.effects.map(({ effect, modifier, bonusType }) => ({
           name: effect.displayName,
-          ...displayPercentModifier(formatResolvedEffectModifier(modifier)),
+          modifier: formatResolvedEffectModifier(modifier),
+          ...(modifier.status === 'resolved' &&
+            typeof modifier.value === 'number' &&
+            !Number.isInteger(modifier.value) && { calculationValue: modifier.value }),
           ...(bonusType ? { bonus: bonusType.displayName } : {})
         }))
       }

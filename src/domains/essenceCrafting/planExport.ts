@@ -175,7 +175,7 @@ export const formatEssencePlanJsonBackup = (
 ): string => `${JSON.stringify(createEssencePlanBackup(data, plan, recipeBinding), null, 2)}\n`
 
 const formatEffect = ({ effect, modifier, bonusType }: EssenceEffectDisplayData): string => {
-  const formattedModifier = formatResolvedEffectModifier(modifier, { truncateDecimals: true })
+  const formattedModifier = formatResolvedEffectModifier(modifier)
   return `${effect.displayName}${formattedModifier ? ': ' + formattedModifier : ''}${
     bonusType ? ' (' + bonusType.displayName + ')' : ''
   }`
