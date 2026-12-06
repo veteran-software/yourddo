@@ -75,7 +75,9 @@ export function Tomes({ build: b, data, update }: SetupToolProps & { data: Catal
           Record the highest consumed tome for each skill, up to +5. Its inherent bonus is separate from trained ranks.
         </Text>
         {knownTomes.length < Object.keys(b.skillTomes).length && (
-          <Button variant='light' onClick={() => update({ skillTomes: Object.fromEntries(knownTomes) })}>
+          <Button variant='light' onClick={() => {
+            update({ skillTomes: Object.fromEntries(knownTomes) })
+          }}>
             Remove unavailable skill tomes
           </Button>
         )}

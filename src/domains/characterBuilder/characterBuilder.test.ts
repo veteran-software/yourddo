@@ -1275,7 +1275,8 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
 
   it('cannot bank Sorcerer 1 spell choices for Sorcerer 2', () => {
     const b = build([sorcerer, sorcerer])
-    const book = data.books.get(data.classes.get(sorcerer)!.spellcasting!.spellbookFile!)!
+    const book = data.books.get(data.classes.get(sorcerer)?.spellcasting?.spellbookFile ?? '')
+    if (!book) throw Error('Missing Sorcerer spellbook')
     const granted = calculate(b, data, 2).granted
     const choices = book.spellsByLevel[1].filter(ref => !granted.has(ref.castingId)).slice(0, 3)
     b.levels[1].decisions = choices.map(ref => ({ kind: 'spell', ...ref }))
@@ -1702,7 +1703,8 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     if (!gate) throw Error('Missing racial Arcane Archer')
     const s = calculate(b, data, 1)
     expect(treeProblem({ ...gate, unlockedByRankIds: [987654321] }, s, b, b.raceId, data)).toMatch(/^Requires enhancement [^0-9]+$/)
-    const focus = data.feats.get(1879052461)!
+    const focus = data.feats.get(1879052461)
+    if (!focus) throw Error('Missing Skill Focus: Jump')
     expect(treeProblem({ ...gate, unlockedByRankIds: [focus.id] }, s, b, b.raceId, data)).toContain(focus.name)
     expect(treeProblem({ ...gate, classIds: [987654321] }, s, b, b.raceId, data)).toBe('Requires a qualifying class')
     s.ownedChoices.add(1879152322)

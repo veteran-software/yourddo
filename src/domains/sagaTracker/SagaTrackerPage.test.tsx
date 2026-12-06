@@ -390,7 +390,10 @@ describe('SagaTrackerPage', () => {
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mark Heroic Adventure as completed' }).checked).toBe(
       true
     )
-    await act(async () => older.resolve(JSON.stringify({ version: 2, items: [], questDoneAt: {}, turnedInAt: {} })))
+    await act(async () => {
+      older.resolve(JSON.stringify({ version: 2, items: [], questDoneAt: {}, turnedInAt: {} }))
+      await older.promise
+    })
     expect(screen.getByText('Saga Tracker backup imported. 4 of 4 records matched.')).toBeTruthy()
     const obsolete = { version: 2, items: [], questDoneAt: { retired: 20 }, turnedInAt: {} }
     fireEvent.change(input, { target: { files: [{ text: () => Promise.resolve(JSON.stringify(obsolete)) }] } })

@@ -1469,6 +1469,7 @@ function applyHeroicDurability(s: Sheet, data: Catalog) {
 }
 
 function modifierLabel(c: Change, inReaper: boolean) {
+  if (!c.displayName?.trim()) return undefined
   const name = c.displayName + (c.reaperModeOnly && !inReaper ? ' (Reaper only)' : '')
   if (c.unit === 'percent') return name + (c.percentBasis === 'percentagePoints' ? ' (percentage points)' : ' (%)')
   return c.unit === 'multiplier' ? name + ' (×)' : name
@@ -1510,6 +1511,7 @@ function summarize(s: Sheet, includeActive: boolean, blocking: boolean, inReaper
 
   function applyValue(f: Feature, c: Change, value: number, count: number, detail?: string) {
     const label = modifierLabel(c, inReaper)
+    if (!label) return
     if (c.operation === 'Multiply') {
       const before = s.totals.get(label) ?? 0
       const after = (s.totals.get(label) ?? 1) * value ** count
@@ -1545,9 +1547,9 @@ function summarize(s: Sheet, includeActive: boolean, blocking: boolean, inReaper
       replaceSaveAbility(s, c, c.toAbility)
       return
     }
-    if (!c.displayName?.trim()) return
     if (c.operation === 'LogicalOr' && typeof c.value === 'number') {
-      const key = c.displayName
+      const key = c.displayName?.trim()
+      if (!key) return
       const before = s.totals.get(key) ?? 0
       addStat(s, key, (before | c.value) - before, f.name, includeActive, detail)
       return

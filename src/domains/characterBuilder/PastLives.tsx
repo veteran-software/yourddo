@@ -33,7 +33,9 @@ export function PastLives({
   return (
     <Stack p='md' gap='sm'>
       {available.length < saved.length && (
-        <Button variant='light' onClick={() => update(available)}>Remove unavailable past lives</Button>
+        <Button variant='light' onClick={() => {
+          update(available)
+        }}>Remove unavailable past lives</Button>
       )}
       <Tabs defaultValue='Heroic' keepMounted={false}>
         <Tabs.List>

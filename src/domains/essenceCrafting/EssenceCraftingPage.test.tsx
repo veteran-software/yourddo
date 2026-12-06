@@ -424,7 +424,8 @@ describe('EssenceCraftingPage', () => {
   it('keeps internal ingredient and category keys out of shard details when labels are missing', async () => {
     const user = userEvent.setup()
     const data = createPageData()
-    const extra = data.enhancements.find(e => e.displayName === 'Main Hand Extra')!
+    const extra = data.enhancements.find(e => e.displayName === 'Main Hand Extra')
+    if (!extra) throw Error('Missing extra-affix fixture')
     const broken = { ...data, indexes: { ...data.indexes, ingredientById: new Map() },
       enhancements: data.enhancements.map(e => e === extra ? { ...extra,
         placements: [{ position: 'extra' as const, itemCategoryIds: ['weapon', 'retired-category-key'] }]

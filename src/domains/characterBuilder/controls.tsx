@@ -36,15 +36,15 @@ export function Picker({
   const icon = id === null ? undefined : iconIds.get(id)
   const occurrences = new Map<string, number>()
   const toOption = (item: PickerItem, group?: string) => {
-    let label = item.name
-    if (duplicates.has(label)) {
+    let optionLabel = item.name
+    if (duplicates.has(optionLabel)) {
       const context = item.variant ?? group
-      if (context) label += ' · ' + context
-      const count = (occurrences.get(label) ?? 0) + 1
-      occurrences.set(label, count)
-      if (!context || count > 1) label += ' · Option ' + String(count)
+      if (context) optionLabel += ' · ' + context
+      const count = (occurrences.get(optionLabel) ?? 0) + 1
+      occurrences.set(optionLabel, count)
+      if (!context || count > 1) optionLabel += ' · Option ' + String(count)
     }
-    return { value: String(item.id), disabled: item.disabled, label }
+    return { value: String(item.id), disabled: item.disabled, label: optionLabel }
   }
   return (
     <Select
