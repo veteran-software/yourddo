@@ -1,3 +1,5 @@
+import { resolveTroveLoadouts } from './troveLoadouts'
+import { normalizeGearPlannerSources } from './normalize'
 import { describe, expect, it } from 'vitest'
 import { replaceScannedEquipment, importTroveV5, readPendingTroveEquipped } from './troveV5'
 
@@ -159,4 +161,18 @@ it('rejects mixed server folders while accepting multiple character subfolders o
   expect((await importTroveV5([first, character('Trove/Shadowdale/Kite', 'Kite')])).fileCount).toBe(2)
   const loose = snapshot('Robin-inventory.json', { Inventory: [] })
   await expect(importTroveV5([loose, loose])).rejects.toThrow(/Duplicate Trove snapshot/)
+})
+
+it('skips conflicting equipped levels while accepting exact and unambiguous unlevelled rows', () => {
+  const data = normalizeGearPlannerSources([{ fileName: 'ring.json', records: [
+    { name: 'Ruby Ring', type: 'Ring', minLevel: 15, enchantments: [{ name: 'Strength' }] }
+  ] }], [])
+  const row = { character: 'Hero', slots: ['First Finger'], name: 'Ruby Ring' }
+  const report = resolveTroveLoadouts([{ ...row, minimumLevel: 16 }, { ...row, slots: ['Second Finger'], minimumLevel: 15 }], data)
+  expect(report.issues).toEqual(['Hero · Ruby Ring · Trove reports ML 16. Available catalog levels: 15'])
+  expect(report.loadouts[0].equipment['First Finger']).toBeNull()
+  expect(report.loadouts[0].equipment['Second Finger']?.minimumLevel).toBe(15)
+  const legacy = resolveTroveLoadouts([row], data)
+  expect(legacy.issues).toEqual([])
+  expect(legacy.loadouts[0].equipment['First Finger']?.minimumLevel).toBe(15)
 })

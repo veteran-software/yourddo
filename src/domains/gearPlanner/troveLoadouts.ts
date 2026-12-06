@@ -164,8 +164,12 @@ export function resolveTroveLoadouts(equipped: readonly TroveEquippedItem[], dat
           gearPlannerCharacterSlots.some((characterSlot) => characterSlot === slot) &&
           (!hinted.size || hinted.has(slot))
       )
-      const atLevel = minimumLevel === undefined ? [] : allowed.filter((item) => item.minimumLevel === minimumLevel)
-      const candidates = atLevel.length ? atLevel : allowed
+      const candidates = minimumLevel === undefined ? allowed : allowed.filter((item) => item.minimumLevel === minimumLevel)
+      if (allowed.length && !candidates.length) {
+        const levels = [...new Set(allowed.map((item) => item.minimumLevel))].sort((a, b) => a - b)
+        report(name, 'Trove reports ML ' + String(minimumLevel) + '. Available catalog levels: ' + levels.join(', '))
+        return []
+      }
       if (new Set(candidates.map(catalogIdentity)).size !== 1) {
         report(
           name,
