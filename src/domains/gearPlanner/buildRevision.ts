@@ -71,7 +71,7 @@ function setTierEntries(state: GearPlannerSetState, ownerLabel: string): BuildSn
     const alternate = state.sets.some(
       (other) => other !== set && other.name === set.name && other.category === set.category
     )
-    const key = alternate && setId !== undefined ? label + ' #' + String(setId) : label
+    const key = setId !== undefined ? label + ' #' + String(setId) : label
     const tiers = set.thresholds
       .toSorted((a, b) => a.threshold - b.threshold)
       .map((tier) => {
@@ -104,18 +104,26 @@ export function trackBuildSnapshot(history: BuildHistory | undefined, current: B
 }
 
 export function buildRevisionChanges(before: BuildSnapshot, after: BuildSnapshot, section: Section) {
-  function entries(snapshot: BuildSnapshot) {
+  function entries(snapshot: BuildSnapshot, other: BuildSnapshot) {
     const rows = snapshot.sections[section]
     if (section !== 'Set tiers') return new Map(rows)
-    return new Map(rows.map(([key, value]) => [key, {
-      ...value,
-      label: value.label ?? key.replace(/ #\d+$/, ''),
-      text: value.text.replace(/(?: · )? · Requires item #\d+/g, ' · Requires a specific set item')
-    }]))
+    const variants = Map.groupBy(other.sections[section], ([key]) => key.replace(/ #\d+$/, ''))
+    const itemNames = snapshot.sections.Equipment.map(([, entry]) => entry.text.split('\n')[0])
+    return new Map(rows.map(([key, value]) => {
+      // Older snapshots used the bare name when only one variant was equipped.
+      const peers = variants.get(key) ?? []
+      const matches = peers.length > 1
+        ? peers.filter(([, entry]) => itemNames.some(name => entry.label === key + ' (' + name + ')'))
+        : peers
+      const identity = matches.length === 1 ? matches[0][0] : key
+      return [identity, {
+        ...value,
+        label: value.label ?? key.replace(/ #\d+$/, ''),
+        text: value.text.replace(/(?: · )? · Requires item #\d+/g, ' · Requires a specific set item')
+      }] as const
+    }))
   }
-  return comparisonRows(entries(before), entries(after)).filter(
-    (row) => row.changed
-  )
+  return comparisonRows(entries(before, after), entries(after, before)).filter(row => row.changed)
 }
 
 function validSnapshot(value: unknown): value is BuildSnapshot {

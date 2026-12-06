@@ -18,6 +18,20 @@ it('keeps variant keys internal and hides obsolete item IDs in stored comparison
   const snapshot = buildSnapshot(revision, { equipment, slottedAugments: {} }, [], {
     Character: resolveGearPlannerSetState(equipment, {}, definitions)
   })
+  const singleEquipment = { ...equipment, 'Off Hand': null }
+  const single = buildSnapshot(revision, { equipment: singleEquipment, slottedAugments: {} }, [], {
+    Character: resolveGearPlannerSetState(singleEquipment, {}, definitions)
+  })
+  const legacySingle = { ...single, sections: { ...single.sections, 'Set tiers': [
+    ['Balance', single.sections['Set tiers'][0][1]]
+  ] as typeof single.sections['Set tiers'] } }
+  expect(buildRevisionChanges(legacySingle, single, 'Set tiers')).toEqual([])
+  for (const original of [single, legacySingle]) {
+    expect(buildRevisionChanges(original, snapshot, 'Set tiers').map(row => [row.label, row.direction]))
+      .toEqual([['Balance (Legendary Sunken Blasphemy)', 'gain']])
+    expect(buildRevisionChanges(snapshot, original, 'Set tiers').map(row => [row.label, row.direction]))
+      .toEqual([['Balance (Legendary Sunken Blasphemy)', 'loss']])
+  }
   const older = { ...snapshot, sections: { ...snapshot.sections, 'Set tiers': [
     ['Balance #64', { text: '2-piece · Inactive ·  · Requires item #123' }]
   ] as typeof snapshot.sections['Set tiers'] } }
