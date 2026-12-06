@@ -36,6 +36,7 @@ export interface GearPlannerEffectSource {
   id: string
   effect: GearPlannerEffect
   category: GearPlannerEffectSourceCategory
+  missingInput?: string
   typedPenalty?: boolean
   characterSource?: string
   itemId?: string

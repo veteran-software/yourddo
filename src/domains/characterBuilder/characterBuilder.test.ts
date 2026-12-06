@@ -587,6 +587,17 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     b.levels[0].decisions.push({ kind: 'toggle', id: 1879049404, active: true })
     expect(power(calculate(b, data, 1, true), 'Melee Power')).toEqual([])
   })
+  it('identifies the missing body armor input and accepts an explicitly entered zero', () => {
+    const b = build([fighter])
+    b.raceId = 1879048436
+    b.levels[0].decisions = [{ kind: 'feat', slot: 'General', id: 1879056424 }]
+    const render = () => renderToStaticMarkup(createElement(MantineProvider, {
+      children: createElement(SheetDefenses, { build: b, sheet: calculate(b, data), data, update: vi.fn() })
+    }))
+    expect(render()).toContain('Enter the body armor contribution in Combat conditions.')
+    b.bodyArmorBonus = 0
+    expect(render()).not.toContain('Enter the body armor contribution in Combat conditions.')
+  })
   it('shows final Maximum Hit Points and offers its calculation on the character sheet', () => {
     const b = build(Array<number>(4).fill(fighter))
     b.abilities.Constitution = 9

@@ -169,7 +169,8 @@ function applyCoreStats(
         id: 'unknown:' + stat,
         category: 'character',
         characterSource: source,
-        effect: { name: stat, modifier: 'Unknown', notes: source },
+        missingInput: source,
+        effect: { name: stat, modifier: source },
         normalizedName: normalizeEffectName(stat),
         normalizedBonusType: 'character',
         comparisonValue: 0

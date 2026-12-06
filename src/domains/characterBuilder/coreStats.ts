@@ -485,7 +485,7 @@ function resolveArmor(
   if (shield && shieldBase === undefined) missing = shield.name + ' has no published base shield AC'
   else if (armor && armorBase === undefined && !cloth && !isDocent)
     missing = armor.name + ' has no published base armor AC'
-  else if (needsBodyBonus && bodyBonus === undefined) missing = 'Body armor contribution is unknown'
+  else if (needsBodyBonus && bodyBonus === undefined) missing = 'Enter the body armor contribution in Combat conditions.'
   const dexAC = dexterityAC(p, mod('Dexterity'), armorDexAdjustment(v, armorType, bonus), bonus, armor, shield)
   const worn = convert(
     ((armorBase ?? 0) + (bodyBonus ?? 0) + itemBonus(armor, 'Enhancement Bonus')) *
