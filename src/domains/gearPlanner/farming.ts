@@ -89,7 +89,8 @@ function assignInstalledHosts(hosts: EquippedHost[], inventory: TroveSnapshot, t
   const gemWeight = hosts.length + 1
   const shortfallWeight = (planned.length + 1) * gemWeight
   const states = new Map<string, Assignment>()
-  keepBest(states, { mask: 0, score: 0, remaining: shortages, matches: [] })
+  const unassigned: Assignment = { mask: 0, score: 0, remaining: shortages, matches: [] }
+  keepBest(states, unassigned)
   for (const [name, group] of groups) {
     for (const holding of inventory.holdings.get(name) ?? []) {
       const status = troveHoldingAvailability(holding, target)
@@ -132,7 +133,7 @@ function assignInstalledHosts(hosts: EquippedHost[], inventory: TroveSnapshot, t
       keepBest(states, { ...candidate, mask: 0 })
     }
   }
-  return [...states.values()].reduce((best, entry) => (entry.score > best.score ? entry : best)).matches
+  return [...states.values()].reduce((best, entry) => (entry.score > best.score ? entry : best), unassigned).matches
 }
 
 function equippedNeeds(setup: GearPlannerSetup, inventory: TroveInventory, target: string) {
