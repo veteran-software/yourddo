@@ -77,7 +77,7 @@ function setTierEntries(state: GearPlannerSetState, ownerLabel: string): BuildSn
       .map((tier) => {
         const requirement =
           tier.requirement ??
-          (tier.requiredItemId === undefined ? '' : ' · Requires item #' + String(tier.requiredItemId))
+          (tier.requiredItemId === undefined ? '' : 'Requires ' + (tier.requiredItemName ?? 'a specific set item'))
         const title =
           String(tier.threshold) +
           '-piece · ' +
@@ -85,7 +85,7 @@ function setTierEntries(state: GearPlannerSetState, ownerLabel: string): BuildSn
           (requirement ? ' · ' + requirement : '')
         return [title, ...tier.effects.map(formatGearPlannerSetEffect).sort(compareEffectLabels)].join('\n')
       })
-    entries.push([key, { text: tiers.join('\n\n') || 'No published tiers' }])
+    entries.push([key, { label: alternate ? label + ' (' + first.itemName + ')' : label, text: tiers.join('\n\n') || 'No published tiers' }])
   }
   return entries
 }
@@ -104,7 +104,16 @@ export function trackBuildSnapshot(history: BuildHistory | undefined, current: B
 }
 
 export function buildRevisionChanges(before: BuildSnapshot, after: BuildSnapshot, section: Section) {
-  return comparisonRows(new Map(before.sections[section]), new Map(after.sections[section])).filter(
+  function entries(snapshot: BuildSnapshot) {
+    const rows = snapshot.sections[section]
+    if (section !== 'Set tiers') return new Map(rows)
+    return new Map(rows.map(([key, value]) => [key, {
+      ...value,
+      label: value.label ?? key.replace(/ #\d+$/, ''),
+      text: value.text.replace(/(?: · )? · Requires item #\d+/g, ' · Requires a specific set item')
+    }]))
+  }
+  return comparisonRows(entries(before), entries(after)).filter(
     (row) => row.changed
   )
 }

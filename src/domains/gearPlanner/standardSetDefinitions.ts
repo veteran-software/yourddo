@@ -5,6 +5,7 @@ export interface GearPlannerStandardSetThreshold {
   effects: readonly GearPlannerEffect[]
   requirement?: string
   requiredItemId?: number
+  requiredItemName?: string
 }
 
 export interface GearPlannerStandardSetDefinition {

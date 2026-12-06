@@ -326,12 +326,18 @@ export const loadGearPlannerData = async (): Promise<import('./gearPlanner.types
   const filigreeSetDefinitionByName = new Map(filigreeSetDefinitions.map((definition) => [definition.name, definition]))
   const equipmentDefinitions = new Map(sockets.equipmentDefinitions)
   for (const [id, set] of heroism?.definitions ?? []) equipmentDefinitions.set(id, set)
+  const itemNames = new Map(normalized.items.map(item => [item.source.catalogId, item.source.name]))
   const equipmentSetsByName = Map.groupBy(equipmentDefinitions, ([, set]) => set.name)
   const standardSets = new Map<string | number, GearPlannerStandardSetDefinition>()
   for (const matches of equipmentSetsByName.values()) {
     // Some set variants share a label but have different members.
     for (const [id, set] of matches) {
-      if (set.thresholds.length > 0) standardSets.set(matches.length === 1 ? set.name : id, set)
+      if (set.thresholds.length > 0) standardSets.set(matches.length === 1 ? set.name : id, {
+        ...set,
+        thresholds: set.thresholds.map(tier => tier.requiredItemId === undefined ? tier : {
+          ...tier, requiredItemName: itemNames.get(tier.requiredItemId)
+        })
+      })
     }
   }
   for (const set of slaveLords ? slaveLordsSetDefinitions(slaveLords) : []) standardSets.set(set.name, set)

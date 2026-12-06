@@ -81,7 +81,7 @@ export default function BuildDataChangesTool({
               <Accordion.Panel>
                 <Stack gap='xs'>
                   {rows.map((row) => (
-                    <Paper key={row.label} withBorder p='sm'>
+                    <Paper key={row.key} withBorder p='sm'>
                       <Stack gap='xs'>
                         <Group justify='space-between' gap='xs'>
                           <Text size='sm' fw={650}>
