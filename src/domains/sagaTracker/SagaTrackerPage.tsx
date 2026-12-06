@@ -379,7 +379,7 @@ const SagaTrackerPage = () => {
                   onToggleExpanded={toggleExpanded}
                   onToggleSaga={(sagaId, checked) => {
                     const now = Date.now()
-                    setQuestDoneAt((current) => toggleSagaQuests(current, questsBySaga[sagaId] ?? [], checked, now, turnedInAt))
+                    setQuestDoneAt((current) => toggleSagaQuests(sagaId, current, questsBySaga[sagaId] ?? [], checked, now, turnedInAt))
                   }}
                   onToggleTurnedIn={(sagaId, checked) => {
                     const next = toggleTurnedIn(sagaStatus, turnedInAt, sagaId, checked, runCutoff(sagaId))
