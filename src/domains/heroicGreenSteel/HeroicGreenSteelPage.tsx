@@ -659,6 +659,42 @@ const HeroicGreenSteelPage = () => {
           }
         />
 
+        <details>
+          <summary>Worked example: craft a Green Steel Maul with Greater Disruption</summary>
+          <ol>
+            <li>Craft the Green Steel Maul blank at the Eldritch Altar of Fecundity.</li>
+            <li>
+              At the Altar of Invasion, imbue a Shard of Power with the Material Positive Dominion recipe.
+              Apply it to the maul to add Holy.
+            </li>
+            <li>
+              At the Altar of Subjugation, repeat Material Positive Dominion with a Shard of Great Power.
+              Apply it to add Good Burst and Aspect of Positive Energy.
+            </li>
+            <li>
+              At the Altar of Devastation, choose the single-shard Material Positive Energy Dominion focused upgrade.
+              Imbue a Shard of Supreme Power and apply it to add Good Blast and Greater Disruption.
+            </li>
+          </ol>
+          <Text fw={600}>Total ingredients for one finished maul</Text>
+          <ul>
+            <li>
+              For the blank, gather 1 Bitterscrub Fungus, 3 Chipmunk Funk, 3 Glistening Pebbles, 2 Green Briar Twigs,
+              1 Lammanian Lily Petals, 2 Locust Husks, and 4 Eberron Energy Cells.
+              Add one Shavarath Stone each of Battle, Foresight, Might, Strategy, and Victory.
+            </li>
+            <li>
+              For the upgrades, gather one each of the three shards named above and 5 each of the low, medium,
+              and high Shavarath Energy Cells.
+            </li>
+            <li>
+              Collect the following quantities in each size (small, medium, and large): 3 Devil Scales,
+              2 Glowing Arrowheads, 2 Gnawed Bones, 1 Length of Infernal Chain, 2 Sulfurous Stones, and
+              2 Twisted Shrapnel. That comes to 12 small, 12 medium, and 12 large ingredients.
+            </li>
+          </ul>
+        </details>
+
         {renderAltars()}
       </Stack>
     </WorkspaceLayout>
