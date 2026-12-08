@@ -110,6 +110,23 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('Alchemical Crafting', () => {
+  it('keeps the recipe example open when the workspace finishes loading', async () => {
+    const pending = Promise.withResolvers<AlchemicalData>()
+    vi.mocked(loadAlchemicalData).mockReturnValue(pending.promise)
+    const user = userEvent.setup()
+    renderPage()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Recipe example' }))
+    await act(async () => {
+      pending.resolve(data)
+      await pending.promise
+    })
+    const dialog = within(screen.getByRole('dialog', { name: 'Recipe example' }))
+    expect(dialog.getByRole('heading', { name: 'Upgrade a Legendary Alchemical Orb for a fire caster' })).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('opens the linked binding progression, combines costs, and resets the workbench for a new system', async () => {
     const user = userEvent.setup()
     renderPage('/alchemical?base=11&recipes=20,21,999')

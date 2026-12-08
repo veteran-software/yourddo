@@ -6,7 +6,9 @@ import {
   Center,
   Divider,
   Group,
+  List,
   Loader,
+  Modal,
   Paper,
   SegmentedControl,
   Select,
@@ -74,7 +76,7 @@ function Costs({ costs, showStock = false }: { costs: AlchemicalCost[]; showStoc
 const familyBases = (data: AlchemicalData, family: Selection['family']) =>
   data.bases.filter(item => item.family === family).sort((a, b) => a.name.localeCompare(b.name))
 
-function AlchemicalWorkspace({ data }: { data: AlchemicalData }) {
+function AlchemicalWorkspace({ data, onOpenRecipe }: { data: AlchemicalData; onOpenRecipe: () => void }) {
   const { search, hash } = useLocation()
   const navigate = useNavigate()
   const [selection, setSelection] = useSelection()
@@ -159,7 +161,7 @@ function AlchemicalWorkspace({ data }: { data: AlchemicalData }) {
   return (
     <WorkspaceLayout tools={tools}>
       <Stack p={{ base: 'md', sm: 'lg' }} gap='lg' maw={1100} mx='auto'>
-        <AlchemicalHeader />
+        <AlchemicalHeader onOpenRecipe={onOpenRecipe} />
         {linkWarning && (
           <Alert
             color='yellow'
@@ -310,33 +312,53 @@ function AlchemicalWorkspace({ data }: { data: AlchemicalData }) {
   )
 }
 
-function AlchemicalHeader() {
+function AlchemicalHeader({ onOpenRecipe }: { onOpenRecipe: () => void }) {
   return (
-    <>
-      <WorkspaceHeader
-        title='Alchemical Crafting'
-        icon={IconFlask}
-        description='Reforge a weapon or shield, preview its elemental bindings, and gather materials for each station.'
-      />
-      <details>
-        <summary>Worked example: upgrade a Legendary Alchemical Orb for a fire caster</summary>
-        <p>Trade 1,250 Artificer Runes for the orb at the Artificer Rune Trader. At the Cannith Forging Station:</p>
-        <ol>
-          <li>Choose Adamantine for the material binding.</li>
-          <li>At Tier 1, choose Fire Spellpower + Fire Spellcrit for Combustion +148 and Fire Lore +22%.</li>
-          <li>At Tier 2, choose the Fire binding for Efficient Metamagic – Maximize II.</li>
-          <li>At Tier 3, choose the Fire Evocation DC Bonus for Evocation Focus +8.</li>
-        </ol>
-        <p>Along with the 1,250 runes for the base orb, gather these raw materials for all four bindings:</p>
-        <ul>
-          <li>30 Iron Defender Claws and 45 Iron Defender Rivets</li>
-          <li>30 Magefire Cannon Cores and 45 Magefire Cannon Parts</li>
-          <li>75 Shield Guardian Cores and 15 Shield Guardian Gyroscopes</li>
-          <li>75 Worker Drone Actuators and 15 Worker Drone Platings</li>
-          <li>450 Threads of Fate</li>
-        </ul>
-      </details>
-    </>
+    <WorkspaceHeader
+      title='Alchemical Crafting'
+      icon={IconFlask}
+      description='Reforge a weapon or shield, preview its elemental bindings, and gather materials for each station.'
+      actions={
+        <Button size='compact-sm' variant='light' aria-haspopup='dialog' onClick={onOpenRecipe}>
+          Recipe example
+        </Button>
+      }
+    />
+  )
+}
+
+function RecipeExample({ opened, onClose }: { opened: boolean; onClose: () => void }) {
+  return (
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title='Recipe example'
+      closeButtonProps={{ 'aria-label': 'Close recipe example' }}
+      keepMounted
+      keepMountedMode='display-none'
+      withinPortal={typeof document !== 'undefined'}
+      centered
+      size='lg'
+    >
+      <Stack gap='md'>
+        <Title order={2} size='h4'>Upgrade a Legendary Alchemical Orb for a fire caster</Title>
+        <Text size='sm'>Trade 1,250 Artificer Runes for the orb at the Artificer Rune Trader. At the Cannith Forging Station:</Text>
+        <List type='ordered' size='sm' spacing='xs'>
+          <List.Item>Choose Adamantine for the material binding.</List.Item>
+          <List.Item>At Tier 1, choose Fire Spellpower + Fire Spellcrit for Combustion +148 and Fire Lore +22%.</List.Item>
+          <List.Item>At Tier 2, choose the Fire binding for Efficient Metamagic – Maximize II.</List.Item>
+          <List.Item>At Tier 3, choose the Fire Evocation DC Bonus for Evocation Focus +8.</List.Item>
+        </List>
+        <Text size='sm'>Along with the 1,250 runes for the base orb, gather these raw materials for all four bindings:</Text>
+        <List size='sm' spacing='xs'>
+          <List.Item>30 Iron Defender Claws and 45 Iron Defender Rivets</List.Item>
+          <List.Item>30 Magefire Cannon Cores and 45 Magefire Cannon Parts</List.Item>
+          <List.Item>75 Shield Guardian Cores and 15 Shield Guardian Gyroscopes</List.Item>
+          <List.Item>75 Worker Drone Actuators and 15 Worker Drone Platings</List.Item>
+          <List.Item>450 Threads of Fate</List.Item>
+        </List>
+      </Stack>
+    </Modal>
   )
 }
 
@@ -394,6 +416,10 @@ function RecipeLibrary({ data, exchanges }: { data: AlchemicalData; exchanges: b
 
 export default function AlchemicalPage() {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
+  const [recipeOpen, setRecipeOpen] = useState(false)
+  const onOpenRecipe = () => {
+    setRecipeOpen(true)
+  }
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let active = true
@@ -408,11 +434,12 @@ export default function AlchemicalPage() {
       active = false
     }
   }, [attempt])
-  if (state.status === 'ready') return <AlchemicalWorkspace data={state.data} />
-  return (
+  const workspace = state.status === 'ready' ? (
+    <AlchemicalWorkspace data={state.data} onOpenRecipe={onOpenRecipe} />
+  ) : (
     <WorkspaceLayout>
       <Stack p={{ base: 'md', sm: 'lg' }} gap='lg' maw={1100} mx='auto'>
-        <AlchemicalHeader />
+        <AlchemicalHeader onOpenRecipe={onOpenRecipe} />
         {state.status === 'loading' && (
           <Center mih={180}>
             <Group role='status'>
@@ -448,5 +475,16 @@ export default function AlchemicalPage() {
         )}
       </Stack>
     </WorkspaceLayout>
+  )
+  return (
+    <>
+      {workspace}
+      <RecipeExample
+        opened={recipeOpen}
+        onClose={() => {
+          setRecipeOpen(false)
+        }}
+      />
+    </>
   )
 }
