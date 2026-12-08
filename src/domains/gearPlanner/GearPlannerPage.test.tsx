@@ -1084,8 +1084,9 @@ describe('GearPlannerPage', () => {
     await renderReadyPage(data)
     expect(screen.queryByRole('dialog')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'About and backup guide' }))
-    const guide = within(screen.getByRole('dialog', { name: 'About the Gear Planner' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Help' }))
+    const guide = within(screen.getByRole('dialog', { name: 'Gear Planner help' }))
+    expect(guide.getByRole('heading', { name: 'Replace a ring using your Trove inventory' })).toBeTruthy()
     expect(guide.getByText('Download JSON')).toBeTruthy()
     expect(guide.getByText('Review backup')).toBeTruthy()
     fireEvent.click(guide.getByRole('button', { name: 'Start tutorial' }))
@@ -1118,8 +1119,8 @@ describe('GearPlannerPage', () => {
       await renderReadyPage(data)
       expect(await screen.findByRole('tab', { name: 'Shared loadout' })).toBeTruthy()
       expect(screen.queryByRole('dialog')).toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: 'About and backup guide' }))
-      expect(screen.getByRole('dialog', { name: 'About the Gear Planner' })).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Help' }))
+      expect(screen.getByRole('dialog', { name: 'Gear Planner help' })).toBeTruthy()
     } finally {
       window.history.replaceState(null, '', previous)
     }

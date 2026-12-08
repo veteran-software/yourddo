@@ -2232,10 +2232,11 @@ const GearPlannerWorkspace = () => {
             <span className={`${workspace.crest} ${classes.crest}`}>
               <IconSwords size={23} stroke={1.6} aria-hidden />
             </span>
-            <Title order={1} size='h2'>
-              DDO Gear Planner
-            </Title>
-            {dataState.status === 'ready' && <GearPlannerGuide skipInitialTutorial={pendingEquipped.length > 0} />}
+            <Stack gap={0}>
+              <Title order={1} size='h2'>DDO Gear Planner</Title>
+              <Text size='sm' c='dimmed'>Plan equipment, augments, and filigrees for your DDO gear set.</Text>
+            </Stack>
+            <GearPlannerGuide ready={dataState.status === 'ready'} skipInitialTutorial={pendingEquipped.length > 0} />
           </Group>
           {dataState.status === 'ready' && (
             <Group gap='xs'>
@@ -2253,17 +2254,6 @@ const GearPlannerWorkspace = () => {
             </Group>
           )}
         </Group>
-
-        <div>
-          <Text size='sm'>Plan a Dungeons &amp; Dragons Online gear set and check how equipment, augments, and filigrees affect your bonuses.</Text>
-          <details>
-            <summary>How to replace a ring using your Trove inventory</summary>
-            <Text size='sm'>
-              Import your Dungeon Helper Trove inventory, select a ring slot, and enable “Show owned items only” in
-              the item picker. Equip a replacement, then open Set Bonuses to see which sets still meet their piece requirements.
-            </Text>
-          </details>
-        </div>
 
         {autosave.saveFailed && <PlannerSaveWarning retry={autosave.retrySave} />}
         {troveReport && (
