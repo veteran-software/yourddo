@@ -2,7 +2,7 @@
 import { CraftingSession } from '../../shared/layout/craftingSession'
 
 import { type MantineColorScheme, MantineProvider } from '@mantine/core'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import CauldronOfCadencePage from './CauldronOfCadencePage.tsx'
@@ -108,6 +108,22 @@ afterAll(() => {
 })
 
 describe('CauldronOfCadencePage', () => {
+  it('opens the set augment example while recipes load and returns focus on dismissal', async () => {
+    vi.mocked(loadCauldronRecipes).mockReturnValue(new Promise(() => undefined))
+    const user = userEvent.setup()
+    renderPage('dark')
+    const trigger = screen.getByRole('button', { name: 'Recipe example' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await user.click(trigger)
+    const dialog = within(screen.getByRole('dialog', { name: 'Recipe example' }))
+    expect(dialog.getByRole('heading', { name: 'Craft the Perfect Silence set augment' })).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(trigger)
+    })
+  })
+
   it('shows a stable loading state before rendering controls', async () => {
     let resolveRecipes: (value: Awaited<ReturnType<typeof loadCauldronRecipes>>) => void = () => undefined
     vi.mocked(loadCauldronRecipes).mockReturnValue(
