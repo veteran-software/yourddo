@@ -311,6 +311,22 @@ describe('EssenceCraftingPage', () => {
     expect(getSelect('Prefix for Off Hand').value).toBe('Alpha Prefix')
   })
 
+  it('opens the recipe example and restores focus after Escape', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    const trigger = screen.getByRole('button', { name: 'Recipe example' })
+    expect(screen.queryByRole('dialog', { name: 'Recipe example' })).toBeNull()
+    await user.click(trigger)
+    const dialog = within(screen.getByRole('dialog', { name: 'Recipe example' }))
+    expect(dialog.getByText('Bound Acid Resistance shard')).toBeTruthy()
+    expect(dialog.getAllByRole('listitem')).toHaveLength(3)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Recipe example' })).toBeNull()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(trigger)
+    })
+  })
+
   it('opens the help guide from the lookup and returns focus when dismissed', async () => {
     const user = userEvent.setup()
     renderPage()

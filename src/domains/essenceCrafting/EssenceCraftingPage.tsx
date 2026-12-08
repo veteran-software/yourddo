@@ -155,6 +155,7 @@ const EssenceCraftingPage = () => {
   const { current: dataState, edit, reset, clear } = history
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [confirmation, setConfirmation] = useState<Confirmation>(null)
+  const [recipeOpen, setRecipeOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   usePlannerShortcuts({
     undo: history.canUndo ? history.undo : undefined,
@@ -369,6 +370,16 @@ const EssenceCraftingPage = () => {
           description='Plan your crafted gear or look up shard effects, compatible slots, and recipes.'
           actions={
             <Group gap='sm'>
+              <Button
+                size='compact-sm'
+                variant='light'
+                aria-haspopup='dialog'
+                onClick={() => {
+                  setRecipeOpen(true)
+                }}
+              >
+                Recipe example
+              </Button>
               <ActionIcon
                 variant='light'
                 size='lg'
@@ -393,13 +404,28 @@ const EssenceCraftingPage = () => {
           }
         />
 
-        <details>
-          <summary>Example recipe for a bound Acid Resistance shard</summary>
-          <Text size='sm'>
-            One shard takes 10 essences, 15 Strings of Prayer Beads, and 5 Small Wooden Idols.
-            Apply it as the suffix on a minimum level 1 ring for +4 Acid Resistance.
-          </Text>
-        </details>
+        <Modal
+          opened={recipeOpen}
+          onClose={() => {
+            setRecipeOpen(false)
+          }}
+          title='Recipe example'
+          closeButtonProps={{ 'aria-label': 'Close recipe example' }}
+          keepMounted
+          keepMountedMode='display-none'
+          withinPortal={typeof document !== 'undefined'}
+          centered
+        >
+          <Stack gap='xs'>
+            <Text fw={600}>Bound Acid Resistance shard</Text>
+            <List size='sm'>
+              <List.Item>10 essences</List.Item>
+              <List.Item>15 Strings of Prayer Beads</List.Item>
+              <List.Item>5 Small Wooden Idols</List.Item>
+            </List>
+            <Text size='sm'>Apply the shard as the suffix on a minimum level 1 ring for +4 Acid Resistance.</Text>
+          </Stack>
+        </Modal>
 
         {autosave.saveFailed && <PlannerSaveWarning retry={autosave.retrySave} />}
 
