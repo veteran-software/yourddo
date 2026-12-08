@@ -523,6 +523,33 @@ const DinosaurBonePage = () => {
             }
           />
 
+          <details>
+            <summary>Worked example: craft a Dinosaur Bone Longbow for a Dexterity build</summary>
+            <p>
+              Craft the longbow, then fill its four Isle of Dread weapon slots. Leave the orange and purple slots open.
+            </p>
+            <ul>
+              <li>
+                <strong>Scale:</strong> Flamescale adds Adamantine and deals 15d6 fire damage on hit.
+              </li>
+              <li>
+                <strong>Fang:</strong> Flamefang adds Good alignment bypass and a chance to deal extra fire damage.
+              </li>
+              <li>
+                <strong>Claw:</strong> Shadowclaw grants a +2 Exceptional bonus to Dexterity.
+              </li>
+              <li>
+                <strong>Horn:</strong> Sparkhorn gives attacks and offensive spells a chance to apply multiple stacks of
+                Vulnerability.
+              </li>
+            </ul>
+            <p>
+              For the bow and all four upgrades, gather 175 each of Fossilized Raptor Claws, Fossilized Triceratops
+              Horns, Fossilized Pteranodon Vertebrae, and Fossilized Ankylosaur Ribs. Shadowclaw also requires 100
+              Fossilized Tyrannosaurus Teeth, and Sparkhorn requires 50 Black Pearls.
+            </p>
+          </details>
+
           {renderCrafting()}
         </Stack>
       </Container>
