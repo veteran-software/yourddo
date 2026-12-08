@@ -67,8 +67,8 @@ describe('ShadowCryptPage', () => {
   it('starts with prominent accessible setup controls and waits for a room color', () => {
     renderPage()
 
-    expect(screen.getByRole('heading', { name: 'The Shadow Crypt' })).toBeTruthy()
-    expect(screen.getByText('The Necropolis, Part II')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'The Shadow Crypt Route Guide' })).toBeTruthy()
+    expect(screen.getByText('12-gear and 8-gear duo routes for The Necropolis, Part II.')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Known issues / bug reports' })).toBeTruthy()
     expect(screen.getByLabelText('1. Starting-room color')).toBeTruthy()
     expect(screen.getByLabelText('2. Route type')).toBeTruthy()
@@ -114,7 +114,7 @@ describe('ShadowCryptPage', () => {
     renderPage()
 
     await selectOption(user, 'Red')
-    expect(screen.getByRole('heading', { name: 'The Shadow Crypt' }).tagName).toBe('H1')
+    expect(screen.getByRole('heading', { name: 'The Shadow Crypt Route Guide' }).tagName).toBe('H1')
     expect(screen.getByRole('heading', { name: 'Red 12-Gear' }).tagName).toBe('H2')
     expect(within(getRoutePanel('Red 12-Gear')).getByRole('heading', { name: 'Move East' }).tagName).toBe('H3')
 

@@ -370,9 +370,9 @@ const ShadowCryptPage = () => {
   return (
     <ToolLayout>
       <WorkspaceHeader
-        title='The Shadow Crypt'
+        title='The Shadow Crypt Route Guide'
         icon={IconSkull}
-        description='The Necropolis, Part II'
+        description='12-gear and 8-gear duo routes for The Necropolis, Part II.'
         actions={
           <Anchor
             href='https://github.com/veteran-software/yourddo/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22Puzzle%20Solvers%22'
