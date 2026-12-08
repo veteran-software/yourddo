@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { type MantineColorScheme, MantineProvider } from '@mantine/core'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UnsupportedManifestSchemaError } from '../../shared/data/loadDataset.ts'
@@ -145,6 +145,22 @@ afterAll(() => {
 })
 
 describe('IncrediblePotentialPage', () => {
+  it('opens the ring upgrade example while recipes load and restores focus when closed', async () => {
+    vi.mocked(loadIncrediblePotentialData).mockReturnValue(new Promise(() => undefined))
+    const user = userEvent.setup()
+    renderPage('dark')
+    const trigger = screen.getByRole('button', { name: 'Recipe example' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await user.click(trigger)
+    const dialog = within(screen.getByRole('dialog', { name: 'Recipe example' }))
+    expect(dialog.getByRole('heading', { name: 'Upgrade a Radiant Ring with Devotion' })).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(trigger)
+    })
+  })
+
   it('shows a stable loading state and the preserved title and subtitle', async () => {
     let resolveData: (value: IncrediblePotentialData) => void = () => undefined
     vi.mocked(loadIncrediblePotentialData).mockReturnValue(
