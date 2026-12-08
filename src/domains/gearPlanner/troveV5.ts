@@ -1,3 +1,4 @@
+import { hardcoreSeasonForEffect } from './hardcoreSeasons'
 import { mythicEffectNames } from './mythicCrafting'
 import { TroveSnapshot, troveMinimumLevel, troveOwner } from './trove.ts'
 
@@ -92,8 +93,9 @@ function equippedModifications(name: string, { Effects, AugmentSlots }: Readonly
   const effectNames = (Array.isArray(Effects) ? Effects : [])
     .map((effect) => {
       const row = optionalRecord(effect)
-      const id = gameRecordId(row.EffectId ?? row.effectId ?? row.Id ?? effect)
-      return (id === undefined ? undefined : mythicEffectNames.get(id)) ?? row.Name
+      const id = gameRecordId(row.EffectId ?? row.effectId ?? row.Id ?? row.WeenieId ?? effect)
+      const label = row.Name ?? row.name
+      return hardcoreSeasonForEffect(id, label ?? effect) ?? (id === undefined ? undefined : mythicEffectNames.get(id)) ?? label
     })
     .filter(isText)
     .map((label) => label.trim())
@@ -159,9 +161,9 @@ function collectItems(
     const where = location === 'Inventory' && Container === 'Equipped' ? 'Equipped' : location
     const minimumLevel = troveMinimumLevel(item.MinimumLevel ?? item.MinLevel)
     const modifications = equippedModifications(Name, item)
+    // Trove ItemId identifies the instance. WeenieId identifies its game record.
+    const gameItemId = gameRecordId(item.WeenieId)
     if (where === 'Equipped' && equipped) {
-      // Trove ItemId identifies the instance. WeenieId identifies its game record.
-      const gameItemId = gameRecordId(item.WeenieId)
       const { EquipsTo } = item
       const slots = Array.isArray(EquipsTo) ? EquipsTo : [EquipsTo]
       equipped.push({
@@ -181,7 +183,7 @@ function collectItems(
       Quantity ?? 1,
       Binding,
       minimumLevel,
-      { installedAugments: modifications.slottedAugments?.map((augment) => augment.name), effectNames: modifications.effectNames }
+      { gameItemId, installedAugments: modifications.slottedAugments?.map((augment) => augment.name), effectNames: modifications.effectNames }
     )
   }
 }
@@ -265,6 +267,7 @@ export async function importTroveV5(files: readonly File[]) {
   }
   await snapshots.reduce((previous, file) => previous.then(() => importSnapshot(file)), Promise.resolve())
   const [server] = servers
+  inventory.isV5 = true
   inventory.server = server
   return { inventory, equipped, scannedCharacters, server, fileCount: snapshots.length }
 }

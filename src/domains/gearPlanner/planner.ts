@@ -1,7 +1,7 @@
 import type { EssenceAffixPosition, EssenceCraftingData } from '../essenceCrafting/essenceCrafting.types.ts'
 import { slaveLordsCraftGroups } from './slaveLordsCrafting'
 import { candidateSetDetails, matchesGearEffect } from './finding'
-import { ownsTroveItem, type TroveInventory } from './trove'
+import { ownsTroveItem, troveHardcoreSeasons, type TroveInventory } from './trove'
 import { getGearPlannerBaseAugmentSlots, isCompatibleGearPlannerAugment } from './augments.ts'
 import { canApplyGearPlannerCurse, gearPlannerCurseIdentity } from './curses.ts'
 import {
@@ -67,6 +67,7 @@ export interface GearPlannerFilters {
 }
 
 export interface GearPlannerCandidate {
+  seasons?: readonly string[]
   item: GearPlannerItem
   effects: readonly (GearPlannerEffect & { craft?: string })[]
   searchText: string
@@ -442,15 +443,18 @@ export function configureHostFiligree(
 export const prepareGearPlannerCandidates = (
   items: readonly GearPlannerItem[],
   data?: GearPlannerData,
-  essence?: EssenceCraftingData
+  essence?: EssenceCraftingData,
+  inventory?: TroveInventory
 ): readonly GearPlannerCandidate[] =>
   items.map((item) => {
     const { sets, craftGroups } = candidateSetDetails(item, data)
     const effects = candidateEffects(item, essence, data?.crafting.slaveLords)
+    const seasons = inventory ? troveHardcoreSeasons(inventory, item) : []
     return {
+      ...(seasons.length && { seasons }),
       item,
       effects,
-      searchText: normalizeSearch([item.source.name, ...effects.map((e) => e.name), ...sets].join(' ')),
+      searchText: normalizeSearch([item.source.name, ...effects.map((e) => e.name), ...sets, ...seasons].join(' ')),
       type: gearPlannerItemType(item),
       sets,
       craftGroups
@@ -464,14 +468,14 @@ export const filterGearPlannerCandidates = (
   const search = normalizeSearch(filters.search)
 
   return candidates
-    .filter(({ item, searchText, type, sets, effects }) => {
+    .filter(({ item, searchText, type, sets, effects, seasons }) => {
       return (
         item.minimumLevel >= filters.minimumLevel &&
         item.minimumLevel <= filters.maximumLevel &&
         (!search || searchText.includes(search)) &&
         (!filters.type || type === filters.type) &&
         (!filters.setName || sets.includes(filters.setName)) &&
-        ((!filters.bonusType && !filters.exactEffect) ||
+        ((!filters.bonusType && (!filters.exactEffect || seasons?.some(name => normalizeSearch(name) === search) === true)) ||
           effects.some((e) => matchesGearEffect(e, search, filters.bonusType, Boolean(filters.exactEffect)))) &&
         (!filters.ownedOnly ||
           Boolean(item.essenceCrafting) ||

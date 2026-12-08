@@ -395,6 +395,34 @@ describe('GearPlannerPage', () => {
     expect(screen.queryByRole('button', { name: 'Equip Plain Goggles in Eyes' })).toBeNull()
   })
 
+  it('filters Find Gear to items with a season-marked Trove copy', async () => {
+    const season = 'The Court of Strahd'
+    const inventory = new TroveSnapshot()
+    inventory.isV5 = true
+    inventory.record('Quiet Helm', 'Alt (Bank)', 'Alt', 1, 'BtA', 10, { effectNames: ['Symphony of the Fey'] })
+    inventory.record('Fey Ring', 'Alt (Bank)', 'Alt', 1, 'BtA', 10, { effectNames: ['Symphony of the Fey'] })
+    inventory.record('Quiet Helm', 'Shared Bank', '', 1, 'BtA', 10, { effectNames: [season] })
+    inventory.record('Plain Goggles', 'Shared Bank', '', 1, 'BtA', 10)
+    localStorage.setItem(troveStorageKey, serializeTroveInventory(inventory, '2026-12-07'))
+    await renderReadyPage(dataWithItems([
+      item('helm', 'Head', 'Quiet Helm'), item('ring', 'First Finger', 'Fey Ring'), item('eyes', 'Eyes', 'Plain Goggles')
+    ]))
+    fireEvent.click(screen.getByRole('button', { name: 'Find gear' }))
+    const browser = within(screen.getByTestId('gear-item-browser'))
+    fireEvent.click(browser.getByRole('button', { name: 'Filters' }))
+    fireEvent.click(browser.getByRole('checkbox', { name: 'Show owned items only' }))
+    expect(browser.getByText('Plain Goggles')).toBeTruthy()
+    fireEvent.click(browser.getByRole('combobox', { name: 'Hardcore season' }))
+    fireEvent.click(screen.getByRole('option', { name: season }))
+    expect(browser.getByText('Trove copy · ' + season)).toBeTruthy()
+    expect(browser.getByRole('button', { name: 'Equip Quiet Helm in Head' })).toBeTruthy()
+    expect(browser.queryByText('Plain Goggles')).toBeNull()
+    expect(browser.queryByText('Fey Ring')).toBeNull()
+    expect(browser.queryByText('Alt (Bank)')).toBeNull()
+    fireEvent.click(browser.getByRole('button', { name: 'Remove filter: ' + season }))
+    expect(browser.getByText('Plain Goggles')).toBeTruthy()
+  })
+
   it('lists each ring record once and equips it on either finger from the same search', async () => {
     const rings = [1, 2].flatMap((catalogId) => (['First Finger', 'Second Finger'] as const).map((slot) => {
       const ring = item(String(catalogId) + slot, slot, 'Deathwarden', 10, [{ name: 'Deathblock' }], ['Mists'])

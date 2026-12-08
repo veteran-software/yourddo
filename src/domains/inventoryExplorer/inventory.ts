@@ -1,3 +1,4 @@
+import { matchesHardcoreSeason, reportedHardcoreSeasons } from '../gearPlanner/hardcoreSeasons'
 import { legacyTroveCharacter, TroveSnapshot, type TroveHolding, type TroveInventory } from '../gearPlanner/trove'
 
 export const storageLocations = [
@@ -38,6 +39,7 @@ export function inventoryEntries(inventory: TroveInventory) {
             character: legacyTroveCharacter(location),
             binding: 'unknown' as const,
             minimumLevel: undefined,
+            effectNames: undefined,
             quantity: null
           }))
       return {
@@ -45,6 +47,7 @@ export function inventoryEntries(inventory: TroveInventory) {
         name,
         rows: rows.map((row) => ({
           ...row,
+          seasons: snapshot?.isV5 ? reportedHardcoreSeasons(row.effectNames) : [],
           storage: storageLocation(row.location),
           bindingLabel: bindingLabels[row.binding]
         }))
@@ -59,14 +62,17 @@ export function filterInventory(
     query,
     character,
     storage,
-    binding
-  }: Readonly<{ query: string; character: string | null; storage: string | null; binding: string | null }>
+    binding,
+    season = null
+  }: Readonly<{ query: string; character: string | null; storage: string | null; binding: string | null; season?: string | null }>
 ) {
   const term = query.trim().toLowerCase()
   return entries.flatMap((item) => {
-    if (!item.name.toLowerCase().includes(term)) return []
+    const matchesName = item.name.toLowerCase().includes(term)
     const rows = item.rows.filter(
       (row) =>
+        (matchesName || row.seasons.some(name => name.toLowerCase().includes(term))) &&
+        matchesHardcoreSeason(row.seasons, season) &&
         (!character || row.character === character) &&
         (!storage || row.storage === storage) &&
         (!binding || row.binding === binding)

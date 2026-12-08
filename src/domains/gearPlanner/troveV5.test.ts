@@ -1,10 +1,12 @@
-import { getTroveOwners, serializeTroveInventory, readTroveInventory } from './trove'
+import { getTroveOwners, parseTroveCsv, serializeTroveInventory, readTroveInventory, supportsSeasonSearch } from './trove'
+import { filterInventory, inventoryEntries } from '../inventoryExplorer/inventory'
+import { filterGearPlannerCandidates, prepareGearPlannerCandidates } from './planner'
 import { farmingList } from './farming'
 import { createGearPlannerSetup } from './setups'
 import { createDefaultGearPlannerState } from './setups'
 import { addTroveLoadouts, resolveTroveLoadouts } from './troveLoadouts'
 import { normalizeGearPlannerSources } from './normalize'
-import { describe, expect, it, vi } from 'vitest'
+import { assert, describe, expect, it, vi } from 'vitest'
 import { replaceScannedEquipment, importTroveV5, readPendingTroveEquipped } from './troveV5'
 
 const snapshot = (name: string, data: unknown) => new File([JSON.stringify(data)], name)
@@ -49,6 +51,70 @@ describe('Trove v5 inventory', () => {
       ingot: ['Shared Crafting Bank · Tab name · Page 1']
     })
   })
+  it('finds only season-marked copies and their matching gear variants after restoring a Trove import', async () => {
+    const court = 'The Court of Strahd'
+    const symphony = 'Symphony of the Fey'
+    const { inventory } = await importTroveV5([
+      snapshot('hero-inventory.json', {
+        Name: 'Hero',
+        Inventory: [
+          { Name: 'Ring', WeenieId: 10, Effects: [{ EffectId: '1879310033' }] },
+          { Name: 'Ring', WeenieId: 10, Quantity: 3 },
+          { Name: 'Ring', WeenieId: 11, AugmentSlots: [{ Effect: { Name: court } }] }
+        ]
+      }),
+      snapshot('account.json', { SharedBank: { Tabs: {}, Items: {
+        '1': { Name: 'Ring', WeenieId: 11, Effects: [1879300993], Quantity: 2 }
+      } } })
+    ])
+    vi.stubGlobal('localStorage', { getItem: () => serializeTroveInventory(inventory, '2026-12-07') })
+    try {
+      const restored = readTroveInventory()
+      expect(supportsSeasonSearch(restored)).toBe(true)
+      const entries = inventoryEntries(restored)
+      const filters = { query: '', character: null, storage: null, binding: null }
+      expect(filterInventory(entries, filters)[0].total).toBe(7)
+      expect(filterInventory(entries, { ...filters, query: 'stRAhd' })[0].total).toBe(1)
+      expect(filterInventory(entries, { ...filters, season: symphony })[0].total).toBe(2)
+      expect(filterInventory(entries, { ...filters, season: symphony, character: 'Hero' })).toEqual([])
+      expect(filterInventory(entries, { ...filters, season: 'Any hardcore season' })[0].total).toBe(3)
+
+      const records = [10, 11, 12].map(catalogId => ({ name: 'Ring', catalogId, type: 'Ring', minLevel: 10 }))
+      const data = normalizeGearPlannerSources([{ fileName: 'ring.json', records }], [])
+      const candidates = prepareGearPlannerCandidates(data.itemsBySlot['First Finger'], data, undefined, restored)
+      const find = (search: string, exactEffect: boolean) => filterGearPlannerCandidates(candidates, {
+        minimumLevel: 1, maximumLevel: 36, setName: null, type: null, search, exactEffect
+      }).map(candidate => candidate.item.source.catalogId)
+      expect(find(court, true)).toEqual([10])
+      expect(find('fey', false)).toEqual([11])
+      const feyRing = data.itemsBySlot['First Finger'].find(item => item.source.catalogId === 11)
+      assert.isDefined(feyRing)
+      expect(getTroveOwners(restored, feyRing, symphony)).toEqual(['Shared Bank'])
+      expect(getTroveOwners(restored, feyRing, court)).toBeUndefined()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('requires v5 effect data for season filtering and recognizes older saved v5 imports', async () => {
+    const csv = await parseTroveCsv('Name,Quantity,Character,Location,Effects\nRing,3,Hero,Inventory,The Court of Strahd')
+    let saved = serializeTroveInventory(csv, '2026-12-07')
+    vi.stubGlobal('localStorage', { getItem: () => saved })
+    try {
+      const legacy = readTroveInventory()
+      expect(supportsSeasonSearch(legacy)).toBe(false)
+      expect(inventoryEntries(legacy)[0].rows[0].seasons).toEqual([])
+      saved = JSON.stringify({ items: [['ring', ['Shared Bank'], [{
+        location: 'Shared Bank', character: '', quantity: 1, binding: 'transferable', effectNames: ['Symphony of the Fey']
+      }]]] })
+      const olderV5 = readTroveInventory()
+      expect(supportsSeasonSearch(olderV5)).toBe(true)
+      expect(inventoryEntries(olderV5)[0].rows[0].seasons).toEqual(['Symphony of the Fey'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('replaces queued equipment for scanned inventory owners even when they have nothing equipped', async () => {
     const { equipped, scannedCharacters } = await importTroveV5([
       snapshot('a-inventory.json', { Name: ' robin ', Inventory: [] }),

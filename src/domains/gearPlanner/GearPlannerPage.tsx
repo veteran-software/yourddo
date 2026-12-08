@@ -27,7 +27,8 @@ import FocusStatEditor from './tools/FocusStatEditor'
 import { applyRecommendedAugments, type AugmentSelection } from './augmentRecommendations'
 import { useBrowserFocusRank } from './useBrowserFocusRank'
 import CharacterSetupTool from './tools/CharacterSetupTool'
-import { inventoryForServer, ownsTroveItem } from './trove'
+import { hardcoreSeasons, hardcoreSeasonFilters, matchesHardcoreSeason } from './hardcoreSeasons'
+import { inventoryForServer, ownsTroveItem, supportsSeasonSearch } from './trove'
 import { gearPlannerAugmentIdentity } from './augments'
 import { TroveContext, useTroveInventory } from './troveContext'
 import ItemMaterial from './components/ItemMaterial'
@@ -699,19 +700,30 @@ const ItemBrowser = ({
   const [catalog, setCatalog] = useState(target?.kind === 'filigree' ? 'Filigrees' : 'Equipment')
   const [slotFilter, setSlotFilter] = useState<string | null>(null)
   const [bonusType, setBonusType] = useState<string | null>(effectTarget?.bonusType ?? null)
+  const [season, setSeason] = useState<string | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [showFiltered, setShowFiltered] = useState(false)
   const [focusFirst, setFocusFirst] = useState(true)
+  const { inventory, ownedOnly, setOwnedOnly } = useTroveInventory()
+  const canSearchSeasons = supportsSeasonSearch(inventory)
+  if (season && !canSearchSeasons) setSeason(null)
+  const enchantmentOptions = useMemo(
+    () => data.enchantmentNames && canSearchSeasons
+      ? [...new Set([...data.enchantmentNames, ...hardcoreSeasons])]
+      : data.enchantmentNames,
+    [data.enchantmentNames, canSearchSeasons]
+  )
   const filtersId = useId()
   const filterSlot = finding ? slotFilter : slot
   const effectQuery = search.trim().toLowerCase()
-  const { inventory, ownedOnly, setOwnedOnly } = useTroveInventory()
   const eligibleCandidates = useMemo(() => {
     return catalogItems.filter(
-      ({ item }) =>
-        (finding || item.slot === slot) && (item.slot !== 'Off Hand' || allowsOffHand(equipment['Main Hand'], item))
+      ({ item, seasons }) =>
+        matchesHardcoreSeason(seasons, season) &&
+        (finding || item.slot === slot) &&
+        (item.slot !== 'Off Hand' || allowsOffHand(equipment['Main Hand'], item))
     )
-  }, [catalogItems, equipment, finding, slot])
+  }, [catalogItems, equipment, finding, slot, season])
   const candidates = useMemo(
     () => (filterSlot ? eligibleCandidates.filter(({ item }) => item.slot === filterSlot) : eligibleCandidates),
     [eligibleCandidates, filterSlot]
@@ -747,7 +759,7 @@ const ItemBrowser = ({
     }
   }, [setName, sets, target])
   const setAugments =
-    finding && setName && !slotFilter && !type && !bonusType
+    finding && setName && !slotFilter && !type && !bonusType && !season
       ? data.augments.filter(
           (augment) =>
             augment.setBonus?.some((set) => set.name === setName) &&
@@ -865,7 +877,8 @@ const ItemBrowser = ({
     bonusType,
     ownedOnly,
     showConflicts,
-    hideFilledSlots
+    hideFilledSlots,
+    season
   ])
 
   const changeSlotFilter = (value: string | null) => {
@@ -875,6 +888,13 @@ const ItemBrowser = ({
     setBonusType(null)
   }
   const activeFilters = [
+    {
+      id: 'season',
+      label: season,
+      clear: () => {
+        setSeason(null)
+      }
+    },
     {
       id: 'slot',
       label: slotFilter,
@@ -978,11 +998,11 @@ const ItemBrowser = ({
       )}
       {catalog !== 'Filigrees' && (
         <>
-          {data.enchantmentNames ? (
+          {enchantmentOptions ? (
             <Autocomplete
               label={exactEffect ? 'Exact enchantment' : 'Search items'}
               placeholder={finding ? 'Name, enchantment or set' : 'Name or effect'}
-              data={data.enchantmentNames}
+              data={enchantmentOptions}
               value={search}
               limit={30}
               clearable
@@ -1075,6 +1095,15 @@ const ItemBrowser = ({
                   onChange={setBonusType}
                 />
               )}
+              <Select
+                label='Hardcore season'
+                placeholder={canSearchSeasons ? 'No season filter' : 'Requires Trove v5 import'}
+                disabled={!canSearchSeasons}
+                clearable
+                data={hardcoreSeasonFilters}
+                value={season}
+                onChange={setSeason}
+              />
               <LevelRangeInputs minimumLevel={minimumLevel} maximumLevel={maximumLevel} updateLevels={updateLevels} />
 
               {types.length > 1 && (
@@ -1188,6 +1217,9 @@ const ItemBrowser = ({
                         </Text>
                         <ItemCompendiumLink item={item} />
                       </Group>
+                      {candidate.seasons?.filter(name => matchesHardcoreSeason([name], season)).map(name => (
+                        <Text key={name} size='xs'>Trove copy · {name}</Text>
+                      ))}
                       {craftGroups.length > 0 && itemSets.length > 1 && !setName ? (
                         <details>
                           <Text component='summary' size='xs'>
@@ -1202,7 +1234,7 @@ const ItemBrowser = ({
                         />
                       )}
                       <CandidateRecipes candidate={candidate} query={effectQuery} bonusType={bonusType} exact={exactEffect} />
-                      <TroveOwnership name={item} />
+                      <TroveOwnership name={item} season={season} />
                     </Stack>
                     {Boolean(item.source.enchantments?.length) && (
                       <Tooltip label={collapsed ? 'Expand enchantments' : 'Collapse enchantments'}>
@@ -1331,7 +1363,11 @@ const ItemBrowser = ({
             })}
           </ul>
           {!ranking && rows.length === 0 && (
-            <Text c='dimmed'>{emptyCatalogMessage(filterSlot, equipment['Main Hand'])}</Text>
+            <Text c='dimmed'>
+              {season
+                ? 'No matching gear has this seasonal enchantment in your imported Trove inventory.'
+                : emptyCatalogMessage(filterSlot, equipment['Main Hand'])}
+            </Text>
           )}
           {visibleCount < rows.length && (
             <Button
@@ -1530,6 +1566,8 @@ const GearPlannerWorkspace = () => {
   const unavailableWeaponsOnly =
     activeSetup.character.weapons.length > 0 &&
     !activeSetup.character.weapons.some((type) => weaponTypes.includes(type))
+  const trove = useTroveInventory()
+  const inventory = inventoryForServer(trove.inventory, activeSetup.troveServer)
   const catalogItems = useMemo(
     () =>
       dataState.status === 'ready'
@@ -1543,10 +1581,11 @@ const GearPlannerWorkspace = () => {
               ])
               .filter((item) => characterAllowsItem(activeSetup.character, item, essenceCrafting[item.id]?.material)),
             dataState.data,
-            dataState.essenceData
+            dataState.essenceData,
+            inventory
           )
         : [],
-    [dataState, slots, activeSetup.minimumLevel, activeSetup.character, essenceCrafting, unavailableWeaponsOnly]
+    [dataState, slots, activeSetup.minimumLevel, activeSetup.character, essenceCrafting, unavailableWeaponsOnly, inventory]
   )
   function findGear(target?: GearFindTarget) {
     if (returnSlot && !target) {
@@ -1920,9 +1959,8 @@ const GearPlannerWorkspace = () => {
     }
   }, [dataState.status])
 
-  const trove = useTroveInventory()
   const { pendingEquipped, clearPendingEquipped } = trove
-  const inventory = inventoryForServer(trove.inventory, activeSetup.troveServer)
+
   const matchingServer = inventory === trove.inventory
   const setupTrove = useMemo(
     () => matchingServer ? trove : { ...trove, inventory, ownedOnly: false, importedAt: undefined },

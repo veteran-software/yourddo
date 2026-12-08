@@ -109,13 +109,15 @@ export function TroveProvider({ children }: Readonly<{ children: ReactNode }>) {
 
 export function TroveOwnership({
   name,
-  inOption = false
+  inOption = false,
+  season = null
 }: Readonly<{
   name: string | import('../gearPlanner.types').GearPlannerItem
   inOption?: boolean
+  season?: string | null
 }>) {
   const { inventory } = useTroveInventory()
-  const owners = getTroveOwners(inventory, name)
+  const owners = getTroveOwners(inventory, name, season)
   if (!owners) return null
   const badge = (
     <Badge component='span' size='xs' variant='light' color='teal' radius='sm'>
