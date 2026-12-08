@@ -2,7 +2,7 @@
 
 import { CraftingSession } from '../../shared/layout/craftingSession'
 import { MantineProvider } from '@mantine/core'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadNearlyCompleteItems, type NearlyCompleteItem } from './data.ts'
@@ -129,6 +129,25 @@ afterAll(() => {
 })
 
 describe('NearlyCompletePage', () => {
+  it('opens the forge recipe while data loads and restores focus on dismissal', async () => {
+    vi.mocked(loadNearlyCompleteItems).mockReturnValue(new Promise(() => undefined))
+    vi.mocked(loadNearlyCompleteRecipes).mockReturnValue(new Promise(() => undefined))
+    const user = userEvent.setup()
+    renderPage()
+    const trigger = screen.getByRole('button', { name: 'Recipe example' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await user.click(trigger)
+    const dialog = within(screen.getByRole('dialog', { name: 'Recipe example' }))
+    expect(
+      dialog.getByRole('heading', { name: 'Complete a Legendary Flamewhip Belt with Evocation Focus +13' })
+    ).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(trigger)
+    })
+  })
+
   it('keeps the page controls visible while eligible items load', async () => {
     let resolveItems: (items: NearlyCompleteItem[]) => void = () => undefined
     vi.mocked(loadNearlyCompleteItems).mockReturnValue(

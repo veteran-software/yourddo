@@ -10,6 +10,7 @@ import {
   Group,
   List,
   Loader,
+  Modal,
   Paper,
   Select,
   SimpleGrid,
@@ -54,6 +55,7 @@ const NearlyCompletePage = () => {
   const [itemsState, setItemsState] = useState<ItemsState>({ status: 'loading' })
   const [recipeLoadAttempt, setRecipeLoadAttempt] = useState(0)
   const [loadAttempt, setLoadAttempt] = useState(0)
+  const [recipeOpen, setRecipeOpen] = useState(false)
 
   const recipeDataset = useMemo(() => (recipesState.status === 'loaded' ? recipesState.recipes : []), [recipesState])
   const categories = useMemo(() => getRecipeCategories(recipeDataset, tier), [recipeDataset, tier])
@@ -348,7 +350,56 @@ const NearlyCompletePage = () => {
         title='Nearly Complete'
         icon={IconPuzzle}
         description='Choose a Nearly Complete property and completed effect to view its Duergar Completion Forge recipe.'
+        actions={
+          <Button
+            size='compact-sm'
+            variant='light'
+            aria-haspopup='dialog'
+            onClick={() => {
+              setRecipeOpen(true)
+            }}
+          >
+            Recipe example
+          </Button>
+        }
       />
+
+      <Modal
+        opened={recipeOpen}
+        onClose={() => {
+          setRecipeOpen(false)
+        }}
+        title='Recipe example'
+        closeButtonProps={{ 'aria-label': 'Close recipe example' }}
+        keepMounted
+        keepMountedMode='display-none'
+        withinPortal={typeof document !== 'undefined'}
+        centered
+        size='lg'
+      >
+        <Stack gap='md'>
+          <Title order={2} size='h4'>
+            Complete a Legendary Flamewhip Belt with Evocation Focus +13
+          </Title>
+          <List type='ordered' size='sm' spacing='xs'>
+            <List.Item>Start with a Legendary Flamewhip Belt that has the Nearly Complete: Spell Focus property.</List.Item>
+            <List.Item>
+              In the planner, choose Legendary, then Spell Focus, then Evocation Focus +13. Check that Legendary
+              Flamewhip Belt appears under Eligible Items.
+            </List.Item>
+            <List.Item>
+              Take the belt and 25 Legendary Abyssal Gems to the Duergar Completion Forge on the upper floor of
+              Gravenhollow. Apply Evocation Focus +13 to replace the unfinished property with a +13 Equipment bonus
+              to Evocation spell DCs.
+            </List.Item>
+          </List>
+          <Text size='sm'>Ingredient totals for one upgrade</Text>
+          <List size='sm' spacing='xs'>
+            <List.Item>1 Legendary Flamewhip Belt with Nearly Complete: Spell Focus</List.Item>
+            <List.Item>25 Legendary Abyssal Gems</List.Item>
+          </List>
+        </Stack>
+      </Modal>
 
       {renderRecipes()}
     </ToolLayout>
