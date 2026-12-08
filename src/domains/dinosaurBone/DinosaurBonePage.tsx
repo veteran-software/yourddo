@@ -10,7 +10,9 @@ import {
   Center,
   Container,
   Group,
+  List,
   Loader,
+  Modal,
   MultiSelect,
   Paper,
   Select,
@@ -80,6 +82,7 @@ const useColorAugmentFilterMode = createCraftingSelection<'OR' | 'AND'>(() => 'O
 
 const DinosaurBonePage = () => {
   const [dataState, setDataState] = useState<DataState>({ status: 'loading' })
+  const [recipeOpen, setRecipeOpen] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [family, setFamily] = useFamily()
   const [selectedItemName, setSelectedItemName] = useSelectedItemName()
@@ -513,6 +516,16 @@ const DinosaurBonePage = () => {
             description='Choose an item, configure its slots, and review the finished build and materials.'
             actions={
               <>
+                <Button
+                  size='compact-sm'
+                  variant='light'
+                  aria-haspopup='dialog'
+                  onClick={() => {
+                    setRecipeOpen(true)
+                  }}
+                >
+                  Recipe example
+                </Button>
                 <Anchor href={knownIssuesUrl} target='_blank' rel='noreferrer' size='sm'>
                   Known issues and bug reports ↗
                 </Anchor>
@@ -523,36 +536,52 @@ const DinosaurBonePage = () => {
             }
           />
 
-          <details>
-            <summary>Worked example: craft a Dinosaur Bone Longbow for a Dexterity build</summary>
-            <p>
-              Craft the longbow, then fill its four Isle of Dread weapon slots. Leave the orange and purple slots open.
-            </p>
-            <ul>
-              <li>
-                <strong>Scale:</strong> Flamescale adds Adamantine and deals 15d6 fire damage on hit.
-              </li>
-              <li>
-                <strong>Fang:</strong> Flamefang adds Good alignment bypass and a chance to deal extra fire damage.
-              </li>
-              <li>
-                <strong>Claw:</strong> Shadowclaw grants a +2 Exceptional bonus to Dexterity.
-              </li>
-              <li>
-                <strong>Horn:</strong> Sparkhorn gives attacks and offensive spells a chance to apply multiple stacks of
-                Vulnerability.
-              </li>
-            </ul>
-            <p>
-              For the bow and all four upgrades, gather 175 each of Fossilized Raptor Claws, Fossilized Triceratops
-              Horns, Fossilized Pteranodon Vertebrae, and Fossilized Ankylosaur Ribs. Shadowclaw also requires 100
-              Fossilized Tyrannosaurus Teeth, and Sparkhorn requires 50 Black Pearls.
-            </p>
-            <p>
-              To compare the bow with your current gear, open the <Anchor href='/gear-planner'>DDO Gear Planner</Anchor>{' '}
-              and select the Dinosaur Bone Longbow.
-            </p>
-          </details>
+          <Modal
+            opened={recipeOpen}
+            onClose={() => {
+              setRecipeOpen(false)
+            }}
+            title='Recipe example'
+            closeButtonProps={{ 'aria-label': 'Close recipe example' }}
+            keepMounted
+            keepMountedMode='display-none'
+            withinPortal={typeof document !== 'undefined'}
+            centered
+            size='lg'
+          >
+            <Stack gap='md'>
+              <Title order={2} size='h4'>
+                Craft a Dinosaur Bone Longbow for a Dexterity build
+              </Title>
+              <Text size='sm'>
+                Craft the longbow, then fill its four Isle of Dread weapon slots. Leave the orange and purple slots open.
+              </Text>
+              <List size='sm' spacing='xs'>
+                <List.Item>
+                  <strong>Scale:</strong> Flamescale adds Adamantine and deals 15d6 fire damage on hit.
+                </List.Item>
+                <List.Item>
+                  <strong>Fang:</strong> Flamefang adds Good alignment bypass and a chance to deal extra fire damage.
+                </List.Item>
+                <List.Item>
+                  <strong>Claw:</strong> Shadowclaw grants a +2 Exceptional bonus to Dexterity.
+                </List.Item>
+                <List.Item>
+                  <strong>Horn:</strong> Sparkhorn gives attacks and offensive spells a chance to apply multiple stacks of
+                  Vulnerability.
+                </List.Item>
+              </List>
+              <Text size='sm'>
+                For the bow and all four upgrades, gather 175 each of Fossilized Raptor Claws, Fossilized Triceratops
+                Horns, Fossilized Pteranodon Vertebrae, and Fossilized Ankylosaur Ribs. Shadowclaw also requires 100
+                Fossilized Tyrannosaurus Teeth, and Sparkhorn requires 50 Black Pearls.
+              </Text>
+              <Text size='sm'>
+                To compare the bow with your current gear, open the <Anchor href='/gear-planner'>DDO Gear Planner</Anchor>{' '}
+                and select the Dinosaur Bone Longbow.
+              </Text>
+            </Stack>
+          </Modal>
 
           {renderCrafting()}
         </Stack>

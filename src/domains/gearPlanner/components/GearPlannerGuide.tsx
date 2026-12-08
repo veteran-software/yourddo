@@ -1,18 +1,6 @@
-import {
-  ActionIcon,
-  Button,
-  Divider,
-  Group,
-  Modal,
-  Progress,
-  Stack,
-  Text,
-  ThemeIcon,
-  Title,
-  Tooltip
-} from '@mantine/core'
+import { Button, Divider, Group, Modal, Progress, Stack, Text, ThemeIcon, Title } from '@mantine/core'
 import { IconAdjustments, IconDeviceFloppy, IconInfoCircle, IconListDetails, IconSword } from '@tabler/icons-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { PlannerEditingHelp } from '../../../shared/layout/PlannerEditActions'
 import { usePlannerShortcuts } from '../../../shared/layout/usePlannerShortcuts'
@@ -82,13 +70,23 @@ function initialView(): GuideView {
   return { type: 'tutorial', step: 0 }
 }
 
-export default function GearPlannerGuide({ skipInitialTutorial = false }: Readonly<{ skipInitialTutorial?: boolean }>) {
-  const [view, setView] = useState<GuideView>(() => (skipInitialTutorial ? null : initialView()))
+export default function GearPlannerGuide({
+  ready,
+  skipInitialTutorial
+}: Readonly<{ ready: boolean; skipInitialTutorial: boolean }>) {
+  const [view, setView] = useState<GuideView>(null)
+  const checkedTutorial = useRef(false)
+  useEffect(() => {
+    if (!ready || checkedTutorial.current) return
+    checkedTutorial.current = true
+    if (!skipInitialTutorial) setView(initialView())
+  }, [ready, skipInitialTutorial])
   const step = view?.type === 'tutorial' ? view.step : undefined
   const isTutorial = step !== undefined
   const stepContent = step === undefined ? undefined : tutorial[step]
   const StepIcon = stepContent?.icon
   const openAbout = () => {
+    checkedTutorial.current = true
     setView({ type: 'about' })
   }
   const startTutorial = () => {
@@ -111,16 +109,20 @@ export default function GearPlannerGuide({ skipInitialTutorial = false }: Readon
 
   return (
     <>
-      <Tooltip label='About and backup guide'>
-        <ActionIcon variant='subtle' aria-label='About and backup guide' aria-haspopup='dialog' onClick={openAbout}>
-          <IconInfoCircle size={23} aria-hidden />
-        </ActionIcon>
-      </Tooltip>
+      <Button
+        variant='subtle'
+        size='compact-sm'
+        leftSection={<IconInfoCircle size={16} aria-hidden />}
+        aria-haspopup='dialog'
+        onClick={openAbout}
+      >
+        Help
+      </Button>
       <Modal
-        opened={view !== null}
+        opened={isTutorial}
         onClose={close}
-        title={isTutorial ? 'Gear Planner tutorial' : 'About the Gear Planner'}
-        closeButtonProps={{ 'aria-label': isTutorial ? 'Close tutorial' : 'Close planner guide' }}
+        title='Gear Planner tutorial'
+        closeButtonProps={{ 'aria-label': 'Close tutorial' }}
         centered
         size='md'
       >
@@ -174,48 +176,73 @@ export default function GearPlannerGuide({ skipInitialTutorial = false }: Readon
               </Group>
             </Group>
           </Stack>
-        ) : view?.type === 'about' ? (
-          <Stack gap='md'>
-            <Text size='sm'>
-              Choose your classes in <strong>Character setup</strong> to filter equipment and unlock companion slots for
-              an Artificer or Druid. Select a slot to browse gear. <strong>Enchantments</strong> shows which bonuses
-              stack or overlap. <strong>Set Bonuses</strong> shows how many pieces you need for the next bonus.
-            </Text>
-            <PlannerEditingHelp />
-            <Divider />
-            <Stack gap={4}>
-              <Title order={3} size='h5'>
-                Back up your setups
-              </Title>
-              <Text size='sm'>
-                Your setups are saved in this browser. Clearing site data removes that copy. Open{' '}
-                <strong>Import / Export</strong> and choose <strong>Download JSON</strong> to save every setup in one
-                file.
-              </Text>
-            </Stack>
-            <Stack gap={4}>
-              <Title order={3} size='h5'>
-                Restore a backup
-              </Title>
-              <Text size='sm'>
-                Restoring replaces all current setups. To keep a copy, download them first. In{' '}
-                <strong>Import / Export</strong>, under <strong>Import JSON</strong>, select your backup file, or paste
-                its contents and choose <strong>Review backup</strong>. Confirm with <strong>Replace setups</strong>.
-              </Text>
-              <Text size='sm' c='dimmed'>
-                To share a single setup, open Sharing and use <strong>Copy Permalink</strong>. Opening the link adds it
-                to the recipient’s planner.
-              </Text>
-            </Stack>
-            <Divider />
-            <Group justify='space-between'>
-              <Button variant='light' onClick={startTutorial}>
-                Start tutorial
-              </Button>
-              <Button onClick={close}>Got it</Button>
-            </Group>
-          </Stack>
         ) : null}
+      </Modal>
+      <Modal
+        opened={view?.type === 'about'}
+        onClose={close}
+        title='Gear Planner help'
+        closeButtonProps={{ 'aria-label': 'Close planner guide' }}
+        keepMounted
+        keepMountedMode='display-none'
+        withinPortal={typeof document !== 'undefined'}
+        centered
+        size='md'
+      >
+        <Stack gap='md'>
+          <Text size='sm'>
+            Choose your classes in <strong>Character setup</strong> to filter equipment and unlock companion slots for
+            an Artificer or Druid. Select a slot to browse gear. <strong>Enchantments</strong> shows which bonuses stack
+            or overlap. <strong>Set Bonuses</strong> shows how many pieces you need for the next bonus.
+          </Text>
+          <section>
+            <Title order={3} size='h5'>
+              Replace a ring using your Trove inventory
+            </Title>
+            <ol>
+              <li>Import your Dungeon Helper Trove inventory and select a ring slot.</li>
+              <li>
+                Enable <strong>Show owned items only</strong> and equip a replacement.
+              </li>
+              <li>
+                Open <strong>Set Bonuses</strong> to check which sets still meet their piece requirements.
+              </li>
+            </ol>
+          </section>
+          <PlannerEditingHelp />
+          <Divider />
+          <Stack gap={4}>
+            <Title order={3} size='h5'>
+              Back up your setups
+            </Title>
+            <Text size='sm'>
+              Your setups are saved in this browser. Clearing site data removes that copy. Open{' '}
+              <strong>Import / Export</strong> and choose <strong>Download JSON</strong> to save every setup in one
+              file.
+            </Text>
+          </Stack>
+          <Stack gap={4}>
+            <Title order={3} size='h5'>
+              Restore a backup
+            </Title>
+            <Text size='sm'>
+              Restoring replaces all current setups. To keep a copy, download them first. In{' '}
+              <strong>Import / Export</strong>, under <strong>Import JSON</strong>, select your backup file, or paste
+              its contents and choose <strong>Review backup</strong>. Confirm with <strong>Replace setups</strong>.
+            </Text>
+            <Text size='sm' c='dimmed'>
+              To share a single setup, open Sharing and use <strong>Copy Permalink</strong>. Opening the link adds it to
+              the recipient’s planner.
+            </Text>
+          </Stack>
+          <Divider />
+          <Group justify='space-between'>
+            <Button variant='light' onClick={startTutorial}>
+              Start tutorial
+            </Button>
+            <Button onClick={close}>Got it</Button>
+          </Group>
+        </Stack>
       </Modal>
     </>
   )

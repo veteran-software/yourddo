@@ -8,7 +8,8 @@ export function usePlannerShortcuts(actions: { undo?: () => void; redo?: () => v
       event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
     )
       return
-    if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+    const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]')
+    if (Array.from(dialogs).some((dialog) => getComputedStyle(dialog).display !== 'none')) return
 
     const key = event.key.toLowerCase()
     const modifier = event.ctrlKey || event.metaKey

@@ -3,7 +3,23 @@ import ItemIcon from '../../shared/items/ItemIcon'
 import { BuildHeader } from '../../shared/layout/GreenSteelBuildParts'
 import TierBadges from './TierBadges'
 import { createCraftingSelection } from '../../shared/layout/craftingSession'
-import { Alert, Anchor, Button, Center, Checkbox, Grid, Loader, Paper, Select, Stack, Text, Title } from '@mantine/core'
+import {
+  Alert,
+  Anchor,
+  Button,
+  Center,
+  Checkbox,
+  Grid,
+  List,
+  Loader,
+  Modal,
+  Paper,
+  Select,
+  Stack,
+  Table,
+  Text,
+  Title
+} from '@mantine/core'
 import { IconCrown } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -133,6 +149,7 @@ const bonusPlaceholders = { equipment: 'Search equipment sets…', weapon: 'Sear
 const usePlan = createCraftingSelection<LgsPlan>(emptyLgsPlan)
 
 const LegendaryGreenSteelPage = () => {
+  const [recipeOpen, setRecipeOpen] = useState(false)
   const [dataState, setDataState] = useState<DataState>({ status: 'loading' })
   const [plan, setPlan] = usePlan()
   const [attempt, setAttempt] = useState(0)
@@ -272,6 +289,16 @@ const LegendaryGreenSteelPage = () => {
           description='Plan crafting tiers, bonus effects, active augments, and materials.'
           actions={
             <>
+              <Button
+                size='compact-sm'
+                variant='light'
+                aria-haspopup='dialog'
+                onClick={() => {
+                  setRecipeOpen(true)
+                }}
+              >
+                Recipe example
+              </Button>
               <Anchor
                 size='sm'
                 href='https://github.com/veteran-software/yourddo/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22Legendary%20Green%20Steel%22'
@@ -294,75 +321,91 @@ const LegendaryGreenSteelPage = () => {
           }
         />
 
-        <details>
-          <summary>Worked example: craft a Legendary Incineration greatsword</summary>
-          <ol>
-            <li>Craft a Legendary Green Steel Greatsword at the Eldritch Altar of Fecundity.</li>
-            <li>
-              At the Legendary Altar of Invasion, craft and slot the Tier 1 Fire Material Dominion weapon augment.
-            </li>
-            <li>
-              At the Legendary Altar of Subjugation, craft and slot the Tier 2 Fire Material Dominion weapon augment.
-            </li>
-            <li>
-              At the Legendary Altar of Devastation, craft and slot the Tier 3 Fire Fire Material Dominion weapon
-              augment. The four Fire focuses grant the Legendary Incineration weapon bonus.
-            </li>
-          </ol>
-          <Text size='sm'>
-            For the greatsword and all three augments, gather 100 Codex Runes, 725 Commendations of Valor, and the
-            Legendary ingredients below. These totals include the materials for the intermediate components.
-          </Text>
-          <table>
-            <caption>Legendary ingredients by size</caption>
-            <thead>
-              <tr>
-                <th scope='col'>Ingredient</th>
-                <th scope='col'>Small</th>
-                <th scope='col'>Medium</th>
-                <th scope='col'>Large</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope='row'>Devil Scales</th>
-                <td>3</td>
-                <td>3</td>
-                <td>4</td>
-              </tr>
-              <tr>
-                <th scope='row'>Glowing Arrowhead</th>
-                <td>2</td>
-                <td>2</td>
-                <td>3</td>
-              </tr>
-              <tr>
-                <th scope='row'>Gnawed Bone</th>
-                <td>2</td>
-                <td>2</td>
-                <td>3</td>
-              </tr>
-              <tr>
-                <th scope='row'>Length of Infernal Chain</th>
-                <td>1</td>
-                <td>1</td>
-                <td>1</td>
-              </tr>
-              <tr>
-                <th scope='row'>Sulfurous Stone</th>
-                <td>1</td>
-                <td>1</td>
-                <td>1</td>
-              </tr>
-              <tr>
-                <th scope='row'>Twisted Shrapnel</th>
-                <td>3</td>
-                <td>3</td>
-                <td>4</td>
-              </tr>
-            </tbody>
-          </table>
-        </details>
+        <Modal
+          opened={recipeOpen}
+          onClose={() => {
+            setRecipeOpen(false)
+          }}
+          title='Recipe example'
+          closeButtonProps={{ 'aria-label': 'Close recipe example' }}
+          keepMounted
+          keepMountedMode='display-none'
+          withinPortal={typeof document !== 'undefined'}
+          centered
+          size='lg'
+        >
+          <Stack gap='md'>
+            <Title order={2} size='h4'>
+              Craft a Legendary Incineration greatsword
+            </Title>
+            <List type='ordered' size='sm' spacing='xs'>
+              <List.Item>Craft a Legendary Green Steel Greatsword at the Eldritch Altar of Fecundity.</List.Item>
+              <List.Item>
+                At the Legendary Altar of Invasion, craft and slot the Tier 1 Fire Material Dominion weapon augment.
+              </List.Item>
+              <List.Item>
+                At the Legendary Altar of Subjugation, craft and slot the Tier 2 Fire Material Dominion weapon augment.
+              </List.Item>
+              <List.Item>
+                At the Legendary Altar of Devastation, craft and slot the Tier 3 Fire Fire Material Dominion weapon
+                augment. The four Fire focuses grant the Legendary Incineration weapon bonus.
+              </List.Item>
+            </List>
+            <Text size='sm'>
+              For the greatsword and all three augments, gather 100 Codex Runes, 725 Commendations of Valor, and the
+              Legendary ingredients below. These totals include the materials for the intermediate components.
+            </Text>
+            <Table striped captionSide='top'>
+              <Table.Caption>Legendary ingredients by size</Table.Caption>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th scope='col'>Ingredient</Table.Th>
+                  <Table.Th scope='col'>Small</Table.Th>
+                  <Table.Th scope='col'>Medium</Table.Th>
+                  <Table.Th scope='col'>Large</Table.Th>
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                <Table.Tr>
+                  <Table.Th scope='row'>Devil Scales</Table.Th>
+                  <Table.Td>3</Table.Td>
+                  <Table.Td>3</Table.Td>
+                  <Table.Td>4</Table.Td>
+                </Table.Tr>
+                <Table.Tr>
+                  <Table.Th scope='row'>Glowing Arrowhead</Table.Th>
+                  <Table.Td>2</Table.Td>
+                  <Table.Td>2</Table.Td>
+                  <Table.Td>3</Table.Td>
+                </Table.Tr>
+                <Table.Tr>
+                  <Table.Th scope='row'>Gnawed Bone</Table.Th>
+                  <Table.Td>2</Table.Td>
+                  <Table.Td>2</Table.Td>
+                  <Table.Td>3</Table.Td>
+                </Table.Tr>
+                <Table.Tr>
+                  <Table.Th scope='row'>Length of Infernal Chain</Table.Th>
+                  <Table.Td>1</Table.Td>
+                  <Table.Td>1</Table.Td>
+                  <Table.Td>1</Table.Td>
+                </Table.Tr>
+                <Table.Tr>
+                  <Table.Th scope='row'>Sulfurous Stone</Table.Th>
+                  <Table.Td>1</Table.Td>
+                  <Table.Td>1</Table.Td>
+                  <Table.Td>1</Table.Td>
+                </Table.Tr>
+                <Table.Tr>
+                  <Table.Th scope='row'>Twisted Shrapnel</Table.Th>
+                  <Table.Td>3</Table.Td>
+                  <Table.Td>3</Table.Td>
+                  <Table.Td>4</Table.Td>
+                </Table.Tr>
+              </Table.Tbody>
+            </Table>
+          </Stack>
+        </Modal>
 
         {dataState.status === 'loading' && (
           <Center mih={120} role='status' aria-live='polite'>

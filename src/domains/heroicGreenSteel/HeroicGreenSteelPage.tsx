@@ -7,7 +7,9 @@ import {
   Button,
   Center,
   Grid,
+  List,
   Loader,
+  Modal,
   Paper,
   SegmentedControl,
   Select,
@@ -162,6 +164,7 @@ function UpgradeSelect({ label, placeholder, empty, options, initial, value, onC
 const selectedEffects = (initial: HgsInitialData | null, tier?: HgsTierOption) =>
   initial && tier ? resolveEffects(tier.effectIds, initial.effectById) : []
 const HeroicGreenSteelPage = () => {
+  const [recipeOpen, setRecipeOpen] = useState(false)
   const [initialState, setInitialState] = useState<LoadState<HgsInitialData>>({ status: 'loading' })
   const [tier2State, setTier2State] = useState<LoadState<HgsTier2Data>>({ status: 'idle' })
   const [tier3State, setTier3State] = useState<LoadState<HgsTier3Data>>({ status: 'idle' })
@@ -642,6 +645,16 @@ const HeroicGreenSteelPage = () => {
           description='Build a Heroic Green Steel item through each Shroud altar.'
           actions={
             <>
+              <Button
+                size='compact-sm'
+                variant='light'
+                aria-haspopup='dialog'
+                onClick={() => {
+                  setRecipeOpen(true)
+                }}
+              >
+                Recipe example
+              </Button>
               <Anchor href={issuesUrl} target='_blank' rel='noreferrer' size='sm'>
                 Known issues / bug reports
               </Anchor>
@@ -659,41 +672,57 @@ const HeroicGreenSteelPage = () => {
           }
         />
 
-        <details>
-          <summary>Worked example: craft a Green Steel Maul with Greater Disruption</summary>
-          <ol>
-            <li>Craft the Green Steel Maul blank at the Eldritch Altar of Fecundity.</li>
-            <li>
-              At the Altar of Invasion, imbue a Shard of Power with the Material Positive Dominion recipe.
-              Apply it to the maul to add Holy.
-            </li>
-            <li>
-              At the Altar of Subjugation, repeat Material Positive Dominion with a Shard of Great Power.
-              Apply it to add Good Burst and Aspect of Positive Energy.
-            </li>
-            <li>
-              At the Altar of Devastation, choose the single-shard Material Positive Energy Dominion focused upgrade.
-              Imbue a Shard of Supreme Power and apply it to add Good Blast and Greater Disruption.
-            </li>
-          </ol>
-          <Text fw={600}>Total ingredients for one finished maul</Text>
-          <ul>
-            <li>
-              For the blank, gather 1 Bitterscrub Fungus, 3 Chipmunk Funk, 3 Glistening Pebbles, 2 Green Briar Twigs,
-              1 Lammanian Lily Petals, 2 Locust Husks, and 4 Eberron Energy Cells.
-              Add one Shavarath Stone each of Battle, Foresight, Might, Strategy, and Victory.
-            </li>
-            <li>
-              For the upgrades, gather one each of the three shards named above and 5 each of the low, medium,
-              and high Shavarath Energy Cells.
-            </li>
-            <li>
-              Collect the following quantities in each size (small, medium, and large): 3 Devil Scales,
-              2 Glowing Arrowheads, 2 Gnawed Bones, 1 Length of Infernal Chain, 2 Sulfurous Stones, and
-              2 Twisted Shrapnel. That comes to 12 small, 12 medium, and 12 large ingredients.
-            </li>
-          </ul>
-        </details>
+        <Modal
+          opened={recipeOpen}
+          onClose={() => {
+            setRecipeOpen(false)
+          }}
+          title='Recipe example'
+          closeButtonProps={{ 'aria-label': 'Close recipe example' }}
+          keepMounted
+          keepMountedMode='display-none'
+          withinPortal={typeof document !== 'undefined'}
+          centered
+          size='lg'
+        >
+          <Stack gap='md'>
+            <Title order={2} size='h4'>
+              Craft a Green Steel Maul with Greater Disruption
+            </Title>
+            <List type='ordered' size='sm' spacing='xs'>
+              <List.Item>Craft the Green Steel Maul blank at the Eldritch Altar of Fecundity.</List.Item>
+              <List.Item>
+                At the Altar of Invasion, imbue a Shard of Power with the Material Positive Dominion recipe.
+                Apply it to the maul to add Holy.
+              </List.Item>
+              <List.Item>
+                At the Altar of Subjugation, repeat Material Positive Dominion with a Shard of Great Power.
+                Apply it to add Good Burst and Aspect of Positive Energy.
+              </List.Item>
+              <List.Item>
+                At the Altar of Devastation, choose the single-shard Material Positive Energy Dominion focused upgrade.
+                Imbue a Shard of Supreme Power and apply it to add Good Blast and Greater Disruption.
+              </List.Item>
+            </List>
+            <Text fw={600}>Total ingredients for one finished maul</Text>
+            <List size='sm' spacing='xs'>
+              <List.Item>
+                For the blank, gather 1 Bitterscrub Fungus, 3 Chipmunk Funk, 3 Glistening Pebbles, 2 Green Briar Twigs,
+                1 Lammanian Lily Petals, 2 Locust Husks, and 4 Eberron Energy Cells.
+                Add one Shavarath Stone each of Battle, Foresight, Might, Strategy, and Victory.
+              </List.Item>
+              <List.Item>
+                For the upgrades, gather one each of the three shards named above and 5 each of the low, medium,
+                and high Shavarath Energy Cells.
+              </List.Item>
+              <List.Item>
+                Collect the following quantities in each size (small, medium, and large): 3 Devil Scales,
+                2 Glowing Arrowheads, 2 Gnawed Bones, 1 Length of Infernal Chain, 2 Sulfurous Stones, and
+                2 Twisted Shrapnel. That comes to 12 small, 12 medium, and 12 large ingredients.
+              </List.Item>
+            </List>
+          </Stack>
+        </Modal>
 
         {renderAltars()}
       </Stack>
