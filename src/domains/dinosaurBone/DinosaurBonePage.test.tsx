@@ -3,7 +3,7 @@
 import { MemoryRouter } from 'react-router-dom'
 import AppRouter from '../../app/AppRouter'
 import { MantineProvider } from '@mantine/core'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ClassifiedDinosaurBoneItem, DinosaurBoneAugment, DinosaurBoneData } from './dinosaurBone.types'
@@ -335,6 +335,23 @@ describe('DinosaurBonePage', () => {
     expect(
       screen.getByText('Choose an item to review its base properties and configure its crafting slots.')
     ).toBeTruthy()
+  })
+
+  it('opens the longbow recipe while loading and returns focus on dismissal', async () => {
+    loadMock.mockReturnValue(new Promise(() => undefined))
+    const user = userEvent.setup()
+    renderPage()
+    const trigger = screen.getByRole('button', { name: 'Recipe example' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await user.click(trigger)
+    const dialog = within(screen.getByRole('dialog', { name: 'Recipe example' }))
+    expect(dialog.getByRole('heading', { name: 'Craft a Dinosaur Bone Longbow for a Dexterity build' })).toBeTruthy()
+    expect(dialog.getByRole('link', { name: 'DDO Gear Planner' }).getAttribute('href')).toBe('/gear-planner')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(trigger)
+    })
   })
 
   it('shows tool empty states before an item is selected', async () => {
