@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Group, Loader, Paper, Select, Stack, Text, Title } from '@mantine/core'
+import { Alert, Badge, Button, Group, List, Loader, Modal, Paper, Select, Stack, Text, Title } from '@mantine/core'
 import {
   IconHammer,
   IconChecklist,
@@ -8,7 +8,7 @@ import {
   IconShare,
   IconSparkles
 } from '@tabler/icons-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import RecipeSelect from '../../shared/items/RecipeSelect'
 import { createCraftingSelection } from '../../shared/layout/craftingSession'
@@ -33,17 +33,7 @@ import styles from './thunderForged.module.css'
 const usePlan = createCraftingSelection<{ baseId?: number; recipes: ThunderSelection }>(() => ({ recipes: {} }))
 const title = 'Thunder-Forged Crafting'
 
-function ForgeHeader() {
-  return (
-    <WorkspaceHeader
-      title={title}
-      icon={IconHammer}
-      description='Plan a Thunder-Forged weapon or Flawless Shadowscale armor at the Magma Forge.'
-    />
-  )
-}
-
-function ThunderWorkspace({ data }: Readonly<{ data: ThunderData }>) {
+function ThunderWorkspace({ data, header }: Readonly<{ data: ThunderData; header: ReactNode }>) {
   const { search, hash } = useLocation()
   const navigate = useNavigate()
   const [selection, setSelection] = usePlan()
@@ -126,7 +116,7 @@ function ThunderWorkspace({ data }: Readonly<{ data: ThunderData }>) {
   return (
     <WorkspaceLayout tools={tools}>
       <Stack p={{ base: 'md', sm: 'lg' }} gap='lg' maw={1120} mx='auto' className={styles.canvas}>
-        <ForgeHeader />
+        {header}
         {linkError && (
           <Alert color='yellow' title='Unable to open the shared build'>
             {linkError}
@@ -288,6 +278,7 @@ type LoadState = { status: 'loading' | 'unavailable' | 'error' } | { status: 're
 export default function ThunderForgedPage() {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const [recipeOpen, setRecipeOpen] = useState(false)
   useEffect(() => {
     let active = true
     void loadOptionalThunderData().then(
@@ -302,41 +293,103 @@ export default function ThunderForgedPage() {
       active = false
     }
   }, [attempt])
-  if (state.status === 'ready') return <ThunderWorkspace data={state.data} />
+  const header = (
+    <WorkspaceHeader
+      title={title}
+      icon={IconHammer}
+      description='Plan a Thunder-Forged weapon or Flawless Shadowscale armor at the Magma Forge.'
+      actions={
+        <Button
+          size='compact-sm'
+          variant='light'
+          aria-haspopup='dialog'
+          onClick={() => {
+            setRecipeOpen(true)
+          }}
+        >
+          Recipe example
+        </Button>
+      }
+    />
+  )
+  const workbench =
+    state.status === 'ready' ? (
+      <ThunderWorkspace data={state.data} header={header} />
+    ) : (
+      <WorkspaceLayout>
+        <Stack p={{ base: 'md', sm: 'lg' }} gap='lg' maw={1120} mx='auto'>
+          {header}
+          {state.status === 'loading' ? (
+            <Group role='status'>
+              <Loader size='sm' />
+              <Text>Loading Magma Forge recipes…</Text>
+            </Group>
+          ) : (
+            <Alert color='red' title='Thunder-Forged recipes are unavailable'>
+              <Stack align='flex-start' gap='sm'>
+                <Text size='sm'>
+                  {state.status === 'unavailable'
+                    ? 'This data release does not include the Magma Forge catalog.'
+                    : 'The Magma Forge catalog could not be loaded.'}
+                </Text>
+                <Button
+                  variant='light'
+                  onClick={() => {
+                    if (state.status === 'unavailable') {
+                      window.location.reload()
+                      return
+                    }
+                    setState({ status: 'loading' })
+                    setAttempt((count) => count + 1)
+                  }}
+                >
+                  {state.status === 'unavailable' ? 'Reload page' : 'Retry'}
+                </Button>
+              </Stack>
+            </Alert>
+          )}
+        </Stack>
+      </WorkspaceLayout>
+    )
   return (
-    <WorkspaceLayout>
-      <Stack p={{ base: 'md', sm: 'lg' }} gap='lg' maw={1120} mx='auto'>
-        <ForgeHeader />
-        {state.status === 'loading' ? (
-          <Group role='status'>
-            <Loader size='sm' />
-            <Text>Loading Magma Forge recipes…</Text>
-          </Group>
-        ) : (
-          <Alert color='red' title='Thunder-Forged recipes are unavailable'>
-            <Stack align='flex-start' gap='sm'>
-              <Text size='sm'>
-                {state.status === 'unavailable'
-                  ? 'This data release does not include the Magma Forge catalog.'
-                  : 'The Magma Forge catalog could not be loaded.'}
-              </Text>
-              <Button
-                variant='light'
-                onClick={() => {
-                  if (state.status === 'unavailable') {
-                    window.location.reload()
-                    return
-                  }
-                  setState({ status: 'loading' })
-                  setAttempt((count) => count + 1)
-                }}
-              >
-                {state.status === 'unavailable' ? 'Reload page' : 'Retry'}
-              </Button>
-            </Stack>
-          </Alert>
-        )}
-      </Stack>
-    </WorkspaceLayout>
+    <>
+      {workbench}
+      <Modal
+        opened={recipeOpen}
+        onClose={() => {
+          setRecipeOpen(false)
+        }}
+        title='Recipe example'
+        closeButtonProps={{ 'aria-label': 'Close recipe example' }}
+        keepMounted
+        keepMountedMode='display-none'
+        withinPortal={typeof document !== 'undefined'}
+        centered
+        size='lg'
+      >
+        <Stack gap='md'>
+          <Title order={2} size='h4'>
+            Craft a Thunder-Forged Alloy Longbow with 3rd Degree Burns
+          </Title>
+          <Text size='sm'>Forge the longbow and apply each upgrade in order at the Magma Forge.</Text>
+          <List type='ordered' size='sm' spacing='xs'>
+            <List.Item>Forge the base Thunder-Forged Alloy Longbow.</List.Item>
+            <List.Item>At Tier 1, choose 1st Degree Burns for fire damage and Vulnerability on hit.</List.Item>
+            <List.Item>At Tier 2, choose 2nd Degree Burns for a chance to slow eligible enemies on hit.</List.Item>
+            <List.Item>
+              At Tier 3, choose 3rd Degree Burns for fire damage over time and Vulnerability on a vorpal hit. The
+              finished longbow requires level 28.
+            </List.Item>
+          </List>
+          <Text size='sm'>For the base longbow and all three upgrades, gather these ingredients.</Text>
+          <List size='sm' spacing='xs'>
+            <List.Item>1,200 Thunder-Forged Dwarven Ingots</List.Item>
+            <List.Item>900 Commendations of Valor</List.Item>
+            <List.Item>300 Fire Dragon Scales</List.Item>
+            <List.Item>30 Shadow Dragon Phlogiston</List.Item>
+          </List>
+        </Stack>
+      </Modal>
+    </>
   )
 }
