@@ -1,3 +1,4 @@
+import { matchesHardcoreSeason, reportedHardcoreSeasons } from './hardcoreSeasons'
 import { catalogIdentity, matchingVariantIds } from './troveVariants'
 import type { GearPlannerItem } from './gearPlanner.types'
 
@@ -7,6 +8,7 @@ const itemKey = (name: string) => name.trim().toLowerCase()
 export type TroveInventory = ReadonlyMap<string, readonly string[]>
 
 export interface TroveHolding {
+  gameItemId?: number
   minimumLevel?: number
   installedAugments?: string[]
   effectNames?: string[]
@@ -29,6 +31,7 @@ function bindingRestriction(binding: unknown): TroveHolding['binding'] {
 export class TroveSnapshot extends Map<string, string[]> {
   server?: string
   importedAt?: string
+  isV5 = false
   readonly displayNames = new Map<string, string>()
   readonly holdings = new Map<string, TroveHolding[]>()
 
@@ -39,7 +42,7 @@ export class TroveSnapshot extends Map<string, string[]> {
     quantity: number,
     binding: unknown,
     minimumLevel?: number,
-    { installedAugments, effectNames }: Pick<TroveHolding, 'installedAugments' | 'effectNames'> = {}
+    { gameItemId, installedAugments, effectNames }: Pick<TroveHolding, 'gameItemId' | 'installedAugments' | 'effectNames'> = {}
   ) {
     const key = itemKey(name)
     addTroveOwner(this, key, location)
@@ -50,6 +53,7 @@ export class TroveSnapshot extends Map<string, string[]> {
     const restriction = bindingRestriction(binding)
     const match = entries.find(
       (h) =>
+        h.gameItemId === gameItemId &&
         h.location === location &&
         h.character === owner &&
         h.binding === restriction &&
@@ -58,9 +62,15 @@ export class TroveSnapshot extends Map<string, string[]> {
         JSON.stringify(h.installedAugments) === JSON.stringify(installedAugments)
     )
     if (match) match.quantity += quantity
-    else entries.push({ location, character: owner, quantity, binding: restriction, minimumLevel, installedAugments, effectNames })
+    else entries.push({
+      gameItemId, location, character: owner, quantity, binding: restriction, minimumLevel, installedAugments, effectNames
+    })
     this.holdings.set(key, entries)
   }
+}
+
+export function supportsSeasonSearch(inventory: TroveInventory) {
+  return inventory instanceof TroveSnapshot && inventory.isV5
 }
 
 const noServerInventory: TroveInventory = new Map()
@@ -95,30 +105,50 @@ export function serializeTroveInventory(inventory: TroveInventory, importedAt: s
     inventory instanceof TroveSnapshot ? inventory.holdings.get(name) : undefined,
     inventory instanceof TroveSnapshot ? inventory.displayNames.get(name) : undefined
   ])
-  return JSON.stringify({ items, importedAt, server: inventory instanceof TroveSnapshot ? inventory.server : undefined })
+  return JSON.stringify({
+    items, importedAt,
+    server: inventory instanceof TroveSnapshot ? inventory.server : undefined,
+    isV5: supportsSeasonSearch(inventory)
+  })
 }
 
 export function troveLevelMatch(holding: TroveHolding, item?: GearPlannerItem) {
   if (!item) return 'match'
-  if (holding.minimumLevel === undefined && item.hasLevelVariants) return 'unknown'
   if (holding.minimumLevel !== undefined && holding.minimumLevel !== item.minimumLevel) return 'different'
+  if (holding.gameItemId !== undefined && item.source.catalogId !== undefined) {
+    if (holding.gameItemId === item.source.catalogId) return 'match'
+    if (holding.gameItemId !== item.source.baseItemId) return 'different'
+  }
+  if (holding.minimumLevel === undefined && item.hasLevelVariants) return 'unknown'
   if (!item.sameLevelVariants) return 'match'
   const candidates = matchingVariantIds(item.sameLevelVariants, holding.effectNames)
   if (!candidates.includes(catalogIdentity(item))) return 'different'
   return candidates.length === 1 ? 'match' : 'unknown'
 }
 
-export function getTroveOwners(inventory: TroveInventory, entry: string | GearPlannerItem) {
+export function troveHardcoreSeasons(inventory: TroveInventory, item: GearPlannerItem) {
+  if (!(inventory instanceof TroveSnapshot) || !inventory.isV5) return []
+  const copies = inventory.holdings.get(itemKey(item.source.name))
+  if (!copies) return []
+  return [...new Set(copies.flatMap(copy =>
+    troveLevelMatch(copy, item) === 'match' ? reportedHardcoreSeasons(copy.effectNames) : []
+  ))]
+}
+
+export function getTroveOwners(inventory: TroveInventory, entry: string | GearPlannerItem, season: string | null = null) {
   const key = itemKey(typeof entry === 'string' ? entry : entry.source.name)
   if (typeof entry !== 'string') {
     const holdings = inventory instanceof TroveSnapshot && inventory.holdings.get(key)
     if (holdings) {
-      const matches = holdings.filter((h) => troveLevelMatch(h, entry) === 'match')
+      const matches = holdings.filter((h) =>
+        troveLevelMatch(h, entry) === 'match' &&
+        (!season || matchesHardcoreSeason(reportedHardcoreSeasons(h.effectNames), season))
+      )
       return matches.length ? [...new Set(matches.map((h) => h.location).filter(Boolean))] : undefined
     }
     if (entry.hasLevelVariants || entry.sameLevelVariants) return undefined
   }
-  return inventory.get(key)
+  return season ? undefined : inventory.get(key)
 }
 
 export function ownsTroveItem(inventory: TroveInventory, name: string | GearPlannerItem) {
@@ -156,6 +186,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isHolding(h: unknown): h is TroveHolding {
   return (
     isRecord(h) &&
+    (h.gameItemId === undefined || (typeof h.gameItemId === 'number' && Number.isSafeInteger(h.gameItemId) && h.gameItemId > 0)) &&
     (h.effectNames === undefined || (Array.isArray(h.effectNames) && h.effectNames.every(name => typeof name === 'string'))) &&
     (h.installedAugments === undefined ||
       (Array.isArray(h.installedAugments) && h.installedAugments.every((name) => typeof name === 'string'))) &&
@@ -201,6 +232,10 @@ function restoreSnapshot(inventory: TroveSnapshot, saved: string) {
   }
   if (isRecord(payload) && typeof payload.server === 'string') inventory.server = payload.server
   for (const entry of items) restoreEntry(inventory, entry)
+  // Older snapshots predate the format flag. Only v5 recorded servers and per-copy effects.
+  inventory.isV5 = isRecord(payload) && typeof payload.isV5 === 'boolean'
+    ? payload.isV5
+    : Boolean(inventory.server) || [...inventory.holdings.values()].some(rows => rows.some(row => row.effectNames?.length))
 }
 
 function legacyRows(holdings: unknown): readonly unknown[] {

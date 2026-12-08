@@ -14,8 +14,9 @@ import {
 } from '@mantine/core'
 import { IconBackpack, IconSearch } from '@tabler/icons-react'
 import { useDeferredValue, useMemo, useState } from 'react'
+import { hardcoreSeasonFilters } from '../gearPlanner/hardcoreSeasons'
 import { TroveImport } from '../gearPlanner/components/TroveInventory'
-import { troveCharacterNames } from '../gearPlanner/trove'
+import { supportsSeasonSearch, troveCharacterNames } from '../gearPlanner/trove'
 import { useTroveInventory } from '../gearPlanner/troveContext'
 import TrackerLayout from '../../shared/layout/TrackerLayout'
 import { filterInventory, inventoryEntries, storageLocations } from './inventory'
@@ -32,6 +33,8 @@ export default function InventoryExplorerPage() {
   const [query, setQuery] = useState('')
   const [character, setCharacter] = useState<string | null>(null)
   const [storage, setStorage] = useState<string | null>(null)
+  const canSearchSeasons = supportsSeasonSearch(inventory)
+  const [season, setSeason] = useState<string | null>(null)
   const [binding, setBinding] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   const deferredQuery = useDeferredValue(query)
@@ -41,9 +44,10 @@ export default function InventoryExplorerPage() {
     setCharacter(null)
     setPage(1)
   }
+  if (season && !canSearchSeasons) setSeason(null)
   const results = useMemo(
-    () => filterInventory(items, { query: deferredQuery, character, storage, binding }),
-    [items, deferredQuery, character, storage, binding]
+    () => filterInventory(items, { query: deferredQuery, character, storage, binding, season }),
+    [items, deferredQuery, character, storage, binding, season]
   )
   const pages = Math.ceil(results.length / pageSize)
   const currentPage = Math.min(page, Math.max(1, pages))
@@ -53,6 +57,7 @@ export default function InventoryExplorerPage() {
     setCharacter(null)
     setStorage(null)
     setBinding(null)
+    setSeason(null)
     setPage(1)
   }
 
@@ -79,7 +84,7 @@ export default function InventoryExplorerPage() {
               <Stack gap='sm'>
                 <TextInput
                   label='Find an item or ingredient'
-                  placeholder='Search by name'
+                  placeholder={canSearchSeasons ? 'Search by item or hardcore season name' : 'Search by item name'}
                   leftSection={<IconSearch size={16} />}
                   value={query}
                   onChange={(event) => {
@@ -87,7 +92,7 @@ export default function InventoryExplorerPage() {
                     setPage(1)
                   }}
                 />
-                <SimpleGrid cols={{ base: 1, xs: 3 }} spacing='sm'>
+                <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing='sm'>
                   <Select
                     label='Character'
                     data={names}
@@ -122,6 +127,18 @@ export default function InventoryExplorerPage() {
                       setPage(1)
                     }}
                   />
+                  <Select
+                    label='Hardcore season'
+                    placeholder={canSearchSeasons ? 'No season filter' : 'Requires Trove v5 import'}
+                    disabled={!canSearchSeasons}
+                    clearable
+                    data={hardcoreSeasonFilters}
+                    value={season}
+                    onChange={(value) => {
+                      setSeason(value)
+                      setPage(1)
+                    }}
+                  />
                 </SimpleGrid>
               </Stack>
             </Paper>
@@ -129,7 +146,7 @@ export default function InventoryExplorerPage() {
               <Text size='sm' fw={600} role='status'>
                 {results.length.toLocaleString()} {results.length === 1 ? 'item' : 'items'}
               </Text>
-              {(query.length > 0 || character !== null || storage !== null || binding !== null) && (
+              {(query.length > 0 || character !== null || storage !== null || binding !== null || season !== null) && (
                 <Button variant='subtle' size='compact-sm' onClick={clear}>
                   Clear filters
                 </Button>
@@ -151,7 +168,7 @@ export default function InventoryExplorerPage() {
                     </Accordion.Control>
                     <Accordion.Panel>
                       <Stack gap='xs'>
-                        {rows.map(({ location, quantity, bindingLabel, minimumLevel }, index) => (
+                        {rows.map(({ location, quantity, bindingLabel, minimumLevel, seasons }, index) => (
                           <Group
                             key={JSON.stringify([location, bindingLabel, index])}
                             justify='space-between'
@@ -166,6 +183,9 @@ export default function InventoryExplorerPage() {
                                   </Badge>
                                 )}
                               </Group>
+                              {seasons.map((seasonName) => (
+                                <Text size='xs' key={seasonName}>{seasonName}</Text>
+                              ))}
                               {bindingLabel && <Text size='xs' c='dimmed'>{bindingLabel}</Text>}
                             </div>
                             {quantity !== null && (
@@ -182,7 +202,11 @@ export default function InventoryExplorerPage() {
               </Accordion>
             ) : (
               <Paper withBorder p='lg'>
-                <Text c='dimmed'>No inventory matches these filters.</Text>
+                <Text c='dimmed'>
+                  {season
+                    ? 'No matching copies in your Trove import have this seasonal enchantment.'
+                    : 'No inventory matches these filters.'}
+                </Text>
               </Paper>
             )}
             {pages > 1 && <Pagination total={pages} value={currentPage} onChange={setPage} size='sm' mx='auto' />}
