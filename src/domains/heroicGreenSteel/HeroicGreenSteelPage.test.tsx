@@ -329,6 +329,22 @@ describe('HeroicGreenSteelPage', () => {
     expect(within(notes).getByText('Damage on successful save: stated 3d8+9, actual 9d3+90.')).toBeTruthy()
   })
 
+  it('opens the recipe example while loading and returns focus on dismissal', async () => {
+    vi.mocked(loadHeroicGreenSteelInitialData).mockReturnValue(new Promise(() => undefined))
+    const user = userEvent.setup()
+    renderPage()
+    const trigger = screen.getByRole('button', { name: 'Recipe example' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await user.click(trigger)
+    const dialog = within(screen.getByRole('dialog', { name: 'Recipe example' }))
+    expect(dialog.getByRole('heading', { name: 'Craft a Green Steel Maul with Greater Disruption' })).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(trigger)
+    })
+  })
+
   it('keeps the heading visible while the initial data loads', () => {
     vi.mocked(loadHeroicGreenSteelInitialData).mockReturnValue(new Promise(() => undefined))
     renderPage()
