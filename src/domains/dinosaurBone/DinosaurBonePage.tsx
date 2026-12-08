@@ -548,6 +548,10 @@ const DinosaurBonePage = () => {
               Horns, Fossilized Pteranodon Vertebrae, and Fossilized Ankylosaur Ribs. Shadowclaw also requires 100
               Fossilized Tyrannosaurus Teeth, and Sparkhorn requires 50 Black Pearls.
             </p>
+            <p>
+              To compare the bow with your current gear, open the <Anchor href='/gear-planner'>DDO Gear Planner</Anchor>{' '}
+              and select the Dinosaur Bone Longbow.
+            </p>
           </details>
 
           {renderCrafting()}
