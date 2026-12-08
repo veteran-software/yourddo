@@ -294,6 +294,76 @@ const LegendaryGreenSteelPage = () => {
           }
         />
 
+        <details>
+          <summary>Worked example: craft a Legendary Incineration greatsword</summary>
+          <ol>
+            <li>Craft a Legendary Green Steel Greatsword at the Eldritch Altar of Fecundity.</li>
+            <li>
+              At the Legendary Altar of Invasion, craft and slot the Tier 1 Fire Material Dominion weapon augment.
+            </li>
+            <li>
+              At the Legendary Altar of Subjugation, craft and slot the Tier 2 Fire Material Dominion weapon augment.
+            </li>
+            <li>
+              At the Legendary Altar of Devastation, craft and slot the Tier 3 Fire Fire Material Dominion weapon
+              augment. The four Fire focuses grant the Legendary Incineration weapon bonus.
+            </li>
+          </ol>
+          <Text size='sm'>
+            For the greatsword and all three augments, gather 100 Codex Runes, 725 Commendations of Valor, and the
+            Legendary ingredients below. These totals include the materials for the intermediate components.
+          </Text>
+          <table>
+            <caption>Legendary ingredients by size</caption>
+            <thead>
+              <tr>
+                <th scope='col'>Ingredient</th>
+                <th scope='col'>Small</th>
+                <th scope='col'>Medium</th>
+                <th scope='col'>Large</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope='row'>Devil Scales</th>
+                <td>3</td>
+                <td>3</td>
+                <td>4</td>
+              </tr>
+              <tr>
+                <th scope='row'>Glowing Arrowhead</th>
+                <td>2</td>
+                <td>2</td>
+                <td>3</td>
+              </tr>
+              <tr>
+                <th scope='row'>Gnawed Bone</th>
+                <td>2</td>
+                <td>2</td>
+                <td>3</td>
+              </tr>
+              <tr>
+                <th scope='row'>Length of Infernal Chain</th>
+                <td>1</td>
+                <td>1</td>
+                <td>1</td>
+              </tr>
+              <tr>
+                <th scope='row'>Sulfurous Stone</th>
+                <td>1</td>
+                <td>1</td>
+                <td>1</td>
+              </tr>
+              <tr>
+                <th scope='row'>Twisted Shrapnel</th>
+                <td>3</td>
+                <td>3</td>
+                <td>4</td>
+              </tr>
+            </tbody>
+          </table>
+        </details>
+
         {dataState.status === 'loading' && (
           <Center mih={120} role='status' aria-live='polite'>
             <Stack align='center' gap='xs'>
