@@ -393,6 +393,14 @@ const EssenceCraftingPage = () => {
           }
         />
 
+        <details>
+          <summary>Example recipe for a bound Acid Resistance shard</summary>
+          <Text size='sm'>
+            One shard takes 10 essences, 15 Strings of Prayer Beads, and 5 Small Wooden Idols.
+            Apply it as the suffix on a minimum level 1 ring for +4 Acid Resistance.
+          </Text>
+        </details>
+
         {autosave.saveFailed && <PlannerSaveWarning retry={autosave.retrySave} />}
 
         {dataState.status === 'loading' ? (

@@ -137,13 +137,23 @@ const main = async () => {
       ? 'https://develop.yourddo.com'
       : process.env.SITE_URL || process.env.VITE_SITE_URL || 'https://yourddo.com'
 
-  await Promise.all(
-    ROUTE_SEO.map(async ({ path: routePath }) => {
+  const canonicalUrls = await Promise.all(
+    ROUTE_SEO.map(async ({ path: routePath, noIndex }) => {
       const prerender = await render(routePath, origin)
       const html = buildHtml(template, manifest, prerender)
       await writeRouteHtml(routePath, html)
+      return noIndex ? undefined : prerender.canonicalUrl
     })
   )
+
+  const sitemap = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...Array.from(new Set(canonicalUrls.filter(Boolean)), (url) => `  <url><loc>${escapeHtml(url)}</loc></url>`),
+    '</urlset>',
+    ''
+  ].join('\n')
+  await writeFile(path.join(distDir, 'sitemap.xml'), sitemap, 'utf8')
 
   await Promise.all(
     routeAliases.map(async ({ path: alias, target }) =>

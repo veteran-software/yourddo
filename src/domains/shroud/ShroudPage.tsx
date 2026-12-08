@@ -139,9 +139,9 @@ const ShroudPage = () => {
   return (
     <ToolLayout>
       <WorkspaceHeader
-        title='The Shroud / The Codex and the Shroud'
+        title='The Shroud Puzzle Solver'
         icon={IconTopologyStar3}
-        description='The Vale of Twilight'
+        description='Find which tiles to press in The Shroud and The Codex and the Shroud.'
         actions={
           <Anchor
             href='https://github.com/veteran-software/yourddo/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22Puzzle%20Solvers%22'

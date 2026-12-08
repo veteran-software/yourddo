@@ -102,8 +102,16 @@ const ROUTE_SEO_DATA = [
     'Solve the 4 × 5 puzzle in Monastery of the Scorpion and Toxic Treatment.'
   ],
   ['/reavers-fate', "Reaver's Fate | YourDDO", "Use the Reaver's Fate puzzle helper for faster DDO puzzle solving."],
-  ['/the-shadow-crypt', 'The Shadow Crypt | YourDDO', 'Solve The Shadow Crypt puzzle with the YourDDO helper.'],
-  ['/the-shroud', 'The Shroud | YourDDO', 'Solve The Shroud puzzle with the YourDDO helper.'],
+  [
+    '/the-shadow-crypt',
+    'DDO Shadow Crypt Route Guide | YourDDO',
+    'Use the color of the first east room to find your path through The Shadow Crypt. Follow a 12-gear route or get separate directions for each group on an 8-gear duo run.'
+  ],
+  [
+    '/the-shroud',
+    'DDO Shroud Puzzle Solver | YourDDO',
+    'Solve the tile puzzles in The Shroud and The Codex and the Shroud. Choose your board, match the lit tiles, and see which tiles to press.'
+  ],
   ['/total-chaos', 'Total Chaos | YourDDO', 'Use the Total Chaos puzzle helper for quicker DDO puzzle solving.']
 ] as const
 

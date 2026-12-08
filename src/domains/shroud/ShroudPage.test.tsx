@@ -70,8 +70,8 @@ describe('ShroudPage', () => {
   it('starts with the 3 by 3 configuration in edit mode', () => {
     renderPage()
 
-    expect(screen.getByRole('heading', { name: 'The Shroud / The Codex and the Shroud' })).toBeTruthy()
-    expect(screen.getByText('The Vale of Twilight')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'The Shroud Puzzle Solver' })).toBeTruthy()
+    expect(screen.getByText('Find which tiles to press in The Shroud and The Codex and the Shroud.')).toBeTruthy()
     expect(screen.getByText('Mode: Edit')).toBeTruthy()
     expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Board configuration' }).value).toBe('3x3')
     expect(screen.getAllByRole('button', { name: /^Row / })).toHaveLength(9)
@@ -268,7 +268,7 @@ describe('ShroudPage', () => {
   it.each<MantineColorScheme>(['light', 'dark', 'auto'])('renders in the %s color scheme', (scheme) => {
     renderPage(scheme)
 
-    expect(screen.getByRole('heading', { name: 'The Shroud / The Codex and the Shroud' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'The Shroud Puzzle Solver' })).toBeTruthy()
     expect(screen.getAllByRole('button', { name: /^Row / })).toHaveLength(9)
   })
 

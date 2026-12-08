@@ -312,11 +312,31 @@ function AlchemicalWorkspace({ data }: { data: AlchemicalData }) {
 
 function AlchemicalHeader() {
   return (
-    <WorkspaceHeader
-      title='Alchemical Crafting'
-      icon={IconFlask}
-      description='Reforge a weapon or shield, preview its elemental bindings, and gather materials for each station.'
-    />
+    <>
+      <WorkspaceHeader
+        title='Alchemical Crafting'
+        icon={IconFlask}
+        description='Reforge a weapon or shield, preview its elemental bindings, and gather materials for each station.'
+      />
+      <details>
+        <summary>Worked example: upgrade a Legendary Alchemical Orb for a fire caster</summary>
+        <p>Trade 1,250 Artificer Runes for the orb at the Artificer Rune Trader. At the Cannith Forging Station:</p>
+        <ol>
+          <li>Choose Adamantine for the material binding.</li>
+          <li>At Tier 1, choose Fire Spellpower + Fire Spellcrit for Combustion +148 and Fire Lore +22%.</li>
+          <li>At Tier 2, choose the Fire binding for Efficient Metamagic – Maximize II.</li>
+          <li>At Tier 3, choose the Fire Evocation DC Bonus for Evocation Focus +8.</li>
+        </ol>
+        <p>Along with the 1,250 runes for the base orb, gather these raw materials for all four bindings:</p>
+        <ul>
+          <li>30 Iron Defender Claws and 45 Iron Defender Rivets</li>
+          <li>30 Magefire Cannon Cores and 45 Magefire Cannon Parts</li>
+          <li>75 Shield Guardian Cores and 15 Shield Guardian Gyroscopes</li>
+          <li>75 Worker Drone Actuators and 15 Worker Drone Platings</li>
+          <li>450 Threads of Fate</li>
+        </ul>
+      </details>
+    </>
   )
 }
 
