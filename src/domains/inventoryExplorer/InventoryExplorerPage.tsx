@@ -28,6 +28,72 @@ const bindings = [
   { value: 'unknown', label: 'No binding recorded' }
 ]
 
+function InventoryResults({ items, season }: Readonly<{
+  items: ReturnType<typeof filterInventory>
+  season: string | null
+}>) {
+  if (!items.length) {
+    return (
+      <Paper withBorder p='lg'>
+        <Text c='dimmed'>
+          {season
+            ? 'No matching copies in your Trove import have this seasonal enchantment.'
+            : 'No inventory matches these filters.'}
+        </Text>
+      </Paper>
+    )
+  }
+  return (
+    <Accordion variant='separated' multiple>
+      {items.map(({ id, name, rows, total }) => (
+        <Accordion.Item key={id} value={encodeURIComponent(id)}>
+          <Accordion.Control>
+            <Group component='span' justify='space-between' gap='xs'>
+              <Text component='span' fw={600} size='sm' style={{ overflowWrap: 'anywhere' }}>
+                {name}
+              </Text>
+              <Badge variant='light' color={total === null ? 'gray' : 'teal'}>
+                {total === null ? 'Owned' : '×' + total.toLocaleString()}
+              </Badge>
+            </Group>
+          </Accordion.Control>
+          <Accordion.Panel>
+            <Stack gap='xs'>
+              {rows.map(({ location, quantity, bindingLabel, minimumLevel, seasons }, index) => (
+                <Group
+                  key={JSON.stringify([location, bindingLabel, index])}
+                  justify='space-between'
+                  align='flex-start'
+                >
+                  <div>
+                    <Group gap='xs'>
+                      {location && <Text size='sm'>{location}</Text>}
+                      {minimumLevel !== undefined && (
+                        <Badge size='sm' variant='light'>
+                          ML {minimumLevel}
+                        </Badge>
+                      )}
+                    </Group>
+                    {seasons.map((seasonName) => (
+                      <Text size='xs' key={seasonName}>{seasonName}</Text>
+                    ))}
+                    {bindingLabel && <Text size='xs' c='dimmed'>{bindingLabel}</Text>}
+                  </div>
+                  {quantity !== null && (
+                    <Text size='sm' fw={600}>
+                      ×{quantity.toLocaleString()}
+                    </Text>
+                  )}
+                </Group>
+              ))}
+            </Stack>
+          </Accordion.Panel>
+        </Accordion.Item>
+      ))}
+    </Accordion>
+  )
+}
+
 export default function InventoryExplorerPage() {
   const { inventory, importedAt } = useTroveInventory()
   const [query, setQuery] = useState('')
@@ -152,63 +218,7 @@ export default function InventoryExplorerPage() {
                 </Button>
               )}
             </Group>
-            {results.length ? (
-              <Accordion variant='separated' multiple>
-                {results.slice(start, start + pageSize).map(({ id, name, rows, total }) => (
-                  <Accordion.Item key={id} value={encodeURIComponent(id)}>
-                    <Accordion.Control>
-                      <Group component='span' justify='space-between' gap='xs'>
-                        <Text component='span' fw={600} size='sm' style={{ overflowWrap: 'anywhere' }}>
-                          {name}
-                        </Text>
-                        <Badge variant='light' color={total === null ? 'gray' : 'teal'}>
-                          {total === null ? 'Owned' : '×' + total.toLocaleString()}
-                        </Badge>
-                      </Group>
-                    </Accordion.Control>
-                    <Accordion.Panel>
-                      <Stack gap='xs'>
-                        {rows.map(({ location, quantity, bindingLabel, minimumLevel, seasons }, index) => (
-                          <Group
-                            key={JSON.stringify([location, bindingLabel, index])}
-                            justify='space-between'
-                            align='flex-start'
-                          >
-                            <div>
-                              <Group gap='xs'>
-                                {location && <Text size='sm'>{location}</Text>}
-                                {minimumLevel !== undefined && (
-                                  <Badge size='sm' variant='light'>
-                                    ML {minimumLevel}
-                                  </Badge>
-                                )}
-                              </Group>
-                              {seasons.map((seasonName) => (
-                                <Text size='xs' key={seasonName}>{seasonName}</Text>
-                              ))}
-                              {bindingLabel && <Text size='xs' c='dimmed'>{bindingLabel}</Text>}
-                            </div>
-                            {quantity !== null && (
-                              <Text size='sm' fw={600}>
-                                ×{quantity.toLocaleString()}
-                              </Text>
-                            )}
-                          </Group>
-                        ))}
-                      </Stack>
-                    </Accordion.Panel>
-                  </Accordion.Item>
-                ))}
-              </Accordion>
-            ) : (
-              <Paper withBorder p='lg'>
-                <Text c='dimmed'>
-                  {season
-                    ? 'No matching copies in your Trove import have this seasonal enchantment.'
-                    : 'No inventory matches these filters.'}
-                </Text>
-              </Paper>
-            )}
+            <InventoryResults items={results.slice(start, start + pageSize)} season={season} />
             {pages > 1 && <Pagination total={pages} value={currentPage} onChange={setPage} size='sm' mx='auto' />}
           </>
         ) : (
