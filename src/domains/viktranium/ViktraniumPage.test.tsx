@@ -5,6 +5,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { loadDatasetFile } from '../../shared/data/loadDataset'
+import { assertRecipeExampleDialog } from '../../shared/layout/assertRecipeExampleDialog'
 import { createViktraniumTestData, createViktraniumTestRecords } from './test-fixture.ts'
 import ViktraniumPage from './ViktraniumPage.tsx'
 
@@ -72,6 +73,12 @@ afterEach(() => {
 })
 
 describe('ViktraniumPage', () => {
+  it('opens the sword recipe while crafting data loads and restores focus on dismissal', async () => {
+    loadMock.mockReturnValue(new Promise(() => undefined))
+    renderPage()
+    await assertRecipeExampleDialog('Craft a Calamitous Bastard Sword with Lamordian augments')
+  })
+
   it('reveals the catalog icon on the crafting page after every layer decodes', async () => {
     const fixture = createViktraniumTestRecords()
     fixture.items[0].art = { domain: 'viktranium', layers: [11, 22] }

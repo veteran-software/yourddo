@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { assertRecipeExampleDialog } from '../../shared/layout/assertRecipeExampleDialog'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SlaveLordsBase, SlaveLordsCost, SlaveLordsData, SlaveLordsOption } from './data'
 import { loadSlaveLordsData, SlaveLordsReleaseUnavailable } from './loadSlaveLordsData'
@@ -93,18 +94,8 @@ afterEach(cleanup)
 describe('Slave Lords Crafting', () => {
   it('opens the recipe while crafting data loads and restores focus on dismissal', async () => {
     vi.mocked(loadSlaveLordsData).mockReturnValue(new Promise(() => undefined))
-    const user = userEvent.setup()
     renderPage()
-    const trigger = screen.getByRole('button', { name: 'Recipe example' })
-    expect(screen.queryByRole('dialog')).toBeNull()
-    await user.click(trigger)
-    const dialog = within(screen.getByRole('dialog', { name: 'Recipe example' }))
-    expect(dialog.getByRole('heading', { name: 'Craft Legendary Chains for a Strength melee build' })).toBeTruthy()
-    await user.keyboard('{Escape}')
-    expect(screen.queryByRole('dialog')).toBeNull()
-    await waitFor(() => {
-      expect(document.activeElement).toBe(trigger)
-    })
+    await assertRecipeExampleDialog('Craft Legendary Chains for a Strength melee build')
   })
 
   it('combines materials, previews set thresholds, and clears incompatible upgrades when the base or tier changes', async () => {

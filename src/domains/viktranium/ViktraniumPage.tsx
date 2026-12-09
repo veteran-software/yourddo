@@ -12,7 +12,6 @@ import {
   Group,
   List,
   Loader,
-  Modal,
   MultiSelect,
   Paper,
   SegmentedControl,
@@ -29,6 +28,7 @@ import AugmentSelect from '../../shared/augments/AugmentSelect.tsx'
 import { UnsupportedManifestSchemaError } from '../../shared/data/loadDataset.ts'
 import EffectList from '../../shared/items/EffectList.tsx'
 import ItemIcon from '../../shared/items/ItemIcon.tsx'
+import RecipeExampleDialog from '../../shared/layout/RecipeExampleDialog'
 import WorkspaceHeader from '../../shared/layout/WorkspaceHeader'
 import styles from '../../shared/layout/workspace.module.css'
 import type { WorkspaceTool } from '../../shared/layout/WorkspaceLayout.tsx'
@@ -85,7 +85,6 @@ const useAugmentFilterMode = createCraftingSelection<'OR' | 'AND'>(() => 'OR')
 const ViktraniumPage = () => {
   const [dataState, setDataState] = useState<DataState>({ status: 'loading' })
   const [loadAttempt, setLoadAttempt] = useState(0)
-  const [recipeOpen, setRecipeOpen] = useState(false)
   const [family, setFamily] = useFamily()
   const [selectedItemId, setSelectedItemId] = useSelectedItemId()
   const [itemFilters, setItemFilters] = useItemFilters()
@@ -450,16 +449,31 @@ const ViktraniumPage = () => {
             description='Choose an item, configure every slot, and review or export the finished build.'
             actions={
               <>
-                <Button
-                  size='compact-sm'
-                  variant='light'
-                  aria-haspopup='dialog'
-                  onClick={() => {
-                    setRecipeOpen(true)
-                  }}
-                >
-                  Recipe example
-                </Button>
+                <RecipeExampleDialog heading='Craft a Calamitous Bastard Sword with Lamordian augments'>
+                  <Text size='sm'>
+                    Select Heroic Crafted Weapons and choose the Calamitous Bastard Sword. Use the Heroic Viktranium
+                    Experiment Crafting station for the sword and all three Lamordian augments.
+                  </Text>
+                  <List type='ordered' size='sm' spacing='xs'>
+                    <List.Item>Craft the minimum-level 8 Calamitous Bastard Sword.</List.Item>
+                    <List.Item>Craft Melancholic Flames and add it to the Melancholic weapon slot.</List.Item>
+                    <List.Item>
+                      Use the Dreadful Flames recipe to craft Dolorous Flames for the Dolorous weapon slot.
+                    </List.Item>
+                    <List.Item>
+                      Craft Miserable Armor-Piercing and add it to the Miserable weapon slot. Leave the standard red
+                      augment slot open for this example.
+                    </List.Item>
+                  </List>
+                  <Text size='sm'>Ingredient totals for the sword and three Lamordian augments</Text>
+                  <List size='sm' spacing='xs'>
+                    <List.Item>25 Bleak Alternators</List.Item>
+                    <List.Item>25 Bleak Resistors</List.Item>
+                    <List.Item>25 Bleak Insulators</List.Item>
+                    <List.Item>25 Bleak Conductors</List.Item>
+                    <List.Item>20 Bleak Wire</List.Item>
+                  </List>
+                </RecipeExampleDialog>
                 <Anchor href={knownIssuesUrl} target='_blank' rel='noreferrer' size='sm'>
                   Known issues and bug reports ↗
                 </Anchor>
@@ -469,47 +483,6 @@ const ViktraniumPage = () => {
               </>
             }
           />
-
-          <Modal
-            opened={recipeOpen}
-            onClose={() => {
-              setRecipeOpen(false)
-            }}
-            title='Recipe example'
-            closeButtonProps={{ 'aria-label': 'Close recipe example' }}
-            keepMounted
-            keepMountedMode='display-none'
-            withinPortal={typeof document !== 'undefined'}
-            centered
-            size='lg'
-          >
-            <Stack gap='md'>
-              <Title order={2} size='h4'>
-                Craft a Calamitous Bastard Sword with Lamordian augments
-              </Title>
-              <Text size='sm'>
-                Select Heroic Crafted Weapons and choose the Calamitous Bastard Sword. Use the Heroic Viktranium
-                Experiment Crafting station for the sword and all three Lamordian augments.
-              </Text>
-              <List type='ordered' size='sm' spacing='xs'>
-                <List.Item>Craft the minimum-level 8 Calamitous Bastard Sword.</List.Item>
-                <List.Item>Craft Melancholic Flames and add it to the Melancholic weapon slot.</List.Item>
-                <List.Item>Use the Dreadful Flames recipe to craft Dolorous Flames for the Dolorous weapon slot.</List.Item>
-                <List.Item>
-                  Craft Miserable Armor-Piercing and add it to the Miserable weapon slot. Leave the standard red augment
-                  slot open for this example.
-                </List.Item>
-              </List>
-              <Text size='sm'>Ingredient totals for the sword and three Lamordian augments</Text>
-              <List size='sm' spacing='xs'>
-                <List.Item>25 Bleak Alternators</List.Item>
-                <List.Item>25 Bleak Resistors</List.Item>
-                <List.Item>25 Bleak Insulators</List.Item>
-                <List.Item>25 Bleak Conductors</List.Item>
-                <List.Item>20 Bleak Wire</List.Item>
-              </List>
-            </Stack>
-          </Modal>
 
           {renderCrafting()}
         </Stack>
