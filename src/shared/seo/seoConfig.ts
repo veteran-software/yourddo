@@ -33,7 +33,7 @@ const ROUTE_SEO_DATA = [
   ],
   [
     '/essence-crafting',
-    'DDO Essence Crafting Planner (Cannith Crafting) | YourDDO',
+    'DDO Essence Crafting Planner | YourDDO',
     'Looking for DDO Cannith Crafting? Use the Essence Crafting Planner to look up bound and unbound shard recipes and plan crafted gear.'
   ],
   [
