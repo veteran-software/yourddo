@@ -194,16 +194,17 @@ export default function HomePage() {
                   const id = tool.path.slice(1),
                     pinned = pins.includes(id)
                   const ToolIcon = toolIcons.get(tool.path) ?? IconBook2
+                  const linkLabel = tool.path === '/character-builder' ? 'DDO Character Builder' : tool.label
                   return (
                     <div key={id} className={styles.tool}>
                       <Anchor
                         className={styles.toolLink}
                         component={Link}
                         to={tool.path}
-                        aria-label={'Open ' + tool.label}
+                        aria-label={'Open ' + linkLabel}
                       >
                         {group.label === 'Tools' && <ToolIcon aria-hidden />}
-                        {tool.label}
+                        {linkLabel}
                       </Anchor>
                       <ActionIcon
                         variant='subtle'

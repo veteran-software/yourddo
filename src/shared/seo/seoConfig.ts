@@ -14,7 +14,7 @@ const ROUTE_SEO_DATA = [
   [
     '/character-builder',
     'DDO Character Builder | YourDDO',
-    'Plan DDO classes, skills, feats, spells, enhancements, and epic destinies level by level.'
+    'Plan your DDO character level by level. Draft a build with Quick Start, choose feats and enhancements, and import your character into the DDO Gear Planner.'
   ],
   [
     '/gear-planner',
