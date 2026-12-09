@@ -13,6 +13,7 @@ import {
   Group,
   List,
   Loader,
+  Modal,
   Paper,
   ScrollArea,
   Select,
@@ -162,6 +163,7 @@ const useSelectedChoice = createCraftingSelection<string | null>(() => null)
 const NearlyFinishedPage = () => {
   const [datasetState, setDatasetState] = useState<DatasetState>({ status: 'loading' })
   const [loadAttempt, setLoadAttempt] = useState(0)
+  const [recipeOpen, setRecipeOpen] = useState(false)
   const [category, setCategory] = useCategory()
   const [selectedItem, setSelectedItem] = useSelectedItem()
   const [selectedChoice, setSelectedChoice] = useSelectedChoice()
@@ -486,6 +488,16 @@ const NearlyFinishedPage = () => {
         description='Plan Nearly Finished upgrades for Project Nemesis, Too Hot to Handle, and eligible Sharn items.'
         actions={
           <>
+            <Button
+              size='compact-sm'
+              variant='light'
+              aria-haspopup='dialog'
+              onClick={() => {
+                setRecipeOpen(true)
+              }}
+            >
+              Recipe example
+            </Button>
             <Anchor href={knownIssuesUrl} target='_blank' rel='noreferrer' size='sm'>
               Known issues / bug reports
             </Anchor>
@@ -503,6 +515,53 @@ const NearlyFinishedPage = () => {
           </>
         }
       />
+
+      <Modal
+        opened={recipeOpen}
+        onClose={() => {
+          setRecipeOpen(false)
+        }}
+        title='Recipe example'
+        closeButtonProps={{ 'aria-label': 'Close recipe example' }}
+        keepMounted
+        keepMountedMode='display-none'
+        withinPortal={typeof document !== 'undefined'}
+        centered
+        size='lg'
+      >
+        <Stack gap='md'>
+          <Title order={2} size='h4'>
+            Awaken the Fabricator's Gauntlets set bonus
+          </Title>
+          <List type='ordered' size='sm' spacing='xs'>
+            <List.Item>
+              At the Cannith Melting Station, make one Dense Ingot from one each of Quorforged Juggernaut Parts,
+              Quorforged Juggernaut Plating, Iron Juggernaut Parts, and Iron Juggernaut Plating.
+            </List.Item>
+            <List.Item>
+              Make one Metallic Ingot from one each of Iron Defender Rivets, Iron Defender Claws, Iron Juggernaut
+              Parts, and Iron Juggernaut Plating.
+            </List.Item>
+            <List.Item>
+              Make one Glowing Ingot from one each of Magefire Cannon Parts, Magefire Cannon Core, Quorforged Juggernaut
+              Parts, and Quorforged Juggernaut Plating.
+            </List.Item>
+            <List.Item>
+              At the Cannith Forging Station, apply Awaken Set Bonus: Fabricator's Gauntlets to the Nearly Finished
+              gauntlets using the three ingots and one Lesser Cannith Power Cell. This binds the gauntlets to your
+              character. Equip them with separately awakened Fabricator's Bracers to activate Fabricator's Ingenuity.
+            </List.Item>
+          </List>
+          <Text size='sm'>Raw ingredient totals for the gauntlet upgrade</Text>
+          <List size='sm' spacing='xs'>
+            <List.Item>2 Iron Juggernaut Parts and 2 Iron Juggernaut Plating</List.Item>
+            <List.Item>2 Quorforged Juggernaut Parts and 2 Quorforged Juggernaut Plating</List.Item>
+            <List.Item>1 Iron Defender Rivets and 1 Iron Defender Claws</List.Item>
+            <List.Item>1 Magefire Cannon Parts and 1 Magefire Cannon Core</List.Item>
+            <List.Item>1 Lesser Cannith Power Cell</List.Item>
+          </List>
+        </Stack>
+      </Modal>
 
       {renderCrafting()}
 
