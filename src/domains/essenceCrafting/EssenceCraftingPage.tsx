@@ -417,6 +417,10 @@ const EssenceCraftingPage = () => {
           centered
         >
           <Stack gap='xs'>
+            <Text size='sm'>
+              If you&apos;re familiar with Cannith Crafting, start with this bound shard recipe to see how Essence
+              Crafting works.
+            </Text>
             <Text fw={600}>Bound Acid Resistance shard</Text>
             <List size='sm'>
               <List.Item>10 essences</List.Item>

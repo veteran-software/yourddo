@@ -4,6 +4,7 @@ import { CraftingSession } from '../../shared/layout/craftingSession'
 import { type MantineColorScheme, MantineProvider } from '@mantine/core'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { assertRecipeExampleDialog } from '../../shared/layout/assertRecipeExampleDialog'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import CauldronOfCadencePage from './CauldronOfCadencePage.tsx'
 import {
@@ -108,6 +109,12 @@ afterAll(() => {
 })
 
 describe('CauldronOfCadencePage', () => {
+  it('opens the set augment example while recipes load and returns focus on dismissal', async () => {
+    vi.mocked(loadCauldronRecipes).mockReturnValue(new Promise(() => undefined))
+    renderPage('dark')
+    await assertRecipeExampleDialog('Craft the Perfect Silence set augment')
+  })
+
   it('shows a stable loading state before rendering controls', async () => {
     let resolveRecipes: (value: Awaited<ReturnType<typeof loadCauldronRecipes>>) => void = () => undefined
     vi.mocked(loadCauldronRecipes).mockReturnValue(

@@ -3,6 +3,7 @@
 import { type MantineColorScheme, MantineProvider } from '@mantine/core'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { assertRecipeExampleDialog } from '../../shared/layout/assertRecipeExampleDialog'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UnsupportedManifestSchemaError } from '../../shared/data/loadDataset.ts'
 import {
@@ -145,6 +146,12 @@ afterAll(() => {
 })
 
 describe('IncrediblePotentialPage', () => {
+  it('opens the ring upgrade example while recipes load and restores focus when closed', async () => {
+    vi.mocked(loadIncrediblePotentialData).mockReturnValue(new Promise(() => undefined))
+    renderPage('dark')
+    await assertRecipeExampleDialog('Upgrade a Radiant Ring with Devotion')
+  })
+
   it('shows a stable loading state and the preserved title and subtitle', async () => {
     let resolveData: (value: IncrediblePotentialData) => void = () => undefined
     vi.mocked(loadIncrediblePotentialData).mockReturnValue(

@@ -14,7 +14,7 @@ const ROUTE_SEO_DATA = [
   [
     '/character-builder',
     'DDO Character Builder | YourDDO',
-    'Plan DDO classes, skills, feats, spells, enhancements, and epic destinies level by level.'
+    'Plan your DDO character level by level. Draft a build with Quick Start, choose feats and enhancements, and import your character into the DDO Gear Planner.'
   ],
   [
     '/gear-planner',
@@ -34,7 +34,7 @@ const ROUTE_SEO_DATA = [
   [
     '/essence-crafting',
     'DDO Essence Crafting Planner | YourDDO',
-    'Browse and plan Essence Crafting recipes, augment options, and item upgrades with the YourDDO crafting tool.'
+    'Looking for DDO Cannith Crafting? Use the Essence Crafting Planner to look up bound and unbound shard recipes and plan crafted gear.'
   ],
   [
     '/saga-tracker',

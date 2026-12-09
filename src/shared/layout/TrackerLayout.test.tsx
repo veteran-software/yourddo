@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { MantineProvider } from '@mantine/core'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import TrackerLayout from './TrackerLayout'
@@ -11,6 +12,7 @@ interface LayoutProps {
   summary?: ReactNode
   controls?: ReactNode
   actions?: ReactNode
+  guide?: ReactNode
   children?: ReactNode
 }
 
@@ -79,6 +81,21 @@ describe('TrackerLayout', () => {
     renderLayout({ actions: <button type='button'>Actions content</button> })
 
     expect(screen.getByRole('button', { name: 'Actions content' })).toBeTruthy()
+  })
+
+  it('opens the guide and restores focus after Escape', async () => {
+    const user = userEvent.setup()
+    renderLayout({ guide: <p>Find an item</p> })
+    const trigger = screen.getByRole('button', { name: 'Help' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await user.click(trigger)
+    const dialog = screen.getByRole('dialog', { name: 'Tracker title help' })
+    expect(within(dialog).getByText('Find an item')).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(trigger)
+    })
   })
 
   it('renders every optional section together', () => {

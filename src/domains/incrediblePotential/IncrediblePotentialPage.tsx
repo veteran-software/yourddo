@@ -11,6 +11,7 @@ import {
   Image,
   List,
   Loader,
+  Modal,
   MultiSelect,
   Paper,
   SegmentedControl,
@@ -128,6 +129,7 @@ const useFilterMode = createCraftingSelection<FilterMode>(() => 'OR')
 const IncrediblePotentialPage = () => {
   const [dataState, setDataState] = useState<DataState>({ status: 'loading' })
   const [loadAttempt, setLoadAttempt] = useState(0)
+  const [recipeOpen, setRecipeOpen] = useState(false)
   const [selectedRingName, setSelectedRingName] = useSelectedRingName()
   const [selectedUpgradeId, setSelectedUpgradeId] = useSelectedUpgradeId()
   const [ringFilters, setRingFilters] = useRingFilters()
@@ -524,13 +526,79 @@ const IncrediblePotentialPage = () => {
           </>
         }
         actions={
-          dataState.status === 'loaded' && (
-            <Button variant='subtle' color='gray' onClick={reset}>
-              Reset
+          <>
+            <Button
+              size='compact-sm'
+              variant='light'
+              aria-haspopup='dialog'
+              onClick={() => {
+                setRecipeOpen(true)
+              }}
+            >
+              Recipe example
             </Button>
-          )
+            {dataState.status === 'loaded' && (
+              <Button variant='subtle' color='gray' onClick={reset}>
+                Reset
+              </Button>
+            )}
+          </>
         }
       />
+
+      <Modal
+        opened={recipeOpen}
+        onClose={() => {
+          setRecipeOpen(false)
+        }}
+        title='Recipe example'
+        closeButtonProps={{ 'aria-label': 'Close recipe example' }}
+        keepMounted
+        keepMountedMode='display-none'
+        withinPortal={typeof document !== 'undefined'}
+        centered
+        size='lg'
+      >
+        <Stack gap='md'>
+          <Title order={2} size='h4'>
+            Upgrade a Radiant Ring with Devotion
+          </Title>
+          <Text size='sm'>
+            At the Altar of Subjugation, craft the focus, gem, and essence in any order. Then imbue the shard and
+            apply it to the ring.
+          </Text>
+          <List type='ordered' size='sm' spacing='xs'>
+            <List.Item>
+              <strong>Focus of Positive Energy.</strong> Use one each of Medium Devil Scales, Medium Glowing
+              Arrowhead, Medium Gnawed Bone, Medium Sulfurous Stone, and Shavarath Medium Energy Cell.
+            </List.Item>
+            <List.Item>
+              <strong>Gem of Dominion.</strong> Use one each of Medium Devil Scales, Medium Gnawed Bone, Medium
+              Length of Infernal Chain, Medium Twisted Shrapnel, and Shavarath Medium Energy Cell.
+            </List.Item>
+            <List.Item>
+              <strong>Ethereal Essence.</strong> Use one each of Medium Devil Scales, Medium Glowing Arrowhead,
+              Medium Length of Infernal Chain, Medium Sulfurous Stone, and Shavarath Medium Energy Cell.
+            </List.Item>
+            <List.Item>
+              Combine the focus, gem, and essence with a Shard of Great Power and one more Shavarath Medium Energy
+              Cell to make an Ethereal Positive Energy Dominion Shard of Great Power.
+            </List.Item>
+            <List.Item>
+              Apply the imbued shard and 9 Shavarath Trophies of War to the Radiant Ring using the Ethereal Positive
+              Dominion Ring Upgrade. Devotion adds a +78 Equipment bonus to Positive Spell Power.
+            </List.Item>
+          </List>
+          <Text size='sm'>Ingredient totals for upgrading one Radiant Ring</Text>
+          <List size='sm' spacing='xs'>
+            <List.Item>3 Medium Devil Scales and 2 Medium Glowing Arrowheads</List.Item>
+            <List.Item>2 Medium Gnawed Bones and 2 Medium Lengths of Infernal Chain</List.Item>
+            <List.Item>2 Medium Sulfurous Stones and 1 Medium Twisted Shrapnel</List.Item>
+            <List.Item>1 Shard of Great Power and 4 Shavarath Medium Energy Cells</List.Item>
+            <List.Item>9 Shavarath Trophies of War</List.Item>
+          </List>
+        </Stack>
+      </Modal>
 
       {renderCrafting()}
     </ToolLayout>

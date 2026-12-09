@@ -2,6 +2,7 @@
 import { MantineProvider } from '@mantine/core'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { assertRecipeExampleDialog } from '../../shared/layout/assertRecipeExampleDialog'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SlaveLordsBase, SlaveLordsCost, SlaveLordsData, SlaveLordsOption } from './data'
 import { loadSlaveLordsData, SlaveLordsReleaseUnavailable } from './loadSlaveLordsData'
@@ -91,6 +92,12 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('Slave Lords Crafting', () => {
+  it('opens the recipe while crafting data loads and restores focus on dismissal', async () => {
+    vi.mocked(loadSlaveLordsData).mockReturnValue(new Promise(() => undefined))
+    renderPage()
+    await assertRecipeExampleDialog('Craft Legendary Chains for a Strength melee build')
+  })
+
   it('combines materials, previews set thresholds, and clears incompatible upgrades when the base or tier changes', async () => {
     const user = userEvent.setup()
     const select = async (label: string, option: string) => {

@@ -7,7 +7,9 @@ import {
   Divider,
   Grid,
   Group,
+  List,
   Loader,
+  Modal,
   Paper,
   SegmentedControl,
   Select,
@@ -317,6 +319,7 @@ function CraftingPlan({ data }: { data: SlaveLordsData }) {
 export default function SlaveLordsPage() {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const [recipeOpen, setRecipeOpen] = useState(false)
   useEffect(() => {
     let active = true
     loadSlaveLordsData()
@@ -336,7 +339,74 @@ export default function SlaveLordsPage() {
         title='Slave Lords Crafting'
         icon={IconLink}
         description='Plan your item upgrades and track the ingredients for the workbench.'
+        actions={
+          <Button
+            size='compact-sm'
+            variant='light'
+            aria-haspopup='dialog'
+            onClick={() => {
+              setRecipeOpen(true)
+            }}
+          >
+            Recipe example
+          </Button>
+        }
       />
+      <Modal
+        opened={recipeOpen}
+        onClose={() => {
+          setRecipeOpen(false)
+        }}
+        title='Recipe example'
+        closeButtonProps={{ 'aria-label': 'Close recipe example' }}
+        keepMounted
+        keepMountedMode='display-none'
+        withinPortal={typeof document !== 'undefined'}
+        centered
+        size='lg'
+      >
+        <Stack gap='md'>
+          <Title order={2} size='h4'>
+            Craft Legendary Chains for a Strength melee build
+          </Title>
+          <Text size='sm'>
+            Start with a minimum-level 28 Legendary Chains blank. Choose Legendary and select Legendary Chains in
+            the planner. You can equip it in the Neck or Waist slot.
+          </Text>
+          <List size='sm' spacing='xs'>
+            <List.Item>
+              <strong>Prefix.</strong> Legendary Slaver&apos;s Strength adds a +13 Enhancement bonus to Strength.
+            </List.Item>
+            <List.Item>
+              <strong>Suffix.</strong> Legendary Slaver&apos;s Seeker adds +13 to critical hit confirmation and
+              critical damage before the multiplier.
+            </List.Item>
+            <List.Item>
+              <strong>Extra.</strong> Legendary Slaver&apos;s Balance adds a +20 Competence bonus to Balance.
+            </List.Item>
+            <List.Item>
+              <strong>Bonus.</strong> Legendary Slaver&apos;s Quality Strength adds a +3 Quality bonus to Strength.
+            </List.Item>
+            <List.Item>
+              <strong>Equipment set.</strong> Legendary Slave Lord&apos;s Might counts toward the 3- and 5-piece set
+              bonuses.
+            </List.Item>
+            <List.Item>
+              <strong>Augment slot.</strong> Legendary Slaver&apos;s Blue Augment Slot accepts a Blue or Colorless
+              augment.
+            </List.Item>
+          </List>
+          <Text size='sm'>Gather these totals for the six upgrades. This example leaves the Mythic bonus open.</Text>
+          <List size='sm' spacing='xs'>
+            <List.Item>250 Legendary Broken Shackles</List.Item>
+            <List.Item>250 Legendary Chain Links</List.Item>
+            <List.Item>250 Legendary Broken Collars</List.Item>
+            <List.Item>50 Legendary Frayed Leather</List.Item>
+            <List.Item>50 Legendary Shattered Symbols of Slave Lords</List.Item>
+            <List.Item>50 Legendary Staff Splinters</List.Item>
+          </List>
+        </Stack>
+      </Modal>
       {state.status === 'ready' && <CraftingPlan data={state.data} />}
       {state.status === 'loading' && (
         <Center mih={180}>

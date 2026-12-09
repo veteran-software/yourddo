@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Group,
+  List,
   Pagination,
   Paper,
   Select,
@@ -131,6 +132,21 @@ export default function InventoryExplorerPage() {
     <TrackerLayout
       title='Inventory Explorer'
       description='Find gear and ingredients across your imported Trove inventory.'
+      guide={
+        <List type='ordered' size='sm' spacing='xs'>
+          <List.Item>
+            Open Import Trove. For Dungeon Helper Trove v5, select your server folder or its JSON snapshots.
+            For Legacy CSV, choose TroveExport.Inventory.csv.
+          </List.Item>
+          <List.Item>
+            Search for an item or ingredient by name. Use Character or Storage to narrow the results.
+          </List.Item>
+          <List.Item>
+            Expand an item to see which characters or storage locations hold it, along with quantities and
+            binding when the import includes those details.
+          </List.Item>
+        </List>
+      }
     >
       <Stack gap='md'>
         <Group justify='space-between'>

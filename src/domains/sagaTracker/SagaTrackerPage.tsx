@@ -4,6 +4,7 @@ import {
   Center,
   CloseButton,
   Group,
+  List,
   Loader,
   Modal,
   Progress,
@@ -416,6 +417,22 @@ const SagaTrackerPage = () => {
       <TrackerLayout
         title='Saga Tracker'
         description='Track your DDO saga completion.'
+        guide={
+          <List type='ordered' size='sm' spacing='xs'>
+            <List.Item>
+              In Saga progress, pick Heroic, Epic, or Legendary. Find your saga, open Show Quests, and check off
+              each quest as you finish it.
+            </List.Item>
+            <List.Item>
+              For a session that spans several sagas, add them in Session planner. The queue groups shared
+              quests so you can see which runs advance more than one saga.
+            </List.Item>
+            <List.Item>
+              After collecting the in-game reward, mark the saga Turned In. Choose New Run when you want to
+              track that saga again.
+            </List.Item>
+          </List>
+        }
         summary={
           data && view === 'progress' ? (
             <Stack gap={4}>

@@ -6,6 +6,7 @@ import {
   Box,
   Button,
   Group,
+  List,
   Loader,
   Pagination,
   Paper,
@@ -62,6 +63,16 @@ export default function SetReferencePage() {
     <TrackerLayout
       title='Set & Effect Reference'
       description='Look up DDO set bonuses, find the tier that grants an effect, and see which pieces qualify.'
+      guide={
+        <List type='ordered' size='sm' spacing='xs'>
+          <List.Item>Search for an effect such as Fortification, a set name, or an item you already own.</List.Item>
+          <List.Item>Use Set type to narrow the results to Gear or Filigree, then open a matching set.</List.Item>
+          <List.Item>
+            Check Bonus tiers for the effect and the number of pieces it takes. Look under Qualifying pieces for
+            equipment, augments, or filigrees that count toward the set.
+          </List.Item>
+        </List>
+      }
     >
       {failed && (
         <Alert color='red' title='Could not load item sets'>

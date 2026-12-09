@@ -10,6 +10,7 @@ import {
   Group,
   List,
   Loader,
+  Modal,
   Paper,
   SegmentedControl,
   Select,
@@ -58,6 +59,7 @@ const CauldronOfCadencePage = () => {
   const [recipesState, setRecipesState] = useState<RecipesState>({ status: 'loading' })
   const [category, setCategory] = useCategory()
   const [loadAttempt, setLoadAttempt] = useState(0)
+  const [recipeOpen, setRecipeOpen] = useState(false)
   const [selectedItem, setSelectedItem] = useSelectedItem()
   const [selectedSetBonus, setSelectedSetBonus] = useSelectedSetBonus()
 
@@ -354,16 +356,68 @@ const CauldronOfCadencePage = () => {
           </Text>
         }
         actions={
-          <Anchor
-            href='https://github.com/veteran-software/yourddo/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22Cauldron%20of%20Cadence%22'
-            target='_blank'
-            rel='noreferrer'
-            size='sm'
-          >
-            Known issues / bug reports
-          </Anchor>
+          <>
+            <Button
+              size='compact-sm'
+              variant='light'
+              aria-haspopup='dialog'
+              onClick={() => {
+                setRecipeOpen(true)
+              }}
+            >
+              Recipe example
+            </Button>
+            <Anchor
+              href='https://github.com/veteran-software/yourddo/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22Cauldron%20of%20Cadence%22'
+              target='_blank'
+              rel='noreferrer'
+              size='sm'
+            >
+              Known issues / bug reports
+            </Anchor>
+          </>
         }
       />
+
+      <Modal
+        opened={recipeOpen}
+        onClose={() => {
+          setRecipeOpen(false)
+        }}
+        title='Recipe example'
+        closeButtonProps={{ 'aria-label': 'Close recipe example' }}
+        keepMounted
+        keepMountedMode='display-none'
+        withinPortal={typeof document !== 'undefined'}
+        centered
+        size='lg'
+      >
+        <Stack gap='md'>
+          <Title order={2} size='h4'>
+            Craft the Perfect Silence set augment
+          </Title>
+          <List type='ordered' size='sm' spacing='xs'>
+            <List.Item>
+              Select Vestments of Ravenloft under Set augments to find the recipe. Use a copy that is neither a gift
+              nor a glamered version.
+            </List.Item>
+            <List.Item>
+              Combine the vestments, the Empty Soul Vessel, and the Threads of Fate at the Cauldron of Cadence.
+              This yields one minimum-level 30 Colorless Set Augment: Perfect Silence.
+            </List.Item>
+            <List.Item>
+              Slot the augment into an item to replace its existing set bonus with Perfect Silence. Equip three
+              items with Perfect Silence to gain a +3 Artifact bonus to Sneak Attack Dice.
+            </List.Item>
+          </List>
+          <Text size='sm'>Ingredient totals for one augment</Text>
+          <List size='sm' spacing='xs'>
+            <List.Item>1 Vestments of Ravenloft</List.Item>
+            <List.Item>1 Empty Soul Vessel</List.Item>
+            <List.Item>50 Threads of Fate</List.Item>
+          </List>
+        </Stack>
+      </Modal>
 
       <SegmentedControl
         aria-label='Recipe category'
