@@ -318,6 +318,7 @@ describe('EssenceCraftingPage', () => {
     expect(screen.queryByRole('dialog', { name: 'Recipe example' })).toBeNull()
     await user.click(trigger)
     const dialog = within(screen.getByRole('dialog', { name: 'Recipe example' }))
+    expect(dialog.getByText(/familiar with Cannith Crafting/)).toBeTruthy()
     expect(dialog.getByText('Bound Acid Resistance shard')).toBeTruthy()
     expect(dialog.getAllByRole('listitem')).toHaveLength(3)
     await user.keyboard('{Escape}')
