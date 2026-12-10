@@ -1605,9 +1605,9 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
   })
   it('awards AP and Fate SP only for trained levels, including gear imports', () => {
     const b = build(Array<number>(20).fill(warlock))
-    b.inherentFate = 6
+    b.inherentFate = 3
     const trained = snapshotCharacter(1, b, 20, data)
-    expect(trained.core.values.fateSP).toBe(6 * data.destinyRules.maxSpellPointsPerFatePoint)
+    expect(trained.core.values.fateSP).toBe(3 * data.destinyRules.maxSpellPointsPerFatePoint)
     for (const level of b.levels.slice(1)) level.classId = null
     expect(calculate(b, data, 20, true).pools['Ordinary AP']).toBe(4)
     b.levels[19].decisions = [
@@ -1634,11 +1634,11 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
       rank(scholar, 1, 3),
       rank(scholar, 5)
     ]
-    b.racialAP = 4
-    b.universalAP = 5
+    b.racialAP = 3
+    b.universalAPTomes = ['Demogorgon', 'Lamordia', 'Morgrave', 'Sharn']
     const first = calculate(b, data, 1)
     expect(first.issues[0].reason).toBe('Costs 1 Ordinary AP. 0 available at level 1.')
-    expect(first.pools).toMatchObject({ 'Ordinary AP': 0, 'Racial AP': 4, 'Universal AP': 5 })
+    expect(first.pools).toMatchObject({ 'Ordinary AP': 0, 'Racial AP': 3, 'Universal AP': 4 })
     expect(calculate(b, data, 2).pools['Ordinary AP']).toBe(4)
     b.levels.push(...Array.from({ length: 11 }, () => newLevel()))
     expect(calculate(b, data, 19).pools['Destiny Points']).toBe(0)
@@ -2358,8 +2358,8 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
   function epic() {
     const b = build(Array<number>(20).fill(warlock))
     b.unlocks = [magus, angel, 1879263441, 1879263442]
-    b.inherentFate = 29
-    b.destinyTomes = 3
+    b.inherentFate = 3
+    b.destinyPointTomes = ['Dread', 'Feywild', 'Historic']
     b.pastLives = [...data.feats.values()]
       .filter((f) => f.category === 'Epic Past Lives' && f.id !== 1879201601)
       .slice(0, 4)
@@ -2449,9 +2449,11 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     const passive = 1879103416 // Favored Soul
     b.pastLives = [passive]
     const baseline = calculate(b, data)
+    expect(baseline.pointBuy.budget).toBe(34)
     b.pastLives.push(active)
     const imported = parseBuild(JSON.stringify(b))
     const sheet = calculate(imported, data)
+    expect(sheet.pointBuy.budget).toBe(34)
     expect(sheet.issues.map(issue => issue.reason)).toContain('Remove the unavailable saved selection in Past Lives.')
     expect(sheet.feats.has(active)).toBe(false)
     expect(sheet.feats.get(passive)).toBe(1)
@@ -2504,8 +2506,10 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
         'L20, L21 ×2',
         'slot L20',
         'Spellcraft +2',
-        'Destiny +3',
-        '29 inherent Fate',
+        'Destiny +1 (Dread)',
+        'Destiny +1 (Feywild)',
+        'Destiny +1 (Historic)',
+        'Tome of Fate +3',
         '4 destinies unlocked'
       ])
         expect(report).toContain(text)
@@ -2623,7 +2627,7 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     b.levels[0].decisions = [rank(scholar, 1, 3)]
     expect(recommend(b)).toEqual(recommend(build([warlock])))
   })
-  it('combines 45 Fate, one feat point and three tome points and enforces slot and mantle limits', () => {
+  it('combines 19 Fate, one feat point and three tome points and enforces slot and mantle limits', () => {
     const b = epic(),
       l = b.levels[19]
     l.decisions = b.unlocks.map((tree) => ({ kind: 'slotTree', tree }))
@@ -2633,8 +2637,8 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
       if (pick?.kind === 'rank') l.decisions.push({ kind: 'toggle', id: pick.choice, active: true })
     }
     const s = calculate(parseBuild(JSON.stringify(b)), data, 20)
-    expect(s.fate).toBe(45)
-    expect(s.permanent).toBe(19)
+    expect(s.fate).toBe(19)
+    expect(s.permanent).toBe(10)
     expect(s.slotted.size).toBe(3)
     expect(s.active.size).toBe(1)
     expect(s.issues.map((v) => v.reason)).toEqual([
@@ -2643,6 +2647,9 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     ])
     const early = calculate(b, data, 19)
     expect(early.permanent).toBe(0)
+    b.unlocks = []
+    l.decisions = []
+    expect(calculate(b, data, 20).permanent).toBe(3)
   })
   it('refunds a swapped destiny across levels including its active mantle and preserves Fate and slot order', () => {
     const b = epic()

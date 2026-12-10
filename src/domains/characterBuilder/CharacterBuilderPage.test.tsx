@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core'
+import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
@@ -9,6 +10,7 @@ import CharacterBuilderPage from './CharacterBuilderPage'
 import { savedCharacters } from './library'
 import { newBuild } from './model'
 import { FeaturePanels, ModifierPanel } from './SheetPanels'
+import { Tomes } from './BuildSetupTools'
 
 vi.mock(import('./catalog'), async (original) => ({
   ...(await original()),
@@ -32,6 +34,33 @@ beforeEach(() => {
       disconnect = vi.fn()
     }
   )
+})
+
+it('records named tomes in place of old totals and selects only one racial AP tome', async () => {
+  const user = userEvent.setup()
+  function TomePanel() {
+    const [build, setBuild] = useState(() => ({ ...newBuild(), universalAP: 3, destinyTomes: 2 }))
+    return (
+      <Tomes build={build} data={{ skills: new Map() }} update={(patch) => {
+        setBuild((current) => ({ ...current, ...patch }))
+      }} />
+    )
+  }
+  render(<MantineProvider env='test'><TomePanel /></MantineProvider>)
+  expect(screen.getByText('Universal enhancement tomes · +3 AP')).toBeTruthy()
+  expect(screen.getByText('Destiny tomes · +2 Destiny Points')).toBeTruthy()
+  await user.click(screen.getByRole('radio', { name: 'Tome of Enhancement (Racial +1)' }))
+  await user.click(screen.getByRole('radio', { name: 'Tome of Racial AP +3' }))
+  expect(screen.getByRole('radio', { name: 'Tome of Enhancement (Racial +1)', checked: false })).toBeTruthy()
+  expect(screen.getByRole('radio', { name: 'Tome of Racial AP +3', checked: true })).toBeTruthy()
+  await user.click(screen.getByRole('checkbox', { name: 'Tome of Universal Enhancement +1 (Sharn)' }))
+  expect(screen.getByText('Universal enhancement tomes · +1 AP')).toBeTruthy()
+  await user.click(screen.getByRole('checkbox', { name: 'Tome of Universal Enhancement +1 (Demogorgon)' }))
+  expect(screen.getByText('Universal enhancement tomes · +2 AP')).toBeTruthy()
+  await user.click(screen.getByRole('checkbox', { name: 'Tome of Destiny +1 (Historic)' }))
+  expect(screen.getByText('Destiny tomes · +1 Destiny Points')).toBeTruthy()
+  await user.click(screen.getByRole('checkbox', { name: 'Tome of Destiny +1 (Historic)' }))
+  expect(screen.getByText('Destiny tomes · +0 Destiny Points')).toBeTruthy()
 })
 
 it('distinguishes duplicate picker names by group while selecting their original records', async () => {

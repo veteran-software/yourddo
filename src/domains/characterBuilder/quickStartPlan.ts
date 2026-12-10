@@ -1,6 +1,7 @@
 import { isSheetToggle, type Catalog, type Feature, type Requirements, type Tree, type TreeNode } from './catalog'
 import { lastPlannedLevel, maxClassTrees, type Build, type Decision, type Slot } from './model'
 import { linkedRequirements } from './linkedRequirements'
+import { pastLifeProgress } from './pastLives'
 import { startingPointBuy } from './pointBuy'
 import { calculate, eligibleAlignments, ownsPrerequisite, rankPurchase, skillTraining, type Sheet } from './sheet'
 
@@ -74,14 +75,15 @@ function prerequisiteFeats(build: Build, groups: number[][], data: Catalog, allo
     if (pick || !allowAbilitySpend || !min) return pick
     const iconic = data.classes.get(draft.iconicId ?? -1)
     const race = data.races.get(iconic?.raceId ?? draft.raceId ?? -1)
-    let buy = startingPointBuy(draft, race, iconic)
+    const { qualifyingReincarnations } = pastLifeProgress(data, draft.pastLives)
+    let buy = startingPointBuy(draft, race, iconic, qualifyingReincarnations)
     while (!pick) {
       const row = buy.rows.find((r) => r.ability === min.ability)
       if (!row?.increaseCost || row.score >= min.score || buy.remaining === null || row.increaseCost > buy.remaining)
         break
       draft = { ...draft, abilities: { ...draft.abilities, [min.ability]: row.purchased + 1 } }
       pick = earliestPick(draft, feat.id)
-      buy = startingPointBuy(draft, race, iconic)
+      buy = startingPointBuy(draft, race, iconic, qualifyingReincarnations)
     }
     return pick
   }
@@ -502,10 +504,11 @@ function startingBuild(source: Build, data: Catalog, o: QuickStartOptions) {
   const iconic = data.classes.get(b.iconicId ?? -1)
   b.raceId = o.raceId
   b.plannedLevel = o.through
+  const { qualifyingReincarnations } = pastLifeProgress(data, b.pastLives)
   for (const ability of [o.primary, o.secondary]) {
     if (!ability) continue
     for (;;) {
-      const buy = startingPointBuy(b, race, iconic)
+      const buy = startingPointBuy(b, race, iconic, qualifyingReincarnations)
       if (buy.remaining === null) throw new Error(buy.reason)
       const cost = buy.rows.find((r) => r.ability === ability)?.increaseCost
       if (!cost || cost > buy.remaining) break

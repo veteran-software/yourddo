@@ -42,6 +42,7 @@ import {
   reaperUnlockLevel,
   maxAbilityTome,
   maxSkillTome,
+  pointTomeBonuses,
   type Build,
   type TreeSelection,
   type Decision,
@@ -83,6 +84,7 @@ interface GrantedSpell {
 }
 
 function initial(b: Build, pointBuy: PointBuy, universalTrees: Set<number>) {
+  const tomes = pointTomeBonuses(b)
   return {
     level: 0,
     classHP: { heroic: 0, postHeroic: 0, styleBonus: 0, stylePercent: 0, subtotal: 0 },
@@ -127,8 +129,8 @@ function initial(b: Build, pointBuy: PointBuy, universalTrees: Set<number>) {
     active: new Set<number>(),
     pools: {
       'Ordinary AP': 0,
-      'Racial AP': b.racialAP,
-      'Universal AP': b.universalAP,
+      'Racial AP': tomes.racial,
+      'Universal AP': tomes.universal,
       'Destiny Points': 0,
       'Reaper Points': 0
     } as Record<Pool, number>,
@@ -676,14 +678,14 @@ export function plannedDestinies(b: Build, data: Catalog, slotted: Set<number>) 
     data.destinyRules.maxSlottedTrees
   )
 }
-function initializeSheet(b: Build, data: Catalog, race: Race | undefined, iconic: Class | undefined) {
+function initializeSheet(b: Build, data: Catalog, pointBuy: PointBuy, race: Race | undefined) {
   // Saves predating tree selection retain their first three purchased universal trees.
   const selected =
     b.universalTrees ?? b.levels.flatMap((l) => l.decisions.flatMap((d) => (d.kind === 'rank' ? [d.tree] : [])))
   const universals = [
     ...new Set(selected.filter((id): id is number => id !== null && data.treeIndex.get(id)?.kind === 'universal'))
   ].slice(0, maxUniversalTrees)
-  const s = initial(b, startingPointBuy(b, race, iconic), new Set(universals))
+  const s = initial(b, pointBuy, new Set(universals))
   // Older builds have purchases but no slot selections. Preserve the first three trained trees.
   const savedClassTrees =
     b.classTrees ?? b.levels.flatMap((l) => l.decisions.flatMap((d) => (d.kind === 'rank' ? [d.tree] : [])))
@@ -703,8 +705,7 @@ function applyAbilityTomes(s: Sheet, ownedTomes: Record<string, number>) {
   }
 }
 
-function applyPastLives(s: Sheet, b: Build, data: Catalog) {
-  const lives = pastLifeProgress(data, b.pastLives)
+function applyPastLives(s: Sheet, b: Build, data: Catalog, lives: ReturnType<typeof pastLifeProgress>) {
   s.pools['Racial AP'] += lives.racial
   const passiveLives = b.pastLives.filter((id) => !completionistIds.has(id) && !lives.racialIds.has(id))
   for (const id of [...passiveLives, ...lives.racialFeats]) {
@@ -720,12 +721,6 @@ function applyPastLives(s: Sheet, b: Build, data: Catalog) {
     s.feats.set(id, (s.feats.get(id) ?? 0) + 1)
     source(s, f, data)
   }
-  const r = data.destinyRules
-  s.fate =
-    b.inherentFate +
-    destinyUnlockCount(b, data) * r.fatePointsPerDestinyUnlock +
-    Math.floor(lives.epic / r.epicReincarnationsPerFatePoint)
-  return lives
 }
 
 function grantLevelBenefits(s: Sheet, data: Catalog, lives: ReturnType<typeof pastLifeProgress>) {
@@ -851,7 +846,7 @@ function setSkillBudget(
   s.trainingClass = trained && cls ? cls.id : null
 }
 
-function updateClassTotals(s: Sheet, b: Build, data: Catalog) {
+function updateClassTotals(s: Sheet, data: Catalog, destinyTomes: number) {
   s.bab = 0
   for (const k of ['fortitude', 'reflex', 'will'] as const) s.baseSaves[k] = 0
   for (const [id, n] of s.classes) {
@@ -861,7 +856,7 @@ function updateClassTotals(s: Sheet, b: Build, data: Catalog) {
       for (const k of ['fortitude', 'reflex', 'will'] as const) s.baseSaves[k] += cur[k]
     }
   }
-  const dp = destinyPoints(s.fate, s.feats.get(epicCompletionist) ?? 0, b.destinyTomes, trainedCharacterLevel(s), data)
+  const dp = destinyPoints(s.fate, s.feats.get(epicCompletionist) ?? 0, destinyTomes, trainedCharacterLevel(s), data)
   s.permanent = dp.permanent
   s.destinyPointBudget = dp.total
   s.pools['Destiny Points'] =
@@ -1231,7 +1226,9 @@ function recordIncompleteLevel(ctx: LevelContext, awards: FeatAwards, unfilledFe
 }
 
 function prepareLevel(
-  { s, b, data, race, iconic }: Pick<LevelContext, 's' | 'b' | 'data' | 'race' | 'iconic'>,
+  { s, b, data, race, iconic, destinyTomes }: Pick<LevelContext, 's' | 'b' | 'data' | 'race' | 'iconic'> & {
+    destinyTomes: number
+  },
   l: Level,
   lastPlanned: number,
   showTraining: boolean,
@@ -1258,7 +1255,7 @@ function prepareLevel(
   // The planner allocates the full AP award earned during each trained heroic level.
   s.pools['Ordinary AP'] = s.trainedClassByLevel.size * 4 - s.ordinarySpent
   setSkillBudget(s, l, cls, race, trained, ownedTomes)
-  updateClassTotals(s, b, data)
+  updateClassTotals(s, data, destinyTomes)
   return { s, b, data, race, iconic, cls, row, book, classLevel, trained, completedHeroic }
 }
 
@@ -1347,13 +1344,18 @@ export function calculate(
 ) {
   const iconic = b.iconicId === null ? undefined : data.classes.get(b.iconicId)
   const race = data.races.get(iconic?.raceId ?? b.raceId ?? -1)
-  const s = initializeSheet(b, data, race, iconic)
+  const lives = pastLifeProgress(data, b.pastLives)
+  const s = initializeSheet(b, data, startingPointBuy(b, race, iconic, lives.qualifyingReincarnations), race)
   const ownedTomes = Object.fromEntries(abilities.map((a) => [a, ownedAbilityTome(b, a)]))
-  const lives = applyPastLives(s, b, data)
+  applyPastLives(s, b, data, lives)
+  const { fate, destiny } = pointTomeBonuses(b)
+  const unlockedDestinies = destinyUnlockCount(b, data)
+  const r = data.destinyRules
+  s.fate = fate + unlockedDestinies * r.fatePointsPerDestinyUnlock + Math.floor(lives.epic / r.epicReincarnationsPerFatePoint)
   const levels = b.levels.slice(0, until)
   const featCatalog = listTraining || levelProgress ? [...data.feats.values()] : []
   const lastPlanned = lastPlannedLevel({ levels, plannedLevel: b.plannedLevel })
-  const character = { s, b, data, race, iconic }
+  const character = { s, b, data, race, iconic, destinyTomes: unlockedDestinies > 0 ? destiny : 0 }
   for (const [i, l] of levels.entries()) {
     s.level = i + 1
     const showTraining = listTraining && s.level === levels.length
