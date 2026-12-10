@@ -32,6 +32,10 @@ export function PastLives({
   }
   return (
     <Stack p='md' gap='sm'>
+      <Text size='xs' c='dimmed'>
+        Past lives apply their bonuses here and set your starting ability-point budget. An Iconic reincarnation and
+        its Heroic class reward count as one. Epic lives leave the starting budget unchanged.
+      </Text>
       {available.length < saved.length && (
         <Button variant='light' onClick={() => {
           update(available)
