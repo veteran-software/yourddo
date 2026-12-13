@@ -192,8 +192,8 @@ export default function LevelMilestonesTool({
                   )}
                   {issues.length > 0 && (
                     <Alert color='yellow' title='Snapshot unavailable'>
-                      {issues.map((issue, issueIndex) => (
-                        <Text key={issueIndex} size='sm'>
+                      {[...new Set(issues)].map((issue) => (
+                        <Text key={issue} size='sm'>
                           {issue}
                         </Text>
                       ))}
