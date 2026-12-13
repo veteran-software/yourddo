@@ -6,7 +6,12 @@ export const milestoneStorageKey = 'yourddo:gear-planner:level-milestones:v1'
 export interface Milestone {
   level: number
   setupId: string
+  snapshot?: unknown
+  shared?: true
 }
+
+export const milestoneOwner = (milestone: Milestone) =>
+  milestone.shared || milestone.snapshot === undefined ? undefined : milestone.setupId
 
 export const validLevel = (level: unknown): level is number =>
   typeof level === 'number' &&
@@ -18,7 +23,7 @@ export function readMilestones(raw: string | undefined): Milestone[] {
   try {
     const value: unknown = JSON.parse(raw ?? '[]')
     if (!Array.isArray(value)) return []
-    const parsed = new Map<number, Milestone>()
+    const parsed = new Map<string, Milestone>()
     for (const entry of value as unknown[]) {
       if (
         entry &&
@@ -27,8 +32,15 @@ export function readMilestones(raw: string | undefined): Milestone[] {
         validLevel(entry.level) &&
         'setupId' in entry &&
         typeof entry.setupId === 'string'
-      )
-        parsed.set(entry.level, { level: entry.level, setupId: entry.setupId })
+      ) {
+        const milestone: Milestone = {
+          level: entry.level,
+          setupId: entry.setupId,
+          ...('snapshot' in entry && { snapshot: entry.snapshot }),
+          ...('shared' in entry && entry.shared === true && { shared: true })
+        }
+        parsed.set(JSON.stringify([milestoneOwner(milestone), milestone.level]), milestone)
+      }
     }
     return [...parsed.values()].sort((a, b) => a.level - b.level)
   } catch {

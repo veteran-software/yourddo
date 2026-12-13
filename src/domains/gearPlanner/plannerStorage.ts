@@ -1263,7 +1263,9 @@ export function gearPlannerSessionSave(initial: GearPlannerSetupsState, legacy: 
     const commit = () => {
       if (storage && storage.getItem(GEAR_PLANNER_STORAGE_KEY) !== review.raw)
         throw new Error('Saved setups changed after review. Cancel and review the backup again.')
-      const linked = new Set(readMilestones(storage?.getItem(milestoneStorageKey) ?? undefined).map(m => m.setupId))
+      const linked = new Set(readMilestones(storage?.getItem(milestoneStorageKey) ?? undefined)
+        .filter((milestone) => !milestone.shared)
+        .map((milestone) => milestone.setupId))
       const previous = byId(review.snapshot)
       let activeSetupId = state.activeSetupId
       const serialized = serializeGearPlannerState(state)

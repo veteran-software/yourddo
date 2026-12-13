@@ -29,6 +29,7 @@ import { prepareGearPlannerCandidates } from './planner'
 import { searchRegear, type RegearRequest } from './regear'
 import { searchUpgradePaths, type PathRequest } from './upgradePaths'
 import { comparisonRows, loadoutSnapshot } from './loadoutComparison'
+import { milestoneStorageKey } from './levelMilestones'
 import { gearPlannerPermalink } from './sharing'
 import { createDefaultGearPlannerState, createGearPlannerSetup } from './setups'
 import BuildDataChangesTool from './tools/BuildDataChangesTool'
@@ -299,42 +300,106 @@ describe('GearPlannerPage', () => {
     expect(comparisonRows(early, snapshot('different-id', 3))[0].changed).toBe(true)
   })
 
-  it('links saved setups in level order and opens a milestone setup', async () => {
+  it('saves and reapplies independent equipment snapshots to the same setup', async () => {
     const earlyHelm = item('early-helm', 'Head', 'Early Helm', 1, [], [], [{ augmentType: 'Blue' }])
     const diamond = { name: 'Balance Diamond', augmentType: 'Colorless', minLevel: 28, effectsAdded: [], source: { id: 123 } }
     const laterHelm = item('later-helm', 'Head', 'Later Helm', 25)
-    const early = createGearPlannerSetup('default', 'Early build')
-    early.equipment.Head = earlyHelm
-    early.slottedAugments = { [earlyHelm.id]: { 0: diamond } }
-    const later = createGearPlannerSetup('later', 'Later build')
-    later.equipment.Head = laterHelm
-    localStorage.setItem(
-      GEAR_PLANNER_STORAGE_KEY,
-      JSON.stringify(
-        createGearPlannerExport({
-          setups: [early, later],
-          activeSetupId: early.id
-        })
-      )
-    )
+    const setup = createGearPlannerSetup('default', 'My Character')
+    const other = createGearPlannerSetup('other', 'Other Character')
+    setup.equipment.Head = earlyHelm
+    setup.slottedAugments = { [earlyHelm.id]: { 0: diamond } }
+    setup.maximumLevel = 32
+    setup.character.focusStats = ['Charisma']
+    localStorage.setItem(GEAR_PLANNER_STORAGE_KEY, JSON.stringify(
+      createGearPlannerExport({ setups: [setup, other], activeSetupId: setup.id })
+    ))
     await renderReadyPage(dataWithItems([earlyHelm, laterHelm], [diamond]))
-    fireEvent.click(screen.getByRole('button', { name: 'Level milestones' }))
-    const add = () => fireEvent.click(screen.getByRole('button', { name: 'Add milestone' }))
-    const level = screen.getByRole('textbox', { name: 'Character level' })
-    fireEvent.change(level, { target: { value: '10' } })
-    add()
-    fireEvent.click(screen.getByRole('combobox', { name: 'Setup for this milestone' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'Later build' }))
-    fireEvent.change(level, { target: { value: '20' } })
-    add()
-    fireEvent.click(screen.getByRole('button', { name: /Level 10 · Early build/ }))
+
+    const openMilestones = () => fireEvent.click(screen.getByRole('button', { name: 'Level milestones' }))
+    const save = (level: number) => {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Character level' }), { target: { value: String(level) } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save gear snapshot' }))
+    }
+
+    openMilestones()
+    save(10)
+    fireEvent.click(screen.getByRole('button', { name: /^Level 10/ }))
     expect(screen.getByText('Early Helm (ML 28)')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /Level 10 · Early build/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Level 20 · Later build/ }))
-    expect(await screen.findByText('Early Helm → Later Helm')).toBeTruthy()
-    expect(screen.getByText('Later Helm (ML 25)')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Open setup' }))
-    expect(screen.getByRole('tab', { name: 'Later build' }).getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Close workspace tool' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select Head' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Change item' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Equip Later Helm' }))
+    openMilestones()
+    save(30)
+    fireEvent.click(screen.getByRole('button', { name: /^Level 30/ }))
+    expect(screen.getByText('Early Helm → Later Helm')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Close workspace tool' }))
+
+    const apply = async (level: number) => {
+      openMilestones()
+      fireEvent.click(await screen.findByRole('button', { name: new RegExp('^Level ' + String(level)) }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Apply snapshot' }))
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Level milestones' })).toBeNull()
+      })
+    }
+
+    await apply(10)
+    expect(screen.getByTestId('gear-slot-Head').textContent).toContain('Early Helm')
+    await waitFor(() => {
+      const saved = parsePersistedGearPlannerState(JSON.parse(localStorage.getItem(GEAR_PLANNER_STORAGE_KEY) ?? 'null'))
+      expect(saved.activeSetupId).toBe(setup.id)
+      expect(saved.setups[0]).toMatchObject({
+        name: setup.name,
+        maximumLevel: 32,
+        character: { focusStats: ['Charisma'] },
+        selectedAugments: [{ itemId: earlyHelm.id, augmentId: gearPlannerAugmentIdentity(diamond) }]
+      })
+    })
+
+    await apply(30)
+    expect(screen.getByTestId('gear-slot-Head').textContent).toContain('Later Helm')
+    fireEvent.click(screen.getByRole('button', { name: 'Undo plan edit' }))
+    expect(screen.getByTestId('gear-slot-Head').textContent).toContain('Early Helm')
+
+    fireEvent.click(screen.getByRole('tab', { name: other.name }))
+    openMilestones()
+    expect(screen.queryByRole('button', { name: /^Level 10/ })).toBeNull()
+    save(10)
+    expect(screen.getByRole('button', { name: /^Level 10/ })).toBeTruthy()
+  })
+
+  it('captures previously linked milestones and applies them to the active setup', async () => {
+    const helm = item('legacy-helm', 'Head', 'Legacy Helm')
+    const active = createGearPlannerSetup('default', 'My Character')
+    const linked = createGearPlannerSetup('linked', 'Linked Gear')
+    active.maximumLevel = 20
+    active.character.focusStats = ['Charisma']
+    linked.character.focusStats = ['Strength']
+    linked.equipment.Head = helm
+    localStorage.setItem(GEAR_PLANNER_STORAGE_KEY, JSON.stringify(
+      createGearPlannerExport({ setups: [active, linked], activeSetupId: active.id })
+    ))
+    localStorage.setItem(milestoneStorageKey, JSON.stringify([{ level: 10, setupId: linked.id }]))
+    await renderReadyPage(dataWithItems([helm]))
+    fireEvent.click(screen.getByRole('button', { name: 'Level milestones' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Level 10 · Linked Gear/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply snapshot' }))
+    expect(screen.getByRole('tab', { name: active.name }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByTestId('gear-slot-Head').textContent).toContain('Legacy Helm')
+    await waitFor(() => {
+      const saved = parsePersistedGearPlannerState(JSON.parse(localStorage.getItem(GEAR_PLANNER_STORAGE_KEY) ?? 'null'))
+      expect(saved.setups[0]).toMatchObject({
+        id: active.id,
+        maximumLevel: 20,
+        character: { focusStats: ['Charisma'] },
+        equipment: { Head: helm.id }
+      })
+    })
+    expect(JSON.parse(localStorage.getItem(milestoneStorageKey) ?? 'null')).toMatchObject([
+      { level: 10, setupId: linked.id, shared: true, snapshot: { setups: [{ equipment: { Head: helm.id } }] } }
+    ])
   })
 
   it('totals remaining crafting steps against the selected Trove character and saves progress', async () => {

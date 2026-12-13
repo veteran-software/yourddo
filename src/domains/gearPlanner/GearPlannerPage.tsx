@@ -1775,13 +1775,28 @@ const GearPlannerWorkspace = () => {
             id: 'level-milestones',
             label: 'Level milestones',
             icon: <IconFlag stroke={2} />,
-            content: (
+            renderContent: (revealWorkspace: () => void) => (
               <LevelMilestonesTool
                 setups={plannerState.setups}
-                activeSetupId={activeSetup.id}
+                activeSetup={activeSetup}
                 data={dataState.data}
                 essence={dataState.essenceData}
-                onOpenSetup={openSetup}
+                onApply={(snapshot, level) => {
+                  const description = 'Applied level ' + String(level) + ' gear snapshot'
+                  applyGearUpgrade({
+                    ...snapshot,
+                    id: activeSetup.id,
+                    name: activeSetup.name,
+                    character: activeSetup.character,
+                    importedCharacter: activeSetup.importedCharacter,
+                    troveServer: activeSetup.troveServer,
+                    minimumLevel: activeSetup.minimumLevel,
+                    maximumLevel: activeSetup.maximumLevel
+                  }, description)
+                  setFeedback({ kind: 'success', message: description })
+                  revealWorkspace()
+                  backToEquipment()
+                }}
               />
             )
           },
