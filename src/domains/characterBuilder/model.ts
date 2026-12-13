@@ -2,6 +2,10 @@ import type { Casting } from './catalog'
 
 export const maxAbilityTome = 8
 export const maxSkillTome = 5
+export const racialAPTomeNames = ['', 'Tome of Enhancement (Racial +1)', 'Tome of Racial AP +2', 'Tome of Racial AP +3']
+export const universalAPTomeSources = ['Demogorgon', 'Lamordia', 'Morgrave', 'Sharn'] as const
+export const destinyTomeSources = ['Dread', 'Feywild', 'Historic'] as const
+export const maxFateTome = 3
 export const maxClassTrees = 3
 export const maxUniversalTrees = 3
 export const reaperUnlockLevel = 4
@@ -35,16 +39,13 @@ export interface Level {
   classId: number | null
   decisions: Decision[]
 }
-export const reincarnationKinds = ['Heroic True', 'Racial', 'Iconic True', 'Epic'] as const
 export interface CreationInputs {
   unlocked32: boolean
   iconicProfile: 'default' | 'custom'
-  reincarnations: Record<(typeof reincarnationKinds)[number], number>
 }
 export const firstLife = (): CreationInputs => ({
   unlocked32: false,
-  iconicProfile: 'default',
-  reincarnations: { 'Heroic True': 0, Racial: 0, 'Iconic True': 0, Epic: 0 }
+  iconicProfile: 'default'
 })
 export interface Build {
   version: 1
@@ -76,10 +77,13 @@ export interface Build {
   unlockedDestinyCount?: number
   unlocks: number[]
   racialAP: number
+  universalAPTomes?: (typeof universalAPTomeSources)[number][]
+  destinyPointTomes?: (typeof destinyTomeSources)[number][]
+  // Older saves record only the sum for these two groups.
   universalAP: number
+  destinyTomes: number
   inherentFate: number
   reaperPoints: number
-  destinyTomes: number
   levels: Level[]
 }
 export type TreeSelection = Partial<
@@ -122,6 +126,12 @@ export function parseBuild(raw: string): Build {
     if (!Array.isArray(slots) || slots.length > max) return false
     const selected = slots.filter((id) => id !== null)
     return ids(selected) && new Set(selected).size === selected.length
+  }
+  function validTomes(selected: unknown, sources: readonly string[]) {
+    return selected === undefined ||
+      (Array.isArray(selected) &&
+        selected.every((source) => typeof source === 'string' && sources.includes(source)) &&
+        new Set(selected).size === selected.length)
   }
 
   function decision(d: Decision) {
@@ -166,8 +176,7 @@ export function parseBuild(raw: string): Build {
     ![b.iconicId, b.raceId].every((id) => id === null || integer(id)) ||
     (b.creation != null &&
       (typeof b.creation.unlocked32 !== 'boolean' ||
-        !['default', 'custom'].includes(b.creation.iconicProfile) ||
-        !reincarnationKinds.every((kind) => integer(b.creation?.reincarnations?.[kind])))) ||
+        !['default', 'custom'].includes(b.creation.iconicProfile))) ||
     !abilities.every((a) => integer(b.abilities?.[a])) ||
     (b.tomes !== undefined &&
       (!b.tomes ||
@@ -194,6 +203,8 @@ export function parseBuild(raw: string): Build {
     (b.unlockedDestinyCount !== undefined && !integer(b.unlockedDestinyCount)) ||
     (b.reaperPoints !== undefined && !integer(b.reaperPoints)) ||
     ![b.racialAP, b.universalAP, b.inherentFate, b.destinyTomes].every(integer) ||
+    !validTomes(b.universalAPTomes, universalAPTomeSources) ||
+    !validTomes(b.destinyPointTomes, destinyTomeSources) ||
     !Array.isArray(b.levels) ||
     !b.levels.length ||
     b.levels.length > lastLevel ||
@@ -203,12 +214,11 @@ export function parseBuild(raw: string): Build {
     )
   )
     throw new Error('Unrecognized character build')
-  // Older budgets and flat past-life feats cannot identify individual reincarnation events.
   const { pointBuy: _legacyBudget, ...build } = b
   return {
     ...build,
     reaperPoints: b.reaperPoints ?? 0,
-    creation: b.creation ?? null,
+    creation: b.creation ? { unlocked32: b.creation.unlocked32, iconicProfile: b.creation.iconicProfile } : null,
     tomes: Object.fromEntries(Object.entries(b.tomes ?? {}).map(([a, n]) => [a, Math.min(n, maxAbilityTome)])),
     supremeTome: Math.min(b.supremeTome ?? 0, maxAbilityTome),
     skillTomes: Object.fromEntries(
@@ -217,6 +227,15 @@ export function parseBuild(raw: string): Build {
     levels: Array.from({ length: lastLevel }, (_, i) =>
       b.levels[i] ? { classId: b.levels[i].classId, decisions: b.levels[i].decisions } : newLevel()
     )
+  }
+}
+
+export function pointTomeBonuses(b: Build) {
+  return {
+    racial: Math.min(b.racialAP, racialAPTomeNames.length - 1),
+    universal: b.universalAPTomes?.length ?? Math.min(b.universalAP, universalAPTomeSources.length),
+    destiny: b.destinyPointTomes?.length ?? Math.min(b.destinyTomes, destinyTomeSources.length),
+    fate: Math.min(b.inherentFate, maxFateTome)
   }
 }
 

@@ -15,7 +15,9 @@ export interface PastLifeRow {
   max: number
 }
 
-function pastLifeRows(data: Catalog) {
+type PastLifeCatalog = Pick<Catalog, 'feats' | 'races' | 'classes'>
+
+function pastLifeRows(data: PastLifeCatalog) {
   const rows: Record<PastLifeTab, PastLifeRow[]> = { Heroic: [], Racial: [], Iconic: [], Epic: [] }
   for (const feat of data.feats.values()) {
     if (completionistIds.has(feat.id) || feat.trainable || (feat.maxAcquisitions ?? 0) < 2) continue
@@ -44,7 +46,7 @@ function pastLifeRows(data: Catalog) {
   return rows
 }
 
-export function pastLifeProgress(data: Catalog, saved: number[]) {
+export function pastLifeProgress(data: PastLifeCatalog, saved: number[]) {
   const counts = new Map<number, number>()
   for (const id of saved) counts.set(id, (counts.get(id) ?? 0) + 1)
   const rows = pastLifeRows(data)
@@ -64,13 +66,15 @@ export function pastLifeProgress(data: Catalog, saved: number[]) {
     if (id !== undefined && counts.has(id)) families.add(cls.baseClassId ?? cls.id)
   }
   const racial = rows.Racial.filter((row) => count(row) === row.max).length
-  const epic = rows.Epic.reduce((total, row) => total + count(row), 0)
+  const total = (tab: PastLifeTab) => rows[tab].reduce((sum, row) => sum + count(row), 0)
   return {
     rows,
     selectableIds: new Set(Object.values(rows).flatMap(group => group.flatMap(row => row.ids))),
     count,
-    epic,
+    epic: total('Epic'),
     racial,
+    // Iconic True Reincarnation also awards a Heroic past life.
+    qualifyingReincarnations: total('Racial') + Math.max(total('Heroic'), total('Iconic')),
     heroicFamilies: standards.filter((cls) => families.has(cls.id)).length,
     heroicTotal: standards.length,
     racialFeats: rows.Racial.flatMap((row) => row.ids.slice(0, count(row))),

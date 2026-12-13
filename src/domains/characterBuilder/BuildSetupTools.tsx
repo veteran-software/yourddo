@@ -7,9 +7,13 @@ import {
   abilities,
   maxAbilityTome,
   maxSkillTome,
+  maxFateTome,
   ownedAbilityTome,
   firstLife,
-  reincarnationKinds,
+  pointTomeBonuses,
+  racialAPTomeNames,
+  universalAPTomeSources,
+  destinyTomeSources,
   type Build
 } from './model'
 
@@ -18,9 +22,10 @@ interface SetupToolProps {
   update: (patch: Partial<Build>) => void
 }
 
-export function Tomes({ build: b, data, update }: SetupToolProps & { data: Catalog }) {
+export function Tomes({ build: b, data, update }: SetupToolProps & { data: Pick<Catalog, 'skills'> }) {
   const [skillSearch, setSkillSearch] = useState('')
   const knownTomes = Object.entries(b.skillTomes).filter(([id]) => data.skills.has(Number(id)))
+  const bonuses = pointTomeBonuses(b)
   return (
     <Stack p='md'>
       <Stack gap='xs'>
@@ -60,13 +65,90 @@ export function Tomes({ build: b, data, update }: SetupToolProps & { data: Catal
           ))}
         </SimpleGrid>
       </Stack>
-      <Amount
-        label='Destiny Tome points'
-        value={b.destinyTomes}
-        change={(value) => {
-          update({ destinyTomes: value ?? 0 })
-        }}
-      />
+      <Stack gap='xs'>
+        <Title order={3} size='h5'>
+          Enhancement tomes
+        </Title>
+        <Radio.Group
+          label='Highest racial AP tome consumed'
+          description='Available at level 1.'
+          value={String(bonuses.racial)}
+          onChange={(value) => {
+            update({ racialAP: Number(value) })
+          }}
+        >
+          <Stack gap='xs' mt='xs'>
+            {racialAPTomeNames.map((name, bonus) => (
+              <Radio key={bonus} value={String(bonus)} label={name || 'None'} />
+            ))}
+          </Stack>
+        </Radio.Group>
+        <Checkbox.Group
+          label={'Universal enhancement tomes · +' + String(bonuses.universal) + ' AP'}
+          description={!b.universalAPTomes && bonuses.universal > 0
+            ? 'Choose the tomes you consumed to replace the saved total. Available at level 1.'
+            : 'Available at level 1.'}
+          value={b.universalAPTomes ?? []}
+          onChange={(selected) => {
+            update({
+              universalAPTomes: universalAPTomeSources.filter((source) => selected.includes(source)),
+              universalAP: 0
+            })
+          }}
+        >
+          <Stack gap='xs' mt='xs'>
+            {universalAPTomeSources.map((source) => (
+              <Checkbox key={source} value={source} label={`Tome of Universal Enhancement +1 (${source})`} />
+            ))}
+          </Stack>
+        </Checkbox.Group>
+        {!b.universalAPTomes && bonuses.universal > 0 && (
+          <Button variant='subtle' onClick={() => {
+            update({ universalAP: 0 })
+          }}>
+            Clear saved universal AP total
+          </Button>
+        )}
+      </Stack>
+      <Stack gap='xs'>
+        <Title order={3} size='h5'>
+          Epic Destiny tomes
+        </Title>
+        <Checkbox.Group
+          label={'Destiny tomes · +' + String(bonuses.destiny) + ' Destiny Points'}
+          description={!b.destinyPointTomes && bonuses.destiny > 0
+            ? 'Choose the tomes you consumed to replace the saved total. Available at level 20 with Epic Destinies unlocked.'
+            : 'Available at level 20 once Epic Destinies are unlocked.'}
+          value={b.destinyPointTomes ?? []}
+          onChange={(selected) => {
+            update({
+              destinyPointTomes: destinyTomeSources.filter((source) => selected.includes(source)),
+              destinyTomes: 0
+            })
+          }}
+        >
+          <Stack gap='xs' mt='xs'>
+            {destinyTomeSources.map((source) => (
+              <Checkbox key={source} value={source} label={`Tome of Destiny +1 (${source})`} />
+            ))}
+          </Stack>
+        </Checkbox.Group>
+        {!b.destinyPointTomes && bonuses.destiny > 0 && (
+          <Button variant='subtle' onClick={() => {
+            update({ destinyTomes: 0 })
+          }}>
+            Clear saved Destiny Point total
+          </Button>
+        )}
+        <Amount
+          label='Highest Tome of Fate consumed'
+          max={maxFateTome}
+          value={bonuses.fate}
+          change={(value) => {
+            update({ inherentFate: value ?? 0 })
+          }}
+        />
+      </Stack>
       <Stack gap='xs'>
         <Title order={3} size='h5'>
           Skill tomes
@@ -109,31 +191,6 @@ export function Tomes({ build: b, data, update }: SetupToolProps & { data: Catal
   )
 }
 
-export function AccountBonuses({ build: b, update }: Readonly<SetupToolProps>) {
-  return (
-    <Stack p='md'>
-      <SimpleGrid cols={2}>
-        {(
-          [
-            ['racialAP', 'Other racial AP'],
-            ['universalAP', 'Bonus universal AP'],
-            ['inherentFate', 'Inherent Fate Points']
-          ] as const
-        ).map(([key, label]) => (
-          <Amount
-            key={key}
-            label={label}
-            value={b[key]}
-            change={(v) => {
-              update({ [key]: v ?? 0 })
-            }}
-          />
-        ))}
-      </SimpleGrid>
-    </Stack>
-  )
-}
-
 export function BuildSettings({ build, data, update }: SetupToolProps & { data: Catalog }) {
   const settings = build.creation ?? firstLife()
   const destinies = [...data.treeIndex.values()].filter((tree) => tree.kind === 'epic-destiny')
@@ -161,6 +218,16 @@ export function BuildSettings({ build, data, update }: SetupToolProps & { data: 
           </Group>
         </Radio.Group>
       )}
+      {build.creation === null && (
+        <Button
+          variant='light'
+          onClick={() => {
+            update({ creation: settings })
+          }}
+        >
+          Confirm starting settings
+        </Button>
+      )}
       <Stack gap='xs'>
         <Title order={3} size='h5'>
           Equipment
@@ -180,38 +247,6 @@ export function BuildSettings({ build, data, update }: SetupToolProps & { data: 
             update({ mediumArmorEquipped: event.currentTarget.checked })
           }}
         />
-      </Stack>
-      <Stack gap='xs'>
-        <Title order={3} size='h5'>
-          Completed reincarnations
-        </Title>
-        <Text size='xs' c='dimmed'>
-          Count each event once, including Iconic True Reincarnation. Epic Reincarnation keeps the current build tier.
-        </Text>
-        <SimpleGrid cols={2} spacing='sm'>
-          {reincarnationKinds.map((kind) => (
-            <Amount
-              key={kind}
-              label={kind}
-              value={settings.reincarnations[kind]}
-              change={(value) => {
-                update({
-                  creation: { ...settings, reincarnations: { ...settings.reincarnations, [kind]: value ?? 0 } }
-                })
-              }}
-            />
-          ))}
-        </SimpleGrid>
-        {build.creation === null && (
-          <Button
-            variant='light'
-            onClick={() => {
-              update({ creation: settings })
-            }}
-          >
-            Confirm starting settings
-          </Button>
-        )}
       </Stack>
       <Stack gap='xs'>
         <Title order={3} size='h5'>

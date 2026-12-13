@@ -4,25 +4,16 @@ import { abilities, type Build } from './model'
 const drowRaceId = 1879071100
 const costs = [0, 1, 2, 3, 4, 5, 6, 8, 10, 13, 16] as const
 
-function lifeTier(inputs: Build['creation']) {
-  if (!inputs) return null
-  const { reincarnations } = inputs
-  const lives = reincarnations['Heroic True'] + reincarnations.Racial + reincarnations['Iconic True']
-
-  if (lives === 0) return 'First life'
-  return lives === 1 ? 'Hero' : 'Legend'
-}
-
-function pointBudget(b: Build, race: Race | undefined, iconic: Class | undefined) {
+function pointBudget(b: Build, race: Race | undefined, iconic: Class | undefined, reincarnations: number) {
   const inputs = b.creation
-  const tier = lifeTier(inputs)
+  const tier = reincarnations === 0 ? 'First life' : reincarnations === 1 ? 'Hero' : 'Legend'
   let budget: number | null = null
   let reason = ''
-  if (!inputs) reason = 'Confirm the server unlock and reincarnation history for this saved character.'
-  else if (!race || (b.iconicId !== null && iconic?.kind !== 'iconic'))
+  if (!race || (b.iconicId !== null && iconic?.kind !== 'iconic'))
     reason = 'Choose a race or iconic origin to determine the budget.'
   else if (tier === 'Hero' || tier === 'Legend')
     budget = (race.id === drowRaceId ? 30 : 34) + (tier === 'Legend' ? 2 : 0)
+  else if (!inputs) reason = 'Confirm the 32-point build unlock in Build Settings.'
   else if (iconic?.kind === 'iconic' && inputs.iconicProfile === 'default') budget = 32
   else if (iconic?.kind === 'iconic' && !inputs.unlocked32)
     reason = 'The first-life custom iconic budget on a server with 32-point builds locked is unverified.'
@@ -31,8 +22,8 @@ function pointBudget(b: Build, race: Race | undefined, iconic: Class | undefined
   return { tier, budget, reason }
 }
 
-export function startingPointBuy(b: Build, race: Race | undefined, iconic: Class | undefined) {
-  const { tier, budget, reason } = pointBudget(b, race, iconic)
+export function startingPointBuy(b: Build, race: Race | undefined, iconic: Class | undefined, reincarnations: number) {
+  const { tier, budget, reason } = pointBudget(b, race, iconic, reincarnations)
   const rows = abilities.map((ability) => {
     const purchased = b.abilities[ability]
     const modifier = race?.abilityModifiers?.[ability] ?? 0

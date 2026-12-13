@@ -20,7 +20,6 @@ import {
 import {
   IconBook2,
   IconBooks,
-  IconGift,
   IconHistory,
   IconChevronLeft,
   IconChevronRight,
@@ -46,7 +45,7 @@ import { decisionLabel, loadCharacterCatalog, type Catalog } from './catalog'
 import { BuilderTooltip } from './BuilderTooltip'
 import { CharacterIcons, type CharacterArtwork } from './iconContext'
 import { GameIcon } from './artwork'
-import { AccountBonuses, BuildSettings, Tomes } from './BuildSetupTools'
+import { BuildSettings, Tomes } from './BuildSetupTools'
 import { PastLives } from './PastLives'
 import { SharingTool } from './SharingTool'
 import { ModifierPanel, FeaturePanels, SpellPanel } from './SheetPanels'
@@ -451,6 +450,20 @@ export default function CharacterBuilderPage() {
                   )
                 },
                 {
+                  id: 'past-lives',
+                  label: 'Past Lives',
+                  icon: <IconHistory size={20} />,
+                  content: (
+                    <PastLives
+                      data={data}
+                      saved={build.pastLives}
+                      update={(pastLives) => {
+                        updateBuild({ pastLives })
+                      }}
+                    />
+                  )
+                },
+                {
                   id: 'decisions',
                   label: 'Level Decisions',
                   icon: <IconListCheck size={20} />,
@@ -511,30 +524,10 @@ export default function CharacterBuilderPage() {
                   content: <BuildSettings build={build} data={data} update={updateBuild} />
                 },
                 {
-                  id: 'account-bonuses',
-                  label: 'Account Bonuses',
-                  icon: <IconGift size={20} />,
-                  content: <AccountBonuses build={build} update={updateBuild} />
-                },
-                {
                   id: 'tomes',
                   label: 'Tomes',
                   icon: <IconBooks size={20} />,
                   content: <Tomes build={build} data={data} update={updateBuild} />
-                },
-                {
-                  id: 'past-lives',
-                  label: 'Past Lives',
-                  icon: <IconHistory size={20} />,
-                  content: (
-                    <PastLives
-                      data={data}
-                      saved={build.pastLives}
-                      update={(pastLives) => {
-                        updateBuild({ pastLives })
-                      }}
-                    />
-                  )
                 },
                 {
                   id: 'sharing',

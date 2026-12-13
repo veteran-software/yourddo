@@ -1,7 +1,7 @@
 import { pastLifeProgress } from './pastLives'
 import { splitMessages } from '../../shared/serialization/forumText'
 import { treeCurrency, type Catalog, type TreeNode } from './catalog'
-import { trainedCharacterLevel, type Build, type Decision } from './model'
+import { pointTomeBonuses, racialAPTomeNames, trainedCharacterLevel, type Build, type Decision } from './model'
 import { destinyUnlockCount, featChoiceDetails, type Sheet } from './sheet'
 
 type Purchase = Extract<Decision, { kind: 'rank' }> & { level: number }
@@ -140,9 +140,6 @@ function accountBonuses(build: Build, data: Catalog, iconic: boolean) {
   return [
     ...(build.creation?.unlocked32 ? ['32-point unlock'] : []),
     ...(iconic && build.creation?.iconicProfile === 'custom' ? ['Custom iconic profile'] : []),
-    ...(build.racialAP ? [String(build.racialAP) + ' racial AP'] : []),
-    ...(build.universalAP ? [String(build.universalAP) + ' universal AP'] : []),
-    ...(build.inherentFate ? [String(build.inherentFate) + ' inherent Fate'] : []),
     ...(build.reaperPoints ? [String(build.reaperPoints) + ' RP earned'] : []),
     ...(destinyCount ? [String(destinyCount) + ' destinies unlocked'] : [])
   ]
@@ -172,8 +169,7 @@ function setupRows(build: Build, data: Catalog, sheet: Sheet, training: ReturnTy
     setup.push(abilityName(ability) + ' +1 at ' + levels.map((n) => 'L' + String(n)).join(', '))
   const account = accountBonuses(build, data, !!iconic)
   if (account.length) setup.push(listLines(account, ' · '))
-  const lives = Object.entries(build.creation?.reincarnations ?? {}).filter(([, count]) => count)
-  if (lives.length) setup.push('Reincarnations: ' + lives.map(([name, count]) => name + ' ' + String(count)).join(', '))
+  const bonuses = pointTomeBonuses(build)
   const tomes = [
     ...(build.supremeTome ? ['Supreme +' + String(build.supremeTome)] : []),
     ...Object.entries(build.tomes)
@@ -184,7 +180,12 @@ function setupRows(build: Build, data: Catalog, sheet: Sheet, training: ReturnTy
         const skill = data.skills.get(Number(id))
         return n > 0 && skill ? [skill.name + ' +' + String(n)] : []
       }),
-    ...(build.destinyTomes ? ['Destiny +' + String(build.destinyTomes)] : [])
+    ...(bonuses.racial ? [racialAPTomeNames[bonuses.racial]] : []),
+    ...(build.universalAPTomes?.map((source) => `Universal AP +1 (${source})`) ??
+      (bonuses.universal ? ['Universal AP +' + String(bonuses.universal)] : [])),
+    ...(build.destinyPointTomes?.map((source) => `Destiny +1 (${source})`) ??
+      (bonuses.destiny ? ['Destiny +' + String(bonuses.destiny)] : [])),
+    ...(bonuses.fate ? ['Tome of Fate +' + String(bonuses.fate)] : [])
   ]
   if (tomes.length) setup.push('Tomes: ' + listLines(tomes))
   for (const [id, level] of slotted) {
