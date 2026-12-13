@@ -1435,7 +1435,7 @@ describe('GearPlannerPage', () => {
     const necklace = item('neck', 'Neck', 'New pendant', 12, [stat('Dexterity', 4)], ['Echo'])
     const tooHigh = item('high', 'Head', 'Over-level helm', 13, [stat('Strength', 10), stat('Wisdom', 10)])
     const absoluteLevel = { ...tooHigh, id: 'absolute', minimumLevel: 12, absoluteMinimumLevel: 13 }
-    const losesStrength = item('trade', 'Head', 'Trade-off helm', 12, [stat('Wisdom', 8)])
+    const losesStrength = item('trade', 'Head', 'Trade-off helm', 12, [stat('Wisdom', 3)])
     const augment = (name: string, modifier: number): GearPlannerAugment => ({
       name, augmentType: 'Blue', minLevel: 5,
       effectsAdded: [{ name: 'Wisdom', modifier, bonus: 'Insight' }], source: {}
@@ -1507,6 +1507,62 @@ describe('GearPlannerPage', () => {
       focus: [{ name: 'Charisma', delta: 3 }],
       setup: { equipment: { 'First Finger': ring, Neck: necklace }, slottedAugments: { [ring.id]: { 0: oldGem } } }
     })
+  })
+
+  it('upgrades level 10 gear toward level 30 even when the old item has a unique enchantment', () => {
+    const strength = (modifier: number, bonus = 'Enhancement') => ({ name: 'Strength', modifier, bonus })
+    const old = item('heroic', 'Head', 'Heroic helm', 10, [strength(4), { name: 'Underwater Action' }], [], [
+      { augmentType: 'Blue' }
+    ])
+    const epic = item('epic', 'Head', 'Epic helm', 30, [
+      strength(14), { name: 'Constitution', modifier: 10, bonus: 'Enhancement' }
+    ])
+    const overLevel = item('over-level', 'Head', 'Over-level helm', 31, [strength(30)])
+    const augment: GearPlannerAugment = {
+      name: 'Insightful Strength', augmentType: 'Blue', minLevel: 10, effectsAdded: [strength(2, 'Insight')], source: {}
+    }
+    const setup = createGearPlannerSetup('a', 'Heroic gear')
+    setup.maximumLevel = 10
+    setup.equipment.Head = old
+    const catalog = dataWithItems([old, epic, overLevel], [augment])
+    for (const augmentMode of ['all', 'none'] as const) {
+      const search = searchRegear(setup, 'Character', catalog, essenceData, { kind: 'Regear', level: 30, augmentMode }, new Map())
+      let step = search.next()
+      while (!step.done) step = search.next()
+      expect(step.value).toMatchObject({ tracked: 2, retained: 1, setup: { equipment: { Head: epic } } })
+    }
+    const sidegrade = item('sidegrade', 'Head', 'Higher-level sidegrade', 30, [strength(4)])
+    const search = searchRegear(
+      setup, 'Character', dataWithItems([old, sidegrade]), essenceData,
+      { kind: 'Regear', level: 30, augmentMode: 'none' }, new Map()
+    )
+    let step = search.next()
+    while (!step.done) step = search.next()
+    expect(step.value?.changed).toEqual([])
+  })
+
+  it('honors Focus Stat order over enchantment retention when regearing', () => {
+    const stat = (name: string, modifier: number) => ({ name, modifier, bonus: 'Enhancement' })
+    const old = item('heroic', 'Head', 'Heroic helm', 10, [stat('Strength', 4), { name: 'Underwater Action' }])
+    const strong = item('strength', 'Head', 'Strength helm', 30, [
+      stat('Strength', 15), stat('Wisdom', 2), { name: 'Underwater Action' }
+    ])
+    const wise = item('wisdom', 'Head', 'Wisdom helm', 30, [stat('Strength', 5), stat('Wisdom', 9)])
+    const setup = createGearPlannerSetup('a', 'Heroic gear')
+    setup.equipment.Head = old
+    const catalog = dataWithItems([old, strong, wise])
+    for (const [focuses, expected] of [
+      [['Wisdom', 'Strength'], wise],
+      [['Strength', 'Wisdom'], strong]
+    ] as const) {
+      setup.character.focusStats = [...focuses]
+      const search = searchRegear(
+        setup, 'Character', catalog, essenceData, { kind: 'Regear', level: 30, augmentMode: 'none' }, new Map()
+      )
+      let step = search.next()
+      while (!step.done) step = search.next()
+      expect(step.value?.setup.equipment.Head).toBe(expected)
+    }
   })
 
   it.each(['augmented', 'native', 'absent'])(

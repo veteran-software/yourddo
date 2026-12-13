@@ -67,10 +67,3 @@ export function* nativeUpgradeBonuses(
     }
   }
 }
-
-export function countNativeUpgrades(
-  summaries: readonly GearPlannerEffectSummary[],
-  bonusBaselines: ReturnType<typeof upgradeBonusBaselines>
-) {
-  return bonusBaselines.size ? Array.from(nativeUpgradeBonuses(summaries, bonusBaselines)).length : 0
-}

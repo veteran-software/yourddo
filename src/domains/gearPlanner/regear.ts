@@ -4,16 +4,17 @@ import {
   applyRecommendedAugments,
   collectRecommendationEffects,
   createAugmentRecommender,
+  focusAbilityInputs,
   recommendationStatKey
 } from './augmentRecommendations'
 import { characterAllowsItem, ownerSlots, type GearOwner } from './character'
 import { effectAmount, normalizeBonusType } from './effects'
-import { compareFocus, focusChanges, type FocusChange } from './focusStats'
+import { compareFocus, focusChanges, markNativeFocus, type FocusChange } from './focusStats'
 import type { GearPlannerData, GearPlannerItem, GearPlannerSlot } from './gearPlanner.types'
 import { milestoneItemLevel } from './levelMilestones'
 import { loadoutSnapshot } from './loadoutComparison'
 import { withoutMythicRolls } from './mythicCrafting'
-import { upgradeBonusBaselines, countNativeUpgrades, nativeUpgradeFloor } from './nativeUpgradeBonuses'
+import { upgradeBonusBaselines, nativeUpgradeBonuses, nativeUpgradeFloor } from './nativeUpgradeBonuses'
 import { equipGearPlannerItemInSelection } from './planner'
 import type { GearPlannerSetup } from './setups'
 import type { TroveInventory } from './trove'
@@ -78,6 +79,7 @@ export function* searchRegear(
   const trackedByKey = new Map(tracked.map(([name, value]) => [recommendationStatKey(name), value]))
   const focuses = baseline.character.focusStats ?? []
   const focusKeys = new Set(focuses.map(recommendationStatKey))
+  const focusInputs = new Set([...focusKeys, ...focusAbilityInputs(baseline.importedCharacter, focusKeys)])
   const bonusBaselines = upgradeBonusBaselines(
     before.effectSummaries,
     new Set([...focusKeys, ...tracked.map(([name]) => recommendationStatKey(name))])
@@ -93,36 +95,44 @@ export function* searchRegear(
   const threshold = before.setProgress.flatMap((set) => set.thresholds).find((tier) => tier.id === request.preserve?.id)
   const initial = setupWithinLevel(baseline, slots, request.level)
 
-  function score(setup: GearPlannerSetup) {
-    const after = snapshot(setup)
+  function scoreEnchantments(after: typeof before) {
     const enchantments = after.enchantmentNames
-    const set = request.preserve
-      ? after.setProgress.find((progress) => progress.thresholds.some((tier) => tier.id === request.preserve?.id))
-      : undefined
     let retained = 0,
       atLeast = 0,
-      improved = 0,
-      strength = 0
+      value = 0
     for (const [name, old] of tracked) {
       const current = after.Stats.get(name)
-      if (!current || current.requiresTraining || !enchantments.has(name)) continue
+      if (!current || current.requiresTraining || !enchantments.has(name)) {
+        value -= old.amount === undefined ? 0.5 : 1
+        continue
+      }
       if (old.amount === undefined) {
         retained++
         atLeast++
       } else if (current.amount !== undefined && current.amount > 0 && current.unit === old.unit) {
         retained++
         if (current.amount >= old.amount) atLeast++
-        if (current.amount > old.amount) improved++
-        strength += Math.min(2, current.amount / old.amount)
-      }
+        value += Math.min(1.5, current.amount / old.amount - 1)
+      } else value--
     }
     const gained = [...after.Stats].filter(
-      ([name, value]) =>
+      ([name, stat]) =>
         !enchantmentNames.has(name) &&
         enchantments.has(name) &&
-        !value.requiresTraining &&
-        (value.amount === undefined || value.amount > 0)
+        !stat.requiresTraining &&
+        (stat.amount === undefined || stat.amount > 0)
     ).length
+    // Give new effects limited weight so a long list of incidental effects cannot drown out current stats.
+    return { retained, atLeast, value: value + Math.min(2, gained * 0.2) }
+  }
+
+  function score(setup: GearPlannerSetup) {
+    const after = snapshot(setup)
+    const enchantments = scoreEnchantments(after)
+    const native = [...nativeUpgradeBonuses(after.effectSummaries, bonusBaselines)]
+    const set = request.preserve
+      ? after.setProgress.find((progress) => progress.thresholds.some((tier) => tier.id === request.preserve?.id))
+      : undefined
     const changed = slots.filter((slot) => {
       const item = setup.equipment[slot]
       return (
@@ -132,16 +142,13 @@ export function* searchRegear(
     })
     return {
       setup,
-      retained,
-      atLeast,
-      improved,
-      strength,
-      gained,
+      retained: enchantments.retained,
+      atLeast: enchantments.atLeast,
+      value: enchantments.value + native.length * 0.75,
       changed,
-      nativeUpgrades: countNativeUpgrades(after.effectSummaries, bonusBaselines),
       setCount: Math.min(threshold?.threshold ?? 0, set?.count ?? 0),
       preservesSet: !request.preserve || after.Sets.has(request.preserve.id),
-      focus: focusChanges(focuses, before.Stats, after.Stats)
+      focus: markNativeFocus(focusChanges(focuses, before.Stats, after.Stats), native)
     }
   }
   type Score = ReturnType<typeof score>
@@ -149,13 +156,10 @@ export function* searchRegear(
     return (
       Number(b.preservesSet) - Number(a.preservesSet) ||
       b.setCount - a.setCount ||
+      compareFocus(a.focus, b.focus) ||
+      b.value - a.value ||
       b.retained - a.retained ||
       b.atLeast - a.atLeast ||
-      b.nativeUpgrades - a.nativeUpgrades ||
-      compareFocus(a.focus, b.focus) ||
-      b.improved - a.improved ||
-      b.strength - a.strength ||
-      b.gained - a.gained ||
       a.changed.length - b.changed.length
     )
   }
@@ -178,10 +182,7 @@ export function* searchRegear(
           const value = effect.modifier === undefined ? 1 : Math.max(0, effectAmount(effect))
           const floor = nativeUpgradeFloor(bonusBaselines.get(key), normalizeBonusType(effect.bonus))
           nativeUpgrades += Number(value > (floor ?? Infinity))
-          if (old || focusKeys.has(key)) {
-            const weight = Math.min(2, value / (old?.amount ?? 1))
-            relevant.set(key, Math.max(relevant.get(key) ?? 0, weight))
-          }
+          if (old || focusInputs.has(key)) relevant.set(key, Math.max(relevant.get(key) ?? 0, value))
         }
         return [
           {
@@ -192,7 +193,11 @@ export function* searchRegear(
               request.preserve && item.source.setBonus?.some(({ name }) => name === request.preserve?.name)
             ),
             merit: [...relevant].reduce(
-              (sum, [key, value]) => sum + (value > 0 ? 2 + value + Number(focusKeys.has(key)) : 0),
+              (sum, [key, value]) =>
+                sum +
+                (value > 0
+                  ? 2 + Math.min(2, value / (trackedByKey.get(key)?.amount ?? 1)) + Number(focusInputs.has(key))
+                  : 0),
               0
             ),
             socketCount: item.source.augments?.length ?? 0
@@ -207,17 +212,23 @@ export function* searchRegear(
       )
     const choices = new Set(items.slice(0, shortlistSize).map(({ item }) => item))
     const distinct = new Set([
-      ...focusKeys,
+      ...focusInputs,
       ...(baseline.equipment[slot]?.source.enchantments ?? []).map((effect) => recommendationStatKey(effect.name))
     ])
     for (const key of [...distinct].slice(0, shortlistSize)) {
-      const best = items.find(({ relevant }) => (relevant.get(key) ?? 0) > 0)
-      if (best) choices.add(best.item)
+      const strongest = items.reduce<(typeof items)[number] | undefined>(
+        (best, candidate) => ((candidate.relevant.get(key) ?? 0) > (best?.relevant.get(key) ?? 0) ? candidate : best),
+        undefined
+      )
+      if (strongest) choices.add(strongest.item)
     }
     for (const { item } of items.filter(({ preserves }) => preserves).slice(0, beamWidth)) choices.add(item)
     const native = items.filter(({ nativeUpgrades }) => nativeUpgrades > 0)
     native.sort((a, b) => b.nativeUpgrades - a.nativeUpgrades)
     for (const { item } of native.slice(0, beamWidth)) choices.add(item)
+    const targetTier = Math.max(request.level - 4, (baseline.equipment[slot]?.minimumLevel ?? 0) + 1)
+    for (const { item } of items.filter((candidate) => candidate.item.minimumLevel >= targetTier).slice(0, beamWidth))
+      choices.add(item)
     if (augments.length)
       for (const { item } of items.filter(({ socketCount }) => socketCount > 0).slice(0, beamWidth)) choices.add(item)
     return [...choices]
