@@ -162,6 +162,7 @@ export function loadoutSnapshot(
   }
   return {
     Stats: stats,
+    effectSummaries: summaries,
     get enchantmentNames() {
       return new Set(summaries.filter(({ groups }) =>
         groups.some(({ entries }) => entries.some(({ category }) => category !== 'character'))

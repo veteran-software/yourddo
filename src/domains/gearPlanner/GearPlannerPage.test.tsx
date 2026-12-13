@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { validateEssenceCraftingDataset } from '../essenceCrafting/data.ts'
 import { createEssenceCraftingTestPayload } from '../essenceCrafting/test-fixture.ts'
 import { gearPlannerAugmentIdentity } from './augments'
+import { collectRecommendationEffects, createAugmentRecommender } from './augmentRecommendations'
 import { emptyGearCraftingData } from './crafting.ts'
 import { loadGearPlannerData } from './data.ts'
 import {
@@ -23,6 +24,8 @@ import {
   gearPlannerSlots
 } from './gearPlanner.types.ts'
 import { findSlotReplacements, shortlistReplacements } from './slotUpgrades'
+import { createBrowserFocusRanker } from './focusStats'
+import { prepareGearPlannerCandidates } from './planner'
 import { searchRegear, type RegearRequest } from './regear'
 import { searchUpgradePaths, type PathRequest } from './upgradePaths'
 import { comparisonRows, loadoutSnapshot } from './loadoutComparison'
@@ -1475,28 +1478,149 @@ describe('GearPlannerPage', () => {
     expect(setup.slottedAugments).toEqual({})
   })
 
-  it('previews a regear for the chosen level without changing the active setup', async () => {
+  it('prefers a native gear upgrade over a higher substitute augment for the same bonus', () => {
+    const charisma = (modifier: number) => ({ name: 'Charisma', modifier, bonus: 'Enhancement' })
+    const gem = (name: string, modifier: number): GearPlannerAugment => ({
+      name, augmentType: 'Blue', minLevel: 5, effectsAdded: [charisma(modifier)], source: {}
+    })
+    const socket = [{ augmentType: 'Blue' }]
+    const ring = item('old-ring', 'First Finger', 'Current ring', 5, [], [], socket)
+    const nextRing = item('new-ring', 'First Finger', 'New socket ring', 10, [], [], socket)
+    const necklace = item('necklace', 'Neck', 'Charisma necklace', 10, [charisma(6)])
+    const oldGem = gem('Old Charisma gem', 3)
+    const newGem = gem('New Charisma gem', 7)
+    const setup = createGearPlannerSetup('a', 'Charisma')
+    setup.character.focusStats = ['Charisma']
+    setup.equipment['First Finger'] = ring
+    setup.slottedAugments = { [ring.id]: { 0: oldGem } }
+    function propose(items: GearPlannerItem[]) {
+      const search = searchRegear(
+        setup, 'Character', dataWithItems(items, [oldGem, newGem]), essenceData,
+        { kind: 'Regear', level: 10, augmentMode: 'all' }, new Map()
+      )
+      let step = search.next()
+      while (!step.done) step = search.next()
+      return step.value
+    }
+    expect(propose([ring, nextRing])?.setup.slottedAugments[nextRing.id]?.[0]).toBe(newGem)
+    expect(propose([ring, nextRing, necklace])).toMatchObject({
+      focus: [{ name: 'Charisma', delta: 3 }],
+      setup: { equipment: { 'First Finger': ring, Neck: necklace }, slottedAugments: { [ring.id]: { 0: oldGem } } }
+    })
+  })
+
+  it.each(['augmented', 'native', 'absent'])(
+    'prefers native upgrades in all gear searches when the prior bonus is %s',
+    (prior) => {
+      const charisma = (modifier: number) => ({ name: 'Charisma', modifier, bonus: 'Enhancement' })
+      const sockets = [{ augmentType: 'Blue' }]
+      const helm = item('old', 'Head', 'Current helm', 5, prior === 'native' ? [charisma(3)] : [], [], sockets)
+      const native = item('native', 'Head', 'Charisma helm', 10, [charisma(6)], [], sockets)
+      const shell = item('shell', 'Head', 'Unenchanted helm', 10, [], [], sockets)
+      const oldGem: GearPlannerAugment = {
+        name: 'Old sapphire', augmentType: 'Blue', minLevel: 1, effectsAdded: [charisma(3)], source: {}
+      }
+      const newGem: GearPlannerAugment = {
+        name: 'New sapphire', augmentType: 'Blue', minLevel: 1, effectsAdded: [charisma(7)], source: {}
+      }
+      const setup = createGearPlannerSetup('a', 'Caster')
+      const catalog = dataWithItems([helm, native, shell], [oldGem, newGem])
+      setup.equipment.Head = helm
+      if (prior === 'augmented') setup.slottedAugments = { [helm.id]: { 0: oldGem } }
+      setup.character.focusStats = ['Charisma']
+      const existing = prior === 'absent' ? 0 : 3
+
+      const request: PathRequest = { kind: 'Stat', objective: 'Charisma', locked: [], protectedTiers: [], character: '' }
+      const search = searchUpgradePaths(setup, 'Character', catalog, essenceData, request, new Map())
+      let step = search.next()
+      while (!step.done) step = search.next()
+      expect(step.value[0]).toMatchObject({ name: native.source.name, gain: 6 - existing, augments: [] })
+      expect(step.value).toContainEqual(expect.objectContaining({ name: shell.source.name, gain: 7 - existing }))
+
+      const replacements = [...findSlotReplacements(setup, 'Head', catalog, essenceData, 'Charisma')]
+        .filter((row) => row !== undefined)
+      expect(shortlistReplacements(replacements, 'Charisma')).toMatchObject([
+        { item: native, augments: [] },
+        { item: shell, augments: [{ augment: newGem }] }
+      ])
+
+      const effects = collectRecommendationEffects(setup, essenceData, catalog.reforging)
+      const recommend = createAugmentRecommender(setup, catalog, catalog.augments, ['Charisma'], effects)
+      const ranker = createBrowserFocusRanker(['Charisma'], recommend, setup, effects)
+      expect(ranker.rank(prepareGearPlannerCandidates([shell, native]), true)).toMatchObject([
+        { candidate: { item: native }, augments: [] },
+        { candidate: { item: shell }, augments: [{ augment: newGem }] }
+      ])
+      const insight = {
+        ...newGem, name: 'Insightful sapphire',
+        effectsAdded: [{ name: 'Charisma', modifier: 1, bonus: 'Insight' }]
+      }
+      const recommendSupplement = createAugmentRecommender(
+        setup, catalog, [newGem, insight], ['Charisma'], effects
+      )
+      expect(recommendSupplement(native)).toMatchObject([{ augment: insight }])
+    }
+  )
+
+  it.each(['Apply to current setup', 'Save as new setup'])('inspects and accepts a Regear loadout with %s', async (action) => {
     const wisdom = (modifier: number) => ({ name: 'Wisdom', modifier, bonus: 'Enhancement' })
     const old = item('old', 'Head', 'Old helm', 5, [wisdom(2)])
-    const upgrade = item('new', 'Head', 'New helm', 10, [wisdom(4)])
+    const upgrade = item('new', 'Head', 'New helm', 10, [wisdom(4)], [], [{ augmentType: 'Blue' }])
+    const effectsAdded = [{ name: 'Wisdom', modifier: 1, bonus: 'Insight' }]
+    const source = { name: 'Wisdom sapphire', augmentType: 'Blue', minLevel: 10, effectsAdded }
+    const augment = { ...source, source }
     const setup = createGearPlannerSetup('a', 'Current gear')
     setup.equipment.Head = old
+    setup.maximumLevel = 15
+    setup.character.focusStats = ['Wisdom']
     localStorage.setItem(
       GEAR_PLANNER_STORAGE_KEY,
       JSON.stringify(createGearPlannerExport({ setups: [setup], activeSetupId: setup.id }))
     )
-    await renderReadyPage(dataWithItems([old, upgrade, item('high', 'Head', 'High helm', 11, [wisdom(9)])]))
+    await renderReadyPage(dataWithItems([old, upgrade, item('high', 'Head', 'High helm', 11, [wisdom(9)])], [augment]))
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade paths' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Regear' }))
     fireEvent.change(screen.getByLabelText('Target level'), { target: { value: '10' } })
     expect(screen.queryByRole('button', { name: 'Preview loadout' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Find regear' }))
-    expect(await screen.findByText('Head · New helm')).toBeTruthy()
+    const proposed = await screen.findByRole('region', { name: 'Proposed loadout' })
+    expect(proposed.getAttribute('data-view')).toBe('list')
+    const helm = () => within(proposed).getByRole('button', { name: /Head.*New helm/ })
+    fireEvent.click(helm())
+    expect(await within(proposed).findByText(/Wisdom sapphire/)).toBeTruthy()
+    expect(await within(proposed).findByRole('group', { name: 'New helm enchantments' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'Grid' }))
+    expect(proposed.getAttribute('data-view')).toBe('grid')
+    expect(helm().getAttribute('aria-expanded')).toBe('true')
     fireEvent.click(screen.getByRole('button', { name: 'Preview loadout' }))
     const comparison = within(await screen.findByRole('dialog', { name: 'Compare loadouts' }))
-    expect(comparison.getByRole('row', { name: /Wisdom/ }).textContent).toContain('+2')
-    expect(screen.getByTestId('gear-slot-Head').textContent).toContain('Old helm')
+    expect(comparison.getByRole('row', { name: /Wisdom/ }).textContent).toContain('+3')
+    expect((await screen.findByRole('dialog', { name: 'Compare loadouts' })).textContent).toContain('Current gear')
+    fireEvent.keyDown(comparison.getByRole('table'), { key: 'Escape', code: 'Escape' })
+    const saved = () => parsePersistedGearPlannerState(JSON.parse(localStorage.getItem(GEAR_PLANNER_STORAGE_KEY) ?? '{}'))
+    expect(saved().setups[0].equipment.Head).toBe(old.id)
+    fireEvent.click(screen.getByRole('button', { name: action }))
+    await waitFor(() => {
+      const state = saved()
+      const active = state.setups.find(({ id }) => id === state.activeSetupId)
+      expect(active).toMatchObject({
+        equipment: { Head: upgrade.id },
+        selectedAugments: [{ itemId: upgrade.id, slotIndex: 0, augmentId: gearPlannerAugmentIdentity(augment) }]
+      })
+      if (action === 'Apply to current setup') {
+        expect(state.setups).toHaveLength(1)
+        expect(active).toMatchObject({ id: setup.id, maximumLevel: 15 })
+      } else {
+        expect(state.setups).toHaveLength(2)
+        expect(state.setups[0].equipment.Head).toBe(old.id)
+        expect(active).toMatchObject({ name: 'Current gear · Level 10', maximumLevel: 10 })
+      }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Undo plan edit' }))
+    await waitFor(() => {
+      expect(saved().setups).toMatchObject([{ id: setup.id, equipment: { Head: old.id } }])
+    })
   })
 
   it('uses ordered focus stats for slot replacements and paths while preserving explicit objectives', () => {
@@ -1708,7 +1832,7 @@ describe('GearPlannerPage', () => {
       const effectsAdded = [{ name: stat, modifier, bonus }]
       return { name, augmentType, minLevel, effectsAdded, source: { name, augmentType, minLevel, effectsAdded } }
     }
-    const socket = item('socket', 'Head', 'Socket Helm', 10, [jump(1, 'Insight')], [], [{ augmentType: 'Blue' }])
+    const socket = item('socket', 'Head', 'Socket Helm', 10, [jump(1, 'Quality')], [], [{ augmentType: 'Blue' }])
     const plain = item('plain', 'Head', 'Plain Helm', 10, [jump(4, 'Quality')])
     const boots = item('boots', 'Feet', 'Jump Boots', 10, [jump(6, 'Competence')])
     const best = augment('Compatible Jump Augment', 'Blue', 10, 8, 'Insight')
@@ -1746,7 +1870,7 @@ describe('GearPlannerPage', () => {
     const results = screen.getByTestId('gear-item-browser')
     expect(within(results).getAllByText('Suggested augments')).toHaveLength(1)
     expect(within(results).queryByText(/With suggested augments/i)).toBeNull()
-    expect(within(results).getByText('Blue 1 · Compatible Jump Augment · +7 Skill: Jump')).toBeTruthy()
+    expect(within(results).getByText('Blue 1 · Compatible Jump Augment · +8 Skill: Jump')).toBeTruthy()
     expect(within(results).queryByText(/Wrong Color|Too High|Covered Jump Augment/)).toBeNull()
     expect(
       within(results)
@@ -1774,7 +1898,7 @@ describe('GearPlannerPage', () => {
     fireEvent.click(slot.getByRole('combobox', { name: 'Blue' }))
     const dialog = within(screen.getByRole('dialog', { name: 'Blue' }))
     expect(dialog.getByText('Recommended')).toBeTruthy()
-    expect(dialog.getByText('+7 Skill: Jump for your loadout')).toBeTruthy()
+    expect(dialog.getByText('+8 Skill: Jump for your loadout')).toBeTruthy()
     const search = dialog.getByRole('textbox', { name: 'Search augments' })
     fireEvent.change(search, { target: { value: 'Fallback' } })
     expect(dialog.getByText('+20 Strength for your loadout')).toBeTruthy()
@@ -1830,7 +1954,9 @@ describe('GearPlannerPage', () => {
     const old = item('old', 'Head', 'Old helm', 10, [wisdom(2)], [], sockets)
     const upgrade = item('upgrade', 'Head', 'Upgrade helm', 10, [wisdom(3)], [], sockets)
     const gem = (name: string, modifier: number): GearPlannerAugment => {
-      const source = { name, augmentType: 'Blue', minLevel: 10, effectsAdded: [wisdom(modifier)] }
+      const source = {
+        name, augmentType: 'Blue', minLevel: 10, effectsAdded: [{ ...wisdom(modifier), bonus: 'Insight' }]
+      }
       return { ...source, source }
     }
     const owned = gem('Owned sapphire', 5)

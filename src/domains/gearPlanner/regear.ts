@@ -7,12 +7,13 @@ import {
   recommendationStatKey
 } from './augmentRecommendations'
 import { characterAllowsItem, ownerSlots, type GearOwner } from './character'
-import { effectAmount } from './effects'
+import { effectAmount, normalizeBonusType } from './effects'
 import { compareFocus, focusChanges, type FocusChange } from './focusStats'
 import type { GearPlannerData, GearPlannerItem, GearPlannerSlot } from './gearPlanner.types'
 import { milestoneItemLevel } from './levelMilestones'
 import { loadoutSnapshot } from './loadoutComparison'
 import { withoutMythicRolls } from './mythicCrafting'
+import { upgradeBonusBaselines, countNativeUpgrades, nativeUpgradeFloor } from './nativeUpgradeBonuses'
 import { equipGearPlannerItemInSelection } from './planner'
 import type { GearPlannerSetup } from './setups'
 import type { TroveInventory } from './trove'
@@ -77,6 +78,10 @@ export function* searchRegear(
   const trackedByKey = new Map(tracked.map(([name, value]) => [recommendationStatKey(name), value]))
   const focuses = baseline.character.focusStats ?? []
   const focusKeys = new Set(focuses.map(recommendationStatKey))
+  const bonusBaselines = upgradeBonusBaselines(
+    before.effectSummaries,
+    new Set([...focusKeys, ...tracked.map(([name]) => recommendationStatKey(name))])
+  )
   const orderedGoals = [
     ...focuses,
     ...tracked.flatMap(([name]) => (focusKeys.has(recommendationStatKey(name)) ? [] : [name]))
@@ -133,6 +138,7 @@ export function* searchRegear(
       strength,
       gained,
       changed,
+      nativeUpgrades: countNativeUpgrades(after.effectSummaries, bonusBaselines),
       setCount: Math.min(threshold?.threshold ?? 0, set?.count ?? 0),
       preservesSet: !request.preserve || after.Sets.has(request.preserve.id),
       focus: focusChanges(focuses, before.Stats, after.Stats)
@@ -145,6 +151,7 @@ export function* searchRegear(
       b.setCount - a.setCount ||
       b.retained - a.retained ||
       b.atLeast - a.atLeast ||
+      b.nativeUpgrades - a.nativeUpgrades ||
       compareFocus(a.focus, b.focus) ||
       b.improved - a.improved ||
       b.strength - a.strength ||
@@ -163,12 +170,15 @@ export function* searchRegear(
         )
           return []
         const relevant = new Map<string, number>()
+        let nativeUpgrades = 0
         for (const effect of item.source.enchantments ?? []) {
           if (effect.displayOnly) continue
           const key = recommendationStatKey(effect.name)
           const old = trackedByKey.get(key)
+          const value = effect.modifier === undefined ? 1 : Math.max(0, effectAmount(effect))
+          const floor = nativeUpgradeFloor(bonusBaselines.get(key), normalizeBonusType(effect.bonus))
+          nativeUpgrades += Number(value > (floor ?? Infinity))
           if (old || focusKeys.has(key)) {
-            const value = effect.modifier === undefined ? 1 : Math.max(0, effectAmount(effect))
             const weight = Math.min(2, value / (old?.amount ?? 1))
             relevant.set(key, Math.max(relevant.get(key) ?? 0, weight))
           }
@@ -177,6 +187,7 @@ export function* searchRegear(
           {
             item,
             relevant,
+            nativeUpgrades,
             preserves: Boolean(
               request.preserve && item.source.setBonus?.some(({ name }) => name === request.preserve?.name)
             ),
@@ -204,6 +215,9 @@ export function* searchRegear(
       if (best) choices.add(best.item)
     }
     for (const { item } of items.filter(({ preserves }) => preserves).slice(0, beamWidth)) choices.add(item)
+    const native = items.filter(({ nativeUpgrades }) => nativeUpgrades > 0)
+    native.sort((a, b) => b.nativeUpgrades - a.nativeUpgrades)
+    for (const { item } of native.slice(0, beamWidth)) choices.add(item)
     if (augments.length)
       for (const { item } of items.filter(({ socketCount }) => socketCount > 0).slice(0, beamWidth)) choices.add(item)
     return [...choices]

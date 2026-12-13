@@ -11,16 +11,18 @@ import {
 import { skillObjective } from './statObjectives'
 import { conflictsWithExclusiveItem, hasOtherGearPlannerMinorArtifact, equipGearPlannerItem, type GearPlannerCandidate, type GearPlannerEquipment } from './planner'
 import { combinedLoadoutEffects } from './importedCharacter'
-import { slotOwner } from './character'
-import type { GearPlannerEffectSource } from './effects'
+import { ownerSlots, slotOwner, type GearOwner } from './character'
+import { aggregateEffectSummary, type GearPlannerEffectSource } from './effects'
 import type { GearPlannerItem } from './gearPlanner.types'
 import type { loadoutSnapshot } from './loadoutComparison'
+import { upgradeBonusBaselines, nativeUpgradeBonuses, nativeUpgradeFloor } from './nativeUpgradeBonuses'
 
 type Stats = ReturnType<typeof loadoutSnapshot>['Stats']
 export interface FocusChange {
   name: string
   delta: number
   unit: string
+  nativeUpgrade?: boolean
 }
 
 function lookup(stats: Stats, name: string) {
@@ -51,10 +53,22 @@ export function compareFocus(a: FocusChange[], b: FocusChange[]) {
     const direction = Math.sign(b[i].delta) - Math.sign(a[i].delta)
     if (direction) return direction
     if (a[i].unit !== b[i].unit) continue
+    const native = Number(Boolean(b[i].nativeUpgrade)) - Number(Boolean(a[i].nativeUpgrade))
+    if (native) return native
     const difference = b[i].delta - a[i].delta
     if (difference) return difference
   }
   return 0
+}
+
+export function markNativeFocus(changes: FocusChange[], upgrades: readonly { name: string }[]) {
+  if (!upgrades.length) return changes
+  const names = new Set(upgrades.map(({ name }) => name))
+  return changes.map((change) =>
+    change.delta > 0 && names.has(recommendationStatKey(change.name))
+      ? { ...change, nativeUpgrade: true }
+      : change
+  )
 }
 
 export function focusSummary(changes: FocusChange[]) {
@@ -87,28 +101,41 @@ export function createBrowserFocusRanker(
   const project = focusAbilityInputs(character, keys).size > 0 ||
     character?.untrainedSkills?.some(name => keys.has(recommendationStatKey(name)))
   const baselines = new Map<GearPlannerItem['slot'], ReturnType<typeof recommendationStats>>()
-  function retained(equipment: GearPlannerEquipment) {
+  const canonicalSummary = (sources: readonly GearPlannerEffectSource[]) => aggregateEffectSummary(
+    sources.map((source) => ({ ...source, normalizedName: recommendationStatKey(source.effect.name) }))
+  )
+  const effectsByOwner = Map.groupBy(effects, ({ slot }) => slotOwner(slot ?? ''))
+  const bonusBaselinesByOwner = new Map(
+    (Object.keys(ownerSlots) as GearOwner[]).map((owner) => [
+      owner, upgradeBonusBaselines(canonicalSummary(effectsByOwner.get(owner) ?? []), keys)
+    ])
+  )
+
+  function retained(equipment: GearPlannerEquipment, owner: GearOwner) {
     const ids = new Set(
-      Object.values(equipment).flatMap((item) => (item && slotOwner(item.slot) === 'Character' ? [item.id] : []))
+      Object.values(equipment).flatMap((item) => (item && slotOwner(item.slot) === owner ? [item.id] : []))
     )
     return effects.filter((source) => source.itemId && ids.has(source.itemId))
   }
-  function projectedStats(item: GearPlannerItem, recommended: readonly RecommendedAugment[]) {
-    const slot = item.slot
+  function projectedSources(item: GearPlannerItem, additions: readonly GearPlannerEffectSource[], owner: GearOwner) {
+    const equipped = equipGearPlannerItem(setup.equipment, item.slot, item)
+    if (equipped[item.slot]?.id !== item.id) return undefined
+    const sources = retained(equipped, owner)
+    for (const source of additions) {
+      if (setup.equipment[item.slot]?.id === item.id && source.category === 'equipped-item') continue
+      sources.push({ ...source, itemId: item.id, slot: item.slot })
+    }
+    return combinedLoadoutEffects(sources, character, equipped, owner)
+  }
+  function projectedStats(slot: GearPlannerItem['slot'], sources: readonly GearPlannerEffectSource[] | undefined) {
+    if (!sources) return recommendationStats([])
     let before = baselines.get(slot)
     if (!before) {
       const empty = equipGearPlannerItem(setup.equipment, slot, null)
-      before = recommendationStats(combinedLoadoutEffects(retained(empty), character, empty, 'Character'))
+      before = recommendationStats(combinedLoadoutEffects(retained(empty, 'Character'), character, empty, 'Character'))
       baselines.set(slot, before)
     }
-    const equipped = equipGearPlannerItem(setup.equipment, slot, item)
-    if (equipped[slot]?.id !== item.id) return recommendationStats([])
-    const sources = retained(equipped)
-    for (const source of itemRecommendationSources(item, undefined, recommended)) {
-      if (setup.equipment[slot]?.id === item.id && source.category === 'equipped-item') continue
-      sources.push({ ...source, itemId: item.id, slot })
-    }
-    const after = recommendationStats(combinedLoadoutEffects(sources, character, equipped, 'Character'))
+    const after = recommendationStats(sources)
     for (const key of keys) {
       const next = after.get(key)
       const prior = before.get(key)
@@ -121,16 +148,29 @@ export function createBrowserFocusRanker(
   }
   function score(item: GearPlannerItem) {
     const recommended = recommend(item)
-    const stats =
-      project && slotOwner(item.slot) === 'Character'
-        ? projectedStats(item, recommended)
-        : recommendationStats(itemRecommendationSources(item, keys, recommended))
+    const owner = slotOwner(item.slot)
+    const projectFocus = project && owner === 'Character'
+    const bonusBaselines = bonusBaselinesByOwner.get(owner)
+    const additions = itemRecommendationSources(item, projectFocus ? undefined : keys, recommended)
+    const hasNativeCandidate = bonusBaselines?.size && additions.some((source) =>
+      source.category === 'equipped-item' &&
+      source.comparisonValue > (nativeUpgradeFloor(bonusBaselines.get(source.normalizedName), source.normalizedBonusType) ?? Infinity)
+    )
+    const projected = projectFocus || hasNativeCandidate ? projectedSources(item, additions, owner) : undefined
+    const stats = projectFocus ? projectedStats(item.slot, projected) : recommendationStats(additions)
+    const native = hasNativeCandidate && projected
+      ? new Set(Array.from(nativeUpgradeBonuses(canonicalSummary(projected), bonusBaselines), ({ name }) => name))
+      : undefined
     const augments: readonly AugmentSelection[] = recommended
     const matches = priorities.flatMap(({ name, position, key }) => {
       const value = stats.get(key)
       return value?.amount !== undefined && value.amount > 0 ? [{ name, position, ...value }] : []
     })
-    return { matches, augments, amounts: priorities.map(({ key }) => Math.max(stats.get(key)?.amount ?? 0, 0)) }
+    return {
+      matches, augments,
+      amounts: priorities.map(({ key }) => Math.max(stats.get(key)?.amount ?? 0, 0)),
+      native: priorities.map(({ key }) => Boolean(native?.has(key)))
+    }
   }
   const scores = new WeakMap<GearPlannerItem, ReturnType<typeof score>>()
   function rank(candidates: readonly GearPlannerCandidate[], focusFirst: boolean) {
@@ -148,6 +188,8 @@ export function createBrowserFocusRanker(
       })
       .sort((a, b) => {
         for (const [index, amount] of a.amounts.entries()) {
+          const native = Number(b.native[index]) - Number(a.native[index])
+          if (native) return native
           const difference = b.amounts[index] - amount
           if (difference) return difference
         }

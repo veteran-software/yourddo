@@ -2055,6 +2055,24 @@ const GearPlannerWorkspace = () => {
     setPersistenceEnabled(true)
   }
 
+  const applyGearUpgrade = (draft: GearPlannerSetup, description: string) => {
+    applySetupState(description, (current) => {
+      if (activeGearPlannerSetup(current) !== activeSetup) return current
+      return { ...current, setups: current.setups.map((setup) => (setup === activeSetup ? draft : setup)) }
+    })
+  }
+
+  const saveGearUpgrade = (draft: GearPlannerSetup, description: string, message: string) => {
+    const id = createGearPlannerSetupId()
+    applySetupState(description, (current) => {
+      if (activeGearPlannerSetup(current) !== activeSetup) return current
+      const name = nextSetupName(current.setups, draft.name)
+      return { ...current, setups: [...current.setups, { ...draft, id, name }], activeSetupId: id }
+    })
+    setMode('equipped')
+    setFeedback({ kind: 'success', message })
+  }
+
   const duplicateSetup = () => {
     const id = createGearPlannerSetupId()
     applySetupState('Duplicated setup', (current) => duplicateGearPlannerSetup(current, id))
@@ -2399,7 +2417,7 @@ const GearPlannerWorkspace = () => {
                 view={view}
                 changeView={(next) => {
                   setView(next)
-                  setDetailOnMobile(false)
+                  setDetailOnMobile(showingPaths && pathSearch.request.kind === 'Regear')
                 }}
               />
             </div>
@@ -2696,6 +2714,23 @@ const GearPlannerWorkspace = () => {
                           owner={owner}
                           data={dataState.data}
                           essence={dataState.essenceData}
+                          slots={slots}
+                          view={view}
+                          renderItemArt={(item) => <GearItemArt item={item} slot={item.slot} size={32} />}
+                          onApply={(result) => {
+                            applyGearUpgrade({
+                              ...result.setup,
+                              minimumLevel: activeSetup.minimumLevel,
+                              maximumLevel: activeSetup.maximumLevel
+                            }, 'Applied regear')
+                            if (view === 'grid') backToEquipment()
+                            else selectSlot(result.changed[0] ?? slot)
+                            setFeedback({ kind: 'success', message: 'Regear applied to the current setup.' })
+                          }}
+                          onSave={(draft) => {
+                            saveGearUpgrade(draft, 'Saved regear as a new setup', 'Regear saved as a new setup.')
+                            if (view === 'grid') backToEquipment()
+                          }}
                         />
                       ) : (
                         <UpgradeResults
@@ -2706,29 +2741,12 @@ const GearPlannerWorkspace = () => {
                           data={dataState.data}
                           essence={dataState.essenceData}
                           onApply={(path) => {
-                            applySetupState('Applied upgrade path for ' + path.name, (current) => {
-                              if (activeGearPlannerSetup(current) !== activeSetup) return current
-                              return {
-                                ...current,
-                                setups: current.setups.map((setup) => (setup === activeSetup ? path.setup : setup))
-                              }
-                            })
+                            applyGearUpgrade(path.setup, 'Applied upgrade path for ' + path.name)
                             selectSlot(path.slot)
                             setFeedback({ kind: 'success', message: 'Upgrade path applied to the current setup.' })
                           }}
                           onSave={(draft) => {
-                            const id = createGearPlannerSetupId()
-                            applySetupState('Saved an upgrade path as a new setup', (current) => {
-                              if (activeGearPlannerSetup(current) !== activeSetup) return current
-                              const name = nextSetupName(current.setups, draft.name)
-                              return {
-                                ...current,
-                                setups: [...current.setups, { ...draft, id, name }],
-                                activeSetupId: id
-                              }
-                            })
-                            setMode('equipped')
-                            setFeedback({ kind: 'success', message: 'Upgrade path saved as a new setup.' })
+                            saveGearUpgrade(draft, 'Saved an upgrade path as a new setup', 'Upgrade path saved as a new setup.')
                           }}
                         />
                       )}
