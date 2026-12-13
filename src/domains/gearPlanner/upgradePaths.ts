@@ -19,6 +19,7 @@ import {
   type GearPlannerItem
 } from './gearPlanner.types'
 import { loadoutSnapshot, comparisonRows } from './loadoutComparison'
+import { withoutMythicRolls } from './mythicCrafting'
 import { equipGearPlannerItemInSelection, setGearPlannerSlottedAugment } from './planner'
 import { getEffectiveGearPlannerAugmentSlots } from './reforging'
 import type { GearPlannerSetup } from './setups'
@@ -70,7 +71,7 @@ export function* searchUpgradePaths(
   hasInventory = inventory.size > 0
 ) {
   const snapshot = (next: GearPlannerSetup) =>
-    loadoutSnapshot(next, owner, data, essence, request.kind === 'Stat' ? request.objective : undefined, false)
+    loadoutSnapshot(withoutMythicRolls(next), owner, data, essence, request.kind === 'Stat' ? request.objective : undefined, false)
   const before = snapshot(setup)
   const paths: UpgradePath[] = []
   const objectiveName = request.objective.toLowerCase()
@@ -80,12 +81,13 @@ export function* searchUpgradePaths(
   const currentTyped = request.bonusType ? before.objectiveBonuses.get(request.bonusType) : undefined
   const goals = request.kind === 'Stat' ? [request.objective] : (setup.character.focusStats ?? [])
   const candidates = upgradeAugmentCandidates(data.augments, request.augmentMode ?? 'all', inventory)
+  const projection = withoutMythicRolls(setup)
   const recommend = createAugmentRecommender(
-    setup,
+    projection,
     data,
     candidates,
     request.kind === 'Set tier' ? [] : goals,
-    collectRecommendationEffects(setup, essence, data.reforging),
+    collectRecommendationEffects(projection, essence, data.reforging),
     request.bonusType
   )
   function sameValues(left: typeof before.Stats, right: typeof before.Stats) {

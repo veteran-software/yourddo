@@ -20,6 +20,7 @@ import { IconRoute } from '@tabler/icons-react'
 import type { EssenceCraftingData } from '../../essenceCrafting/essenceCrafting.types'
 import { ownerSlots, type GearOwner } from '../character'
 import LoadoutComparison from '../components/LoadoutComparison'
+import { isMythicCraftEffect, withoutMythicRolls } from '../mythicCrafting'
 import type { GearPlannerData } from '../gearPlanner.types'
 import { setTierOption, type GearPlannerSetState } from '../sets'
 import type { GearPlannerSetup } from '../setups'
@@ -67,7 +68,8 @@ export function UpgradePathsTool({
   const [augmentMode, setAugmentMode] = useState(initial?.augmentMode ?? 'all')
   const { inventory } = useTroveInventory()
   const characters = useMemo(() => troveCharacterNames(inventory), [inventory])
-  const { stats, equipped } = useStatCatalog(data, owner, effects)
+  const projectedEffects = useMemo(() => effects.filter((source) => !isMythicCraftEffect(source)), [effects])
+  const { stats, equipped } = useStatCatalog(data, owner, projectedEffects)
   const active = sets.sets.flatMap((s) =>
     s.thresholds.filter((t) => t.isActive).map((t) => setTierOption(s, t))
   )
@@ -345,7 +347,7 @@ export function UpgradeResults({
       )}
       {preview && (
         <LoadoutComparison
-          setups={[setup, preview]}
+          setups={[withoutMythicRolls(setup), withoutMythicRolls(preview)]}
           active={preview}
           initialOwner={owner}
           data={data}

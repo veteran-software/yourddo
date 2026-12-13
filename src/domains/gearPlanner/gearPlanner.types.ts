@@ -107,6 +107,7 @@ export interface GearPlannerSourceItem {
   material?: string
   binding?: GearPlannerBinding
   enchantments?: readonly GearPlannerEffect[] | null
+  catalogMythicRoll?: { name: string; effects: readonly GearPlannerEffect[] }
   augments?: readonly GearPlannerAugmentSlot[]
   setBonus?: readonly GearPlannerSetBonus[]
   dropLocations?: readonly Record<string, unknown>[] | null

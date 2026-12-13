@@ -4,6 +4,7 @@ import { Badge, Button, Group, Loader, Modal, Paper, Select, Stack, Text, Title 
 import type { EssenceCraftingData } from '../../essenceCrafting/essenceCrafting.types'
 import { slotOwner } from '../character'
 import type { GearPlannerData, GearPlannerItem, GearPlannerSlot } from '../gearPlanner.types'
+import { withoutMythicRolls } from '../mythicCrafting'
 import { equipGearPlannerItemInSelection } from '../planner'
 import type { GearPlannerSetup } from '../setups'
 import { findSlotReplacements, shortlistReplacements, type SlotReplacement } from '../slotUpgrades'
@@ -76,7 +77,7 @@ export default function SlotUpgrades({
   if (preview)
     return (
       <LoadoutComparison
-        setups={[setup, preview]}
+        setups={[withoutMythicRolls(setup), withoutMythicRolls(preview)]}
         active={preview}
         initialOwner={slotOwner(slot)}
         data={data}

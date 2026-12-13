@@ -1,4 +1,5 @@
 import { matchesHardcoreSeason, reportedHardcoreSeasons } from '../gearPlanner/hardcoreSeasons'
+import { isMythicBoostName } from '../gearPlanner/mythicCrafting'
 import { legacyTroveCharacter, TroveSnapshot, type TroveHolding, type TroveInventory } from '../gearPlanner/trove'
 
 export const storageLocations = [
@@ -48,6 +49,7 @@ export function inventoryEntries(inventory: TroveInventory) {
         rows: rows.map((row) => ({
           ...row,
           seasons: snapshot?.isV5 ? reportedHardcoreSeasons(row.effectNames) : [],
+          mythicBoosts: snapshot?.isV5 ? [...new Set(row.effectNames?.filter(isMythicBoostName))] : [],
           storage: storageLocation(row.location),
           bindingLabel: bindingLabels[row.binding]
         }))

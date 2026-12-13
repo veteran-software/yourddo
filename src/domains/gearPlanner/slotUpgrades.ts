@@ -10,6 +10,7 @@ import type { EssenceCraftingData } from '../essenceCrafting/essenceCrafting.typ
 import { characterAllowsItem, ownerSlots, slotOwner } from './character'
 import type { GearPlannerAugment, GearPlannerData, GearPlannerItem, GearPlannerSlot } from './gearPlanner.types'
 import { comparisonRows, loadoutSnapshot } from './loadoutComparison'
+import { withoutMythicRolls } from './mythicCrafting'
 import { equipGearPlannerItemInSelection } from './planner'
 import type { GearPlannerSetup } from './setups'
 
@@ -68,18 +69,19 @@ export function* findSlotReplacements(
   candidates: readonly GearPlannerAugment[] = data.augments
 ) {
   const owner = slotOwner(slot)
-  const snapshot = (next: GearPlannerSetup) => loadoutSnapshot(next, owner, data, essence)
+  const snapshot = (next: GearPlannerSetup) => loadoutSnapshot(withoutMythicRolls(next), owner, data, essence)
   const before = snapshot(setup)
   const empty = snapshot({ ...setup, ...equipGearPlannerItemInSelection(setup, slot, null) })
   const contributions = incumbentContributions(before, empty)
   const focuses = setup.character.focusStats ?? []
   const goals = priority ? [priority, ...focuses] : focuses
+  const projection = withoutMythicRolls(setup)
   const recommend = createAugmentRecommender(
-    setup,
+    projection,
     data,
     candidates,
     goals,
-    collectRecommendationEffects(setup, essence, data.reforging)
+    collectRecommendationEffects(projection, essence, data.reforging)
   )
   function evaluate(item: GearPlannerItem): SlotReplacement | undefined {
     if (

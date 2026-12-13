@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import { validateEssenceCraftingDataset } from '../essenceCrafting/data'
+import { createEssenceCraftingTestPayload } from '../essenceCrafting/test-fixture'
 import { emptyGearCraftingData, gearCraftGroups } from './crafting'
 import type { GearPlannerItem, GearPlannerSlot } from './gearPlanner.types'
 import { aggregateEffectSummary, collectEquippedEffects } from './effects'
@@ -6,8 +8,10 @@ import { adaptItemCategory } from './itemCatalog'
 import { normalizeGearPlannerSources } from './normalize'
 import { restorePersistedGearPlannerState, serializeGearPlannerState } from './plannerStorage'
 import { activeGearPlannerSetup, createDefaultGearPlannerState } from './setups'
+import { findSlotReplacements } from './slotUpgrades'
 import { importTroveV5, readPendingTroveEquipped } from './troveV5'
 import { addTroveLoadouts, resolveTroveLoadouts } from './troveLoadouts'
+import { searchUpgradePaths, type PathRequest } from './upgradePaths'
 
 const power = ['Melee Power', 'Ranged Power', 'Spell Power: Universal']
 const resistance = ['Physical Resistance Rating', 'Magical Resistance Rating']
@@ -257,23 +261,48 @@ it('adds the full Mythic amount to each power across equipped items', () => {
   for (const name of power) expect(summary).toContainEqual(expect.objectContaining({ name, total: 6 }))
 })
 
-it('recognizes an already rolled catalog variant and counts its boost once', () => {
+it('keeps catalog Mythic rolls out of gear upgrades and restores the roll reported by Trove', () => {
   const name = 'Nether Orb'
   const base = { id: 1, name, itemType: 'Orb', baseStats: { equipSlots: ['Weapon2'] }, iconLayers: [], effects: [] }
   const boost = 'Mythic Weapon Boost +2'
   const sources = adaptItemCategory(
-    [base, { ...base, id: 2, effects: [{ effectId: 0x70027e75 }] }],
+    [
+      { ...base, effects: [{ effectId: 3 }] },
+      { ...base, id: 2, effects: [{ effectId: 0x70027e75 }] }
+    ],
     [
       {
         id: 0x70027e75,
         displayName: 'Mythic Boost +2',
         enchantments: [{ displayName: 'Melee Power', value: 2, bonusType: 'Mythic' }]
+      },
+      {
+        id: 3,
+        displayName: 'Melee Power +1',
+        enchantments: [{ displayName: 'Melee Power', value: 1, bonusType: 'Enhancement' }]
       }
     ],
     new Map(),
     new Map()
   )
   const data = normalizeGearPlannerSources(sources, [])
+  const candidate = data.itemsBySlot['Off Hand'].find(({ source }) => source.catalogId === 2)
+  expect(candidate?.source.enchantments).toEqual([])
+  const setup = activeGearPlannerSetup(createDefaultGearPlannerState())
+  const essence = validateEssenceCraftingDataset(createEssenceCraftingTestPayload())
+  const request: PathRequest = {
+    kind: 'Stat', objective: 'Melee Power', locked: [], protectedTiers: [], character: ''
+  }
+  function paths(current: typeof setup) {
+    const search = searchUpgradePaths(current, 'Character', data, essence, request, new Map())
+    let step = search.next()
+    while (!step.done) step = search.next()
+    return step.value
+  }
+  expect(paths(setup)).toMatchObject([{ delta: '+1', setup: { equipment: { 'Off Hand': { source: { catalogId: 1 } } } } }])
+  const replacements = [...findSlotReplacements(setup, 'Off Hand', data, essence)].filter(Boolean)
+  expect(replacements).toMatchObject([{ item: { source: { catalogId: 1 } } }])
+
   const result = resolveTroveLoadouts(
     [{ name, character: 'Hero', slots: ['Orb'], upgrades: [boost], effectNames: [boost] }],
     data
@@ -282,7 +311,13 @@ it('recognizes an already rolled catalog variant and counts its boost once', () 
   const equipped = result.loadouts[0].equipment['Off Hand']
   if (!equipped) throw new Error('Expected the Nether Orb in Off Hand')
   expect(equipped.source.catalogId).toBe(2)
-  expect(equipped.source.enchantments).toMatchObject([{ name: 'Melee Power', modifier: 2 }])
-  expect(equipped.crafts).toBeUndefined()
-  expect(gearCraftGroups(equipped, data.crafting).some((group) => group.system === 'mythic')).toBe(false)
+  expect(equipped.source.enchantments).toEqual([])
+  expect(equipped.crafts).toMatchObject([{ system: 'mythic', mythicName: boost }])
+  expect(gearCraftGroups(equipped, data.crafting).find((group) => group.system === 'mythic')?.choices)
+    .toContainEqual(expect.objectContaining({ mythicName: boost }))
+  const summary = aggregateEffectSummary(collectEquippedEffects(result.loadouts[0].equipment))
+  expect(summary).toMatchObject([{ name: 'Melee Power', total: 2 }])
+  expect(paths({ ...setup, equipment: result.loadouts[0].equipment })).toMatchObject([
+    { delta: '+1', bonusChanges: ['Enhancement — → 1'], losses: [] }
+  ])
 })

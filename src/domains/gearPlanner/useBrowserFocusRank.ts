@@ -5,6 +5,7 @@ import { createBrowserFocusRanker, eligibleFocusCandidates } from './focusStats'
 import type { FocusRankingRequest, FocusRankingScore } from './focusRanking.worker'
 import type { GearPlannerAugment, GearPlannerData, GearPlannerItem } from './gearPlanner.types'
 import { isGearPlannerSentientWeapon } from './filigrees'
+import { isMythicCraftEffect, withoutMythicRolls } from './mythicCrafting'
 import { createEmptyGearPlannerEquipment, type GearPlannerCandidate } from './planner'
 import { equipmentWithReforgedSets, getEffectiveGearPlannerAugmentSlots } from './reforging'
 import type { GearPlannerSetup } from './setups'
@@ -48,10 +49,10 @@ function compactItem(item: GearPlannerItem, setup: GearPlannerSetup, data: GearP
 export function useBrowserFocusRank({
   candidates: allCandidates,
   focusFirst,
-  setup,
+  setup: equippedSetup,
   augments,
   data,
-  effects
+  effects: equippedEffects
 }: {
   candidates: readonly GearPlannerCandidate[]
   focusFirst: boolean
@@ -60,6 +61,8 @@ export function useBrowserFocusRank({
   data: GearPlannerData
   effects: readonly GearPlannerEffectSource[]
 }) {
+  const setup = useMemo(() => withoutMythicRolls(equippedSetup), [equippedSetup])
+  const effects = useMemo(() => equippedEffects.filter((source) => !isMythicCraftEffect(source)), [equippedEffects])
   const names = setup.character.focusStats
   const candidates = useMemo(
     () => (focusFirst && names?.length ? eligibleFocusCandidates(allCandidates, setup.equipment) : allCandidates),
