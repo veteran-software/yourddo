@@ -6,15 +6,16 @@ import classes from '../../../shared/layout/PlannerWorkspace.module.css'
 
 interface Props {
   item: GearPlannerItem
+  label?: string
   otherDestination?: GearPlannerItem
-  comparison: ReturnType<typeof createCandidateComparison>
-  exact: boolean
-  query: string
-  bonusType: string | null
+  comparison?: ReturnType<typeof createCandidateComparison>
+  exact?: boolean
+  query?: string
+  bonusType?: string | null
 }
 
 function comparisonNote(comparison: Props['comparison'], item: GearPlannerItem, effect: GearPlannerEffect) {
-  const result = comparison.compareEffect(item, effect)
+  const result = comparison?.compareEffect(item, effect)
   if (!result?.isConflict) return { note: '', upgrade: false }
   let status = 'Matches equipped'
   if (result.isUpgrade) status = 'Upgrade from'
@@ -24,17 +25,18 @@ function comparisonNote(comparison: Props['comparison'], item: GearPlannerItem, 
 
 export default function CandidateEnchantments({
   item,
+  label = `${item.source.name} enchantments`,
   otherDestination,
   comparison,
-  query,
-  bonusType,
-  exact
+  query = '',
+  bonusType = null,
+  exact = false
 }: Readonly<Props>) {
   const effects = item.source.enchantments
   if (!effects?.length) return null
   const groups = Map.groupBy(effects, (effect) => String(effect.bonus ?? '').trim())
   return (
-    <fieldset className={classes.statSheet} aria-label={`${item.source.name} enchantments`}>
+    <fieldset className={classes.statSheet} aria-label={label}>
       {[...groups].map(([bonus, group]) => {
         const stats = keyedEntries(group).map(({ key, value: effect }) => {
           const first = comparisonNote(comparison, item, effect)

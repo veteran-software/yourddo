@@ -1,9 +1,10 @@
 import { displayedGain } from './effectAmounts'
-import { compareFocus, focusChanges, type FocusChange } from './focusStats'
+import { compareFocus, focusChanges, markNativeFocus, type FocusChange } from './focusStats'
 import {
   applyRecommendedAugments,
   collectRecommendationEffects,
   createAugmentRecommender,
+  recommendationStatKey,
   type RecommendedAugment
 } from './augmentRecommendations'
 import type { EssenceCraftingData } from '../essenceCrafting/essenceCrafting.types'
@@ -11,6 +12,7 @@ import { characterAllowsItem, ownerSlots, slotOwner } from './character'
 import type { GearPlannerAugment, GearPlannerData, GearPlannerItem, GearPlannerSlot } from './gearPlanner.types'
 import { comparisonRows, loadoutSnapshot } from './loadoutComparison'
 import { withoutMythicRolls } from './mythicCrafting'
+import { upgradeBonusBaselines, nativeUpgradeBonuses } from './nativeUpgradeBonuses'
 import { equipGearPlannerItemInSelection } from './planner'
 import type { GearPlannerSetup } from './setups'
 
@@ -25,6 +27,7 @@ export interface SlotReplacement {
   lostSets: string[]
   displaced: string[]
   retention: number
+  nativeUpgrades: number
   comparable: boolean
   group: 'Straight upgrade' | 'Closest replacement' | 'Worth a trade-off'
   focus: FocusChange[]
@@ -75,6 +78,10 @@ export function* findSlotReplacements(
   const contributions = incumbentContributions(before, empty)
   const focuses = setup.character.focusStats ?? []
   const goals = priority ? [priority, ...focuses] : focuses
+  const preferredStats = priority ? [priority] : focuses
+  const bonusBaselines = upgradeBonusBaselines(
+    before.effectSummaries, preferredStats.length ? new Set(preferredStats.map(recommendationStatKey)) : undefined
+  )
   const projection = withoutMythicRolls(setup)
   const recommend = createAugmentRecommender(
     projection,
@@ -121,6 +128,7 @@ export function* findSlotReplacements(
       const value = after.Stats.get(label)
       if (value?.amount !== undefined) improvements.set(label, displayedGain(before.Stats.get(label), value))
     }
+    const native = downside ? [] : [...nativeUpgradeBonuses(after.effectSummaries, bonusBaselines)]
     return {
       item,
       augments,
@@ -130,9 +138,10 @@ export function* findSlotReplacements(
       lostSets,
       displaced,
       retention,
+      nativeUpgrades: priority || !focuses.length ? native.length : 0,
       comparable: contributions.length > 0,
       group,
-      focus: focusChanges(setup.character.focusStats ?? [], before.Stats, after.Stats),
+      focus: markNativeFocus(focusChanges(focuses, before.Stats, after.Stats), native),
       improvements
     }
   }
@@ -157,6 +166,7 @@ export function shortlistReplacements(results: SlotReplacement[], priority: stri
     .filter((row) => !priority || row.improvements.has(priority))
     .toSorted(
       (a, b) =>
+        b.nativeUpgrades - a.nativeUpgrades ||
         (priority ? (b.improvements.get(priority) ?? 0) - (a.improvements.get(priority) ?? 0) : 0) ||
         compareFocus(a.focus, b.focus) ||
         a.displaced.length - b.displaced.length ||

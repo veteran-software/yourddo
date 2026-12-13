@@ -11,6 +11,7 @@ import {
   augmentEffectId,
   collectEquippedEffects,
   effectAmount,
+  isSummingBonusType,
   matchesAugmentAttackForm,
   normalizeBonusType,
   normalizeEffectName,
@@ -24,6 +25,7 @@ import type {
   GearPlannerItem
 } from './gearPlanner.types'
 import { loadoutSets, loadoutSnapshot, statValue } from './loadoutComparison'
+import { upgradeBonusBaselines, nativeUpgradeBonuses } from './nativeUpgradeBonuses'
 import {
   createEmptyGearPlannerEquipment,
   equipGearPlannerItem,
@@ -326,6 +328,12 @@ export function createAugmentRecommender(
     bonusType,
     setup.importedCharacter
   )
+  const retainedByOwner = Map.groupBy(retained, ({ slot }) => slotOwner(slot ?? ''))
+  const bonusBaselinesByOwner = new Map(
+    (Object.keys(ownerSlots) as ReturnType<typeof slotOwner>[]).map((owner) => [
+      owner, upgradeBonusBaselines(aggregateEffectSummary(retainedByOwner.get(owner) ?? []), keys, bonusType)
+    ])
+  )
   // A weapon swap can activate an already slotted augment that was absent from the current totals.
   const scopedEffects = collectSelectedGearPlannerAugments(
     setup.equipment,
@@ -416,6 +424,21 @@ export function createAugmentRecommender(
     let activeSets = setSources(slottedAugments)
     const recommendations: RecommendedAugment[] = []
     let current = score([...gear, ...activeSets])
+    const bonusBaselines = bonusBaselinesByOwner.get(slotOwner(item.slot))
+    const covered = bonusBaselines?.size
+      ? [...nativeUpgradeBonuses(aggregateEffectSummary([...gear, ...activeSets]), bonusBaselines)]
+          .filter(({ type }) => !isSummingBonusType(type))
+      : []
+
+    function preservesNative(augment: GearPlannerAugment) {
+      return !augment.effectsAdded.some((effect) =>
+        !effect.displayOnly && matchesAugmentAttackForm(effect, item, equipment) &&
+        covered.some(({ name, type, amount }) =>
+          name === recommendationStatKey(effect.name) &&
+          type === normalizeBonusType(effect.bonus) && amount < effectAmount(effect)
+        )
+      )
+    }
 
     function withAugment(index: number, augment: GearPlannerAugment) {
       return { ...slottedAugments, [item.id]: { ...slottedAugments[item.id], [index]: augment } }
@@ -448,7 +471,7 @@ export function createAugmentRecommender(
     }
 
     for (const { index, socket, options } of open) {
-      const best = bestForSocket(index, options)
+      const best = bestForSocket(index, covered.length ? options.filter(({ augment }) => preservesNative(augment)) : options)
       if (!best) continue
       gear.push(...best.sources)
       if (best.augment.setBonus?.length) {

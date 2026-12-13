@@ -1,9 +1,10 @@
 import { displayedGain, formatAmount } from './effectAmounts'
-import { compareFocus, focusChanges, type FocusChange } from './focusStats'
+import { compareFocus, focusChanges, markNativeFocus, type FocusChange } from './focusStats'
 import {
   applyRecommendedAugments,
   collectRecommendationEffects,
   createAugmentRecommender,
+  recommendationStatKey,
   type RecommendedAugment
 } from './augmentRecommendations'
 import type { EssenceCraftingData } from '../essenceCrafting/essenceCrafting.types'
@@ -20,6 +21,7 @@ import {
 } from './gearPlanner.types'
 import { loadoutSnapshot, comparisonRows } from './loadoutComparison'
 import { withoutMythicRolls } from './mythicCrafting'
+import { upgradeBonusBaselines, nativeUpgradeBonuses } from './nativeUpgradeBonuses'
 import { equipGearPlannerItemInSelection, setGearPlannerSlottedAugment } from './planner'
 import { getEffectiveGearPlannerAugmentSlots } from './reforging'
 import type { GearPlannerSetup } from './setups'
@@ -43,6 +45,7 @@ export interface UpgradePath {
   change: string
   setup: GearPlannerSetup
   gain: number
+  nativeUpgrades: number
   changesItemType: boolean
   focus: FocusChange[]
   bonusChanges: string[]
@@ -80,6 +83,9 @@ export function* searchUpgradePaths(
   const current = stat(before.Stats)
   const currentTyped = request.bonusType ? before.objectiveBonuses.get(request.bonusType) : undefined
   const goals = request.kind === 'Stat' ? [request.objective] : (setup.character.focusStats ?? [])
+  const bonusBaselines = upgradeBonusBaselines(
+    before.effectSummaries, goals.length ? new Set(goals.map(recommendationStatKey)) : undefined, request.bonusType
+  )
   const candidates = upgradeAugmentCandidates(data.augments, request.augmentMode ?? 'all', inventory)
   const projection = withoutMythicRolls(setup)
   const recommend = createAugmentRecommender(
@@ -180,15 +186,17 @@ export function* searchUpgradePaths(
       needs[0]
     const equippedType = setup.equipment[slot]?.source.type
     const proposedType = next.equipment[slot]?.source.type
+    const native = losses.length ? [] : [...nativeUpgradeBonuses(after.effectSummaries, bonusBaselines)]
     paths.push({
       name,
       slot,
       change,
       setup: next,
       ...improvement,
+      nativeUpgrades: request.kind === 'Focus stats' ? 0 : native.length,
       changesItemType:
         typeSensitiveSlots.has(slot) && Boolean(equippedType && proposedType && equippedType !== proposedType),
-      focus,
+      focus: markNativeFocus(focus, native),
       bonusChanges: comparisonRows(before.objectiveBonuses, after.objectiveBonuses)
         .filter((row) => row.changed)
         .map((row) => bonusLabel(row.label) + ' ' + row.before + ' → ' + row.after),
@@ -252,6 +260,7 @@ export function* searchUpgradePaths(
   return paths.sort(
     (a, b) =>
       Number(a.changesItemType) - Number(b.changesItemType) ||
+      b.nativeUpgrades - a.nativeUpgrades ||
       b.gain - a.gain ||
       compareFocus(a.focus, b.focus) ||
       a.losses.length - b.losses.length ||

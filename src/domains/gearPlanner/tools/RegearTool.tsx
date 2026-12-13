@@ -1,11 +1,12 @@
 import { Button, Group, NumberInput, Select, Stack, Text } from '@mantine/core'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { EssenceCraftingData } from '../../essenceCrafting/essenceCrafting.types'
 import type { GearOwner } from '../character'
 import LoadoutComparison from '../components/LoadoutComparison'
+import RegearLoadout from '../components/RegearLoadout'
 import UpgradeAugmentFilter from '../components/UpgradeAugmentFilter'
 import { focusSummary } from '../focusStats'
-import type { GearPlannerData } from '../gearPlanner.types'
+import type { GearPlannerData, GearPlannerItem, GearPlannerSlot } from '../gearPlanner.types'
 import { withoutMythicRolls } from '../mythicCrafting'
 import { searchRegear, type RegearRequest, type RegearResult } from '../regear'
 import { setTierOption, type GearPlannerSetState } from '../sets'
@@ -85,13 +86,23 @@ export function RegearResults({
   owner,
   data,
   essence,
-  request
+  request,
+  slots,
+  view,
+  renderItemArt,
+  onApply,
+  onSave
 }: Readonly<{
   setup: GearPlannerSetup
   owner: GearOwner
   data: GearPlannerData
   essence: EssenceCraftingData
   request: RegearRequest
+  slots: readonly GearPlannerSlot[]
+  view: 'list' | 'grid'
+  renderItemArt: (item: GearPlannerItem) => ReactNode
+  onApply: (result: RegearResult) => void
+  onSave: (setup: GearPlannerSetup) => void
 }>) {
   const { inventory } = useTroveInventory()
   const [complete, setComplete] = useState<{
@@ -149,18 +160,24 @@ export function RegearResults({
       {result && result.changed.length > 0 && (
         <>
           {focus && <Text size='sm'>{focus}</Text>}
-          <ul>
-            {result.changed.map((slot) => (
-              <li key={slot}>
-                {slot} ·{' '}
-                {result.setup.equipment[slot] === setup.equipment[slot]
-                  ? 'Augments changed'
-                  : (result.setup.equipment[slot]?.source.name ?? 'Unequipped')}
-              </li>
-            ))}
-          </ul>
-          <Group>
+          <Group gap='xs'>
             <Button
+              onClick={() => {
+                onApply(result)
+              }}
+            >
+              Apply to current setup
+            </Button>
+            <Button
+              variant='light'
+              onClick={() => {
+                onSave({ ...result.setup, name: setup.name + ' · Level ' + String(request.level) })
+              }}
+            >
+              Save as new setup
+            </Button>
+            <Button
+              variant='subtle'
               onClick={() => {
                 setPreviewOpen(true)
               }}
@@ -168,6 +185,14 @@ export function RegearResults({
               Preview loadout
             </Button>
           </Group>
+          <RegearLoadout
+            result={result}
+            slots={slots}
+            view={view}
+            data={data}
+            essence={essence}
+            renderItemArt={renderItemArt}
+          />
           {preview && (
             <LoadoutComparison
               setups={[withoutMythicRolls(setup), preview]}
