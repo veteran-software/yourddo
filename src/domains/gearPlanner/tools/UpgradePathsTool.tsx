@@ -41,6 +41,13 @@ interface Props {
   data: GearPlannerData
   essence: EssenceCraftingData
 }
+
+function initialPathObjective(initial: PathRequest | undefined, enchantmentNames: readonly string[] | undefined) {
+  if (initial?.kind === 'Stat' && !enchantmentNames?.includes(initial.objective))
+    return spellObjective(initial.objective)?.name ?? skillObjective(initial.objective)
+  return initial?.objective ?? null
+}
+
 export function UpgradePathsTool({
   setup,
   owner,
@@ -59,11 +66,7 @@ export function UpgradePathsTool({
   const [kind, setKind] = useState<PathRequest['kind'] | 'Regear'>(
     initial?.kind ?? (setup.character.focusStats?.length ? 'Focus stats' : 'Stat')
   )
-  const [objective, setObjective] = useState<string | null>(
-    initial?.kind === 'Stat' && !data.enchantmentNames?.includes(initial.objective)
-      ? (spellObjective(initial.objective)?.name ?? skillObjective(initial.objective))
-      : (initialPath?.objective ?? null)
-  )
+  const [objective, setObjective] = useState(() => initialPathObjective(initialPath, data.enchantmentNames))
   const [bonusType, setBonusType] = useState(initialPath?.bonusType)
   const [locked, setLocked] = useState<string[]>(initialPath?.locked ?? [])
   const [protectedTiers, setProtectedTiers] = useState<string[]>(initialPath?.protectedTiers ?? [])

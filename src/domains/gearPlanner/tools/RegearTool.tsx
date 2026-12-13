@@ -31,7 +31,7 @@ export function RegearOptions({
   const [level, setLevel] = useState<number | string>(initial?.level ?? setup.maximumLevel)
   const [selected, setSelected] = useState<string | null>(initial?.preserve?.id ?? null)
   const options = sets.sets.flatMap((set) => {
-    const tier = set.thresholds.filter(({ isActive }) => isActive).at(-1)
+    const tier = set.thresholds.findLast(({ isActive }) => isActive)
     return tier ? [{ ...setTierOption(set, tier), name: set.name }] : []
   })
   const protectedTier = options.find(({ value }) => value === selected)
@@ -119,6 +119,11 @@ export function RegearResults({
 
   const result = complete?.inventory === inventory ? complete.result : undefined
   const focus = result && focusSummary(result.focus)
+  let status: string
+  if (result === undefined) status = 'Searching loadouts…'
+  else if (!result) status = 'No loadout found at this level that keeps the selected set tier.'
+  else if (!result.changed.length) status = 'No upgrade found within these settings.'
+  else status = `${String(result.retained)} of ${String(result.tracked)} current enchantments retained`
   const preview = previewOpen &&
     result && {
       ...withoutMythicRolls(result.setup),
@@ -138,23 +143,11 @@ export function RegearResults({
           </Text>
         )}
       </div>
-      {result === undefined ? (
-        <Text role='status' size='sm'>
-          Searching loadouts…
-        </Text>
-      ) : !result ? (
-        <Text role='status' size='sm'>
-          No loadout found at this level that keeps the selected set tier.
-        </Text>
-      ) : !result.changed.length ? (
-        <Text role='status' size='sm'>
-          No upgrade found within these settings.
-        </Text>
-      ) : (
+      <Text role='status' size='sm'>
+        {status}
+      </Text>
+      {result && result.changed.length > 0 && (
         <>
-          <Text role='status' size='sm'>
-            {result.retained} of {result.tracked} current enchantments retained
-          </Text>
           {focus && <Text size='sm'>{focus}</Text>}
           <ul>
             {result.changed.map((slot) => (

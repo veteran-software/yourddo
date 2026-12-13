@@ -37,6 +37,27 @@ export interface RegearResult {
 const beamWidth = 4
 const shortlistSize = 12
 
+function setupWithinLevel(baseline: GearPlannerSetup, slots: readonly GearPlannerSlot[], level: number) {
+  let setup = { ...baseline, minimumLevel: Math.min(baseline.minimumLevel, level), maximumLevel: level }
+  for (const slot of slots) {
+    const item = setup.equipment[slot]
+    if (!item || milestoneItemLevel(setup, item) <= level) continue
+    const installed = setup.slottedAugments[item.id]
+    if (installed) {
+      setup = {
+        ...setup,
+        slottedAugments: {
+          ...setup.slottedAugments,
+          [item.id]: Object.fromEntries(Object.entries(installed).filter(([, augment]) => augment.minLevel <= level))
+        }
+      }
+    }
+    if (milestoneItemLevel(setup, item) > level)
+      setup = { ...setup, ...equipGearPlannerItemInSelection(setup, slot, null) }
+  }
+  return setup
+}
+
 export function* searchRegear(
   baseline: GearPlannerSetup,
   owner: GearOwner,
@@ -65,30 +86,7 @@ export function* searchRegear(
   )
   const slots = ownerSlots[owner]
   const threshold = before.setProgress.flatMap((set) => set.thresholds).find((tier) => tier.id === request.preserve?.id)
-  let initial = {
-    ...baseline,
-    minimumLevel: Math.min(baseline.minimumLevel, request.level),
-    maximumLevel: request.level
-  }
-  for (const slot of slots) {
-    const item = initial.equipment[slot]
-    if (item && milestoneItemLevel(initial, item) > request.level) {
-      const installed = initial.slottedAugments[item.id]
-      if (installed) {
-        initial = {
-          ...initial,
-          slottedAugments: {
-            ...initial.slottedAugments,
-            [item.id]: Object.fromEntries(
-              Object.entries(installed).filter(([, augment]) => augment.minLevel <= request.level)
-            )
-          }
-        }
-      }
-      if (milestoneItemLevel(initial, item) > request.level)
-        initial = { ...initial, ...equipGearPlannerItemInSelection(initial, slot, null) }
-    }
-  }
+  const initial = setupWithinLevel(baseline, slots, request.level)
 
   function score(setup: GearPlannerSetup) {
     const after = snapshot(setup)
@@ -228,6 +226,39 @@ export function* searchRegear(
     )
   }
 
+  function keepBest(next: Map<string, Score>, result: Score) {
+    const key = signature(result.setup)
+    const prior = next.get(key)
+    if (!prior || compare(result, prior) < 0) next.set(key, result)
+  }
+
+  function* scoreSlot(entry: Score, slot: GearPlannerSlot, items: readonly GearPlannerItem[]) {
+    const open: { item: GearPlannerItem; result: Score }[] = []
+    const incumbent = entry.setup.equipment[slot]
+    if (incumbent) open.push({ item: incumbent, result: entry })
+    for (const item of items) {
+      const selection = equipGearPlannerItemInSelection(entry.setup, slot, item)
+      if (selection === entry.setup) continue
+      const result = score({ ...entry.setup, ...selection })
+      if (item.source.augments?.length) open.push({ item, result })
+      yield result
+    }
+    if (!augments.length || !open.length) return
+    const projection = withoutMythicRolls(entry.setup)
+    const recommend = createAugmentRecommender(
+      projection,
+      data,
+      augments,
+      orderedGoals,
+      collectRecommendationEffects(projection, essence, data.reforging)
+    )
+    open.sort((a, b) => compare(a.result, b.result))
+    for (const { item, result } of open.slice(0, beamWidth)) {
+      const upgraded = applyRecommendedAugments(result.setup, item, data.reforging, recommend(item))
+      yield upgraded === result.setup ? undefined : score(upgraded)
+    }
+  }
+
   // Evaluate the main hand first so the off-hand search sees the resulting weapon compatibility.
   const order = [...slots].sort((a, b) => Number(b === 'Main Hand') - Number(a === 'Main Hand'))
   const start = score(initial)
@@ -236,36 +267,10 @@ export function* searchRegear(
     const items = shortlist(slot)
     yield
     const next = new Map<string, Score>()
-    function add(result: Score) {
-      const key = signature(result.setup)
-      const prior = next.get(key)
-      if (!prior || compare(result, prior) < 0) next.set(key, result)
-    }
     for (const entry of beam) {
-      add(entry)
-      const open: { item: GearPlannerItem; result: Score }[] = []
-      const incumbent = entry.setup.equipment[slot]
-      if (incumbent) open.push({ item: incumbent, result: entry })
-      for (const item of items) {
-        const selection = equipGearPlannerItemInSelection(entry.setup, slot, item)
-        if (selection === entry.setup) continue
-        const result = score({ ...entry.setup, ...selection })
-        add(result)
-        if (item.source.augments?.length) open.push({ item, result })
-        yield
-      }
-      if (!augments.length || !open.length) continue
-      const projection = withoutMythicRolls(entry.setup)
-      const recommend = createAugmentRecommender(
-        projection,
-        data,
-        augments,
-        orderedGoals,
-        collectRecommendationEffects(projection, essence, data.reforging)
-      )
-      for (const { item, result } of open.sort((a, b) => compare(a.result, b.result)).slice(0, beamWidth)) {
-        const upgraded = applyRecommendedAugments(result.setup, item, data.reforging, recommend(item))
-        if (upgraded !== result.setup) add(score(upgraded))
+      keepBest(next, entry)
+      for (const result of scoreSlot(entry, slot, items)) {
+        if (result) keepBest(next, result)
         yield
       }
     }
