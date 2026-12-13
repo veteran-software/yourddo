@@ -13,6 +13,8 @@ import {
   slotOwner
 } from './character'
 import { UpgradePathsTool, UpgradeResults } from './tools/UpgradePathsTool'
+import { RegearResults } from './tools/RegearTool'
+import type { RegearRequest } from './regear'
 import type { PathRequest } from './upgradePaths'
 import SuggestedAugments from './components/SuggestedAugments'
 import SlotUpgrades from './components/SlotUpgrades'
@@ -1418,7 +1420,7 @@ const GearPlannerWorkspace = () => {
   const [requestedSlot, setRequestedSlot] = useState<GearPlannerSlot>('Eyes')
   const [mode, setMode] = useState<'equipped' | 'replace' | 'find' | 'paths' | { filigreeSlot: number }>('equipped')
   const [pathSearch, setPathSearch] = useState<{
-    request: PathRequest
+    request: PathRequest | RegearRequest
     setup: GearPlannerSetup
     owner: string
     revision: number
@@ -2686,39 +2688,50 @@ const GearPlannerWorkspace = () => {
                   )}
                   {showingPaths && (
                     <div className={classes.detailBody}>
-                      <UpgradeResults
-                        key={pathSearch.revision}
-                        request={pathSearch.request}
-                        setup={activeSetup}
-                        owner={owner}
-                        data={dataState.data}
-                        essence={dataState.essenceData}
-                        onApply={(path) => {
-                          applySetupState('Applied upgrade path for ' + path.name, (current) => {
-                            if (activeGearPlannerSetup(current) !== activeSetup) return current
-                            return {
-                              ...current,
-                              setups: current.setups.map((setup) => (setup === activeSetup ? path.setup : setup))
-                            }
-                          })
-                          selectSlot(path.slot)
-                          setFeedback({ kind: 'success', message: 'Upgrade path applied to the current setup.' })
-                        }}
-                        onSave={(draft) => {
-                          const id = createGearPlannerSetupId()
-                          applySetupState('Saved an upgrade path as a new setup', (current) => {
-                            if (activeGearPlannerSetup(current) !== activeSetup) return current
-                            const name = nextSetupName(current.setups, draft.name)
-                            return {
-                              ...current,
-                              setups: [...current.setups, { ...draft, id, name }],
-                              activeSetupId: id
-                            }
-                          })
-                          setMode('equipped')
-                          setFeedback({ kind: 'success', message: 'Upgrade path saved as a new setup.' })
-                        }}
-                      />
+                      {pathSearch.request.kind === 'Regear' ? (
+                        <RegearResults
+                          key={pathSearch.revision}
+                          request={pathSearch.request}
+                          setup={activeSetup}
+                          owner={owner}
+                          data={dataState.data}
+                          essence={dataState.essenceData}
+                        />
+                      ) : (
+                        <UpgradeResults
+                          key={pathSearch.revision}
+                          request={pathSearch.request}
+                          setup={activeSetup}
+                          owner={owner}
+                          data={dataState.data}
+                          essence={dataState.essenceData}
+                          onApply={(path) => {
+                            applySetupState('Applied upgrade path for ' + path.name, (current) => {
+                              if (activeGearPlannerSetup(current) !== activeSetup) return current
+                              return {
+                                ...current,
+                                setups: current.setups.map((setup) => (setup === activeSetup ? path.setup : setup))
+                              }
+                            })
+                            selectSlot(path.slot)
+                            setFeedback({ kind: 'success', message: 'Upgrade path applied to the current setup.' })
+                          }}
+                          onSave={(draft) => {
+                            const id = createGearPlannerSetupId()
+                            applySetupState('Saved an upgrade path as a new setup', (current) => {
+                              if (activeGearPlannerSetup(current) !== activeSetup) return current
+                              const name = nextSetupName(current.setups, draft.name)
+                              return {
+                                ...current,
+                                setups: [...current.setups, { ...draft, id, name }],
+                                activeSetupId: id
+                              }
+                            })
+                            setMode('equipped')
+                            setFeedback({ kind: 'success', message: 'Upgrade path saved as a new setup.' })
+                          }}
+                        />
+                      )}
                     </div>
                   )}
                   {!finding && !showingPaths && (

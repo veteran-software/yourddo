@@ -31,6 +31,8 @@ import UpgradeAugmentFilter from '../components/UpgradeAugmentFilter'
 import { troveCharacterNames } from '../trove'
 import { useTroveInventory } from '../troveContext'
 import { searchUpgradePaths, type PathRequest, type UpgradePath } from '../upgradePaths'
+import type { RegearRequest } from '../regear'
+import { RegearOptions } from './RegearTool'
 import css from './UpgradePaths.module.css'
 
 interface Props {
@@ -39,6 +41,13 @@ interface Props {
   data: GearPlannerData
   essence: EssenceCraftingData
 }
+
+function initialPathObjective(initial: PathRequest | undefined, enchantmentNames: readonly string[] | undefined) {
+  if (initial?.kind === 'Stat' && !enchantmentNames?.includes(initial.objective))
+    return spellObjective(initial.objective)?.name ?? skillObjective(initial.objective)
+  return initial?.objective ?? null
+}
+
 export function UpgradePathsTool({
   setup,
   owner,
@@ -50,21 +59,18 @@ export function UpgradePathsTool({
 }: Omit<Props, 'essence'> & {
   effects: readonly GearPlannerEffectSource[]
   sets: GearPlannerSetState
-  onFind: (r: PathRequest) => void
-  initial?: PathRequest
+  onFind: (r: PathRequest | RegearRequest) => void
+  initial?: PathRequest | RegearRequest
 }) {
-  const [kind, setKind] = useState<PathRequest['kind']>(
+  const initialPath = initial?.kind === 'Regear' ? undefined : initial
+  const [kind, setKind] = useState<PathRequest['kind'] | 'Regear'>(
     initial?.kind ?? (setup.character.focusStats?.length ? 'Focus stats' : 'Stat')
   )
-  const [objective, setObjective] = useState<string | null>(
-    initial?.kind === 'Stat' && !data.enchantmentNames?.includes(initial.objective)
-      ? (spellObjective(initial.objective)?.name ?? skillObjective(initial.objective))
-      : (initial?.objective ?? null)
-  )
-  const [bonusType, setBonusType] = useState(initial?.bonusType)
-  const [locked, setLocked] = useState<string[]>(initial?.locked ?? [])
-  const [protectedTiers, setProtectedTiers] = useState<string[]>(initial?.protectedTiers ?? [])
-  const [character, setCharacter] = useState(initial?.character ?? '')
+  const [objective, setObjective] = useState(() => initialPathObjective(initialPath, data.enchantmentNames))
+  const [bonusType, setBonusType] = useState(initialPath?.bonusType)
+  const [locked, setLocked] = useState<string[]>(initialPath?.locked ?? [])
+  const [protectedTiers, setProtectedTiers] = useState<string[]>(initialPath?.protectedTiers ?? [])
+  const [character, setCharacter] = useState(initialPath?.character ?? '')
   const [augmentMode, setAugmentMode] = useState(initial?.augmentMode ?? 'all')
   const { inventory } = useTroveInventory()
   const characters = useMemo(() => troveCharacterNames(inventory), [inventory])
@@ -92,7 +98,7 @@ export function UpgradePathsTool({
       </div>
       <SegmentedControl
         aria-label='Objective type'
-        data={focus.length ? ['Focus stats', 'Stat', 'Set tier'] : ['Stat', 'Set tier']}
+        data={focus.length ? ['Focus stats', 'Stat', 'Set tier', 'Regear'] : ['Stat', 'Set tier', 'Regear']}
         value={kind}
         onChange={(v) => {
           setKind(v)
@@ -100,79 +106,92 @@ export function UpgradePathsTool({
           setBonusType(undefined)
         }}
       />
-      {kind === 'Focus stats' ? (
-        <Text size='sm'>{focus.join(' › ')}</Text>
-      ) : kind === 'Stat' ? (
-        <StatObjectivePicker
-          verbatim={Boolean(data.enchantmentNames)}
-          stats={stats}
-          equipped={equipped}
-          value={objective}
-          bonus={bonusType}
-          onSelect={(name, type) => {
-            setObjective(name)
-            setBonusType(type)
-          }}
+      {kind === 'Regear' ? (
+        <RegearOptions
+          setup={setup}
+          sets={sets}
+          initial={initial?.kind === 'Regear' ? initial : undefined}
+          augmentMode={augmentMode}
+          onAugmentChange={setAugmentMode}
+          onFind={onFind}
         />
       ) : (
-        <Select
-          comboboxProps={{ withinPortal: false }}
-          searchable
-          label='Complete next set tier'
-          placeholder='Choose a tier'
-          data={next}
-          value={objective}
-          onChange={setObjective}
-          nothingFoundMessage='No incomplete equipped set tiers'
-        />
+        <>
+          {kind === 'Focus stats' ? (
+            <Text size='sm'>{focus.join(' › ')}</Text>
+          ) : kind === 'Stat' ? (
+            <StatObjectivePicker
+              verbatim={Boolean(data.enchantmentNames)}
+              stats={stats}
+              equipped={equipped}
+              value={objective}
+              bonus={bonusType}
+              onSelect={(name, type) => {
+                setObjective(name)
+                setBonusType(type)
+              }}
+            />
+          ) : (
+            <Select
+              comboboxProps={{ withinPortal: false }}
+              searchable
+              label='Complete next set tier'
+              placeholder='Choose a tier'
+              data={next}
+              value={objective}
+              onChange={setObjective}
+              nothingFoundMessage='No incomplete equipped set tiers'
+            />
+          )}
+          <MultiSelect
+            comboboxProps={{ withinPortal: false }}
+            searchable
+            label='Lock slots'
+            placeholder='Any slot may change'
+            data={[...ownerSlots[owner]]}
+            value={locked}
+            onChange={setLocked}
+          />
+          {active.length > 0 && (
+            <MultiSelect
+              comboboxProps={{ withinPortal: false }}
+              label='Protect active tiers'
+              placeholder='Choose tiers to retain'
+              data={active}
+              value={protectedTiers.filter((t) => active.some((option) => option.value === t))}
+              onChange={setProtectedTiers}
+            />
+          )}
+          <Autocomplete
+            comboboxProps={{ withinPortal: false }}
+            label='Trove character'
+            placeholder='Any character'
+            value={character}
+            data={characters}
+            onChange={setCharacter}
+          />
+          <UpgradeAugmentFilter value={augmentMode} onChange={setAugmentMode} />
+          <Button
+            leftSection={<IconRoute size={16} />}
+            disabled={!valid}
+            onClick={() => {
+              if (valid)
+                onFind({
+                  tierLabels: Object.fromEntries([...active, ...next].map(t => [t.value, t.label])),
+                  kind,
+                  objective: kind === 'Focus stats' ? 'Focus stats' : (objective ?? ''),
+                  bonusType,
+                  locked,
+                  protectedTiers: protectedTiers.filter((t) => active.some((option) => option.value === t)),
+                  character,
+                  augmentMode
+                })
+            }}
+          >
+            Find paths
+          </Button>
+        </>
       )}
-      <MultiSelect
-        comboboxProps={{ withinPortal: false }}
-        searchable
-        label='Lock slots'
-        placeholder='Any slot may change'
-        data={[...ownerSlots[owner]]}
-        value={locked}
-        onChange={setLocked}
-      />
-      {active.length > 0 && (
-        <MultiSelect
-          comboboxProps={{ withinPortal: false }}
-          label='Protect active tiers'
-          placeholder='Choose tiers to retain'
-          data={active}
-          value={protectedTiers.filter((t) => active.some((option) => option.value === t))}
-          onChange={setProtectedTiers}
-        />
-      )}
-      <Autocomplete
-        comboboxProps={{ withinPortal: false }}
-        label='Trove character'
-        placeholder='Any character'
-        value={character}
-        data={characters}
-        onChange={setCharacter}
-      />
-      <UpgradeAugmentFilter value={augmentMode} onChange={setAugmentMode} />
-      <Button
-        leftSection={<IconRoute size={16} />}
-        disabled={!valid}
-        onClick={() => {
-          if (valid)
-            onFind({
-              tierLabels: Object.fromEntries([...active, ...next].map(t => [t.value, t.label])),
-              kind,
-              objective: kind === 'Focus stats' ? 'Focus stats' : (objective ?? ''),
-              bonusType,
-              locked,
-              protectedTiers: protectedTiers.filter((t) => active.some((option) => option.value === t)),
-              character,
-              augmentMode
-            })
-        }}
-      >
-        Find paths
-      </Button>
     </Stack>
   )
 }

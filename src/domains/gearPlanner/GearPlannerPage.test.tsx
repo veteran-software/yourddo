@@ -23,6 +23,7 @@ import {
   gearPlannerSlots
 } from './gearPlanner.types.ts'
 import { findSlotReplacements, shortlistReplacements } from './slotUpgrades'
+import { searchRegear, type RegearRequest } from './regear'
 import { searchUpgradePaths, type PathRequest } from './upgradePaths'
 import { comparisonRows, loadoutSnapshot } from './loadoutComparison'
 import { gearPlannerPermalink } from './sharing'
@@ -1420,6 +1421,82 @@ describe('GearPlannerPage', () => {
     await waitFor(() => {
       expect(saved().setups[1]).toMatchObject({ equipment: { Head: null }, selectedAugments: [] })
     })
+  })
+
+  it('regears several slots within the target level while retaining current enchantments', () => {
+    const stat = (name: string, modifier: number) => ({ name, modifier, bonus: 'Enhancement' })
+    const sockets = [{ augmentType: 'Blue' }]
+    const helm = item('old', 'Head', 'Old helm', 5, [stat('Strength', 2)], ['Echo'], sockets)
+    const pendant = item('old-neck', 'Neck', 'Old pendant', 5, [stat('Dexterity', 2)], ['Echo'])
+    const balanced = item('balanced', 'Head', 'Balanced helm', 12, [stat('Strength', 3), stat('Wisdom', 3)], [], sockets)
+    const necklace = item('neck', 'Neck', 'New pendant', 12, [stat('Dexterity', 4)], ['Echo'])
+    const tooHigh = item('high', 'Head', 'Over-level helm', 13, [stat('Strength', 10), stat('Wisdom', 10)])
+    const absoluteLevel = { ...tooHigh, id: 'absolute', minimumLevel: 12, absoluteMinimumLevel: 13 }
+    const losesStrength = item('trade', 'Head', 'Trade-off helm', 12, [stat('Wisdom', 8)])
+    const augment = (name: string, modifier: number): GearPlannerAugment => ({
+      name, augmentType: 'Blue', minLevel: 5,
+      effectsAdded: [{ name: 'Wisdom', modifier, bonus: 'Insight' }], source: {}
+    })
+    const owned = augment('Owned sapphire', 2)
+    const unowned = augment('Unowned sapphire', 5)
+    const catalog = {
+      ...dataWithItems([helm, pendant, balanced, necklace, tooHigh, absoluteLevel, losesStrength], [owned, unowned]),
+      standardSets: new Map([['Echo', { name: 'Echo', thresholds: [{ threshold: 2, effects: [] }] }]])
+    }
+    const setup = createGearPlannerSetup('a', 'Regear')
+    setup.character.focusStats = ['Wisdom']
+    setup.importedCharacter = {
+      name: 'Hero', classes: 'Fighter 5', level: 5, skipped: 0, abilityModifiers: [],
+      modifiers: [{ stat: 'Intelligence', source: 'Character', value: 10 }]
+    }
+    setup.equipment.Head = helm
+    setup.equipment.Neck = pendant
+    const stock = new TroveSnapshot()
+    stock.isV5 = true
+    stock.record(owned.name, 'Shared Bank', '', 1, 'BtA')
+    const base: RegearRequest = { kind: 'Regear', level: 12, augmentMode: 'none' }
+    function run(request: RegearRequest) {
+      const search = searchRegear(setup, 'Character', catalog, essenceData, request, stock)
+      let step = search.next()
+      while (!step.done) step = search.next()
+      return step.value
+    }
+
+    expect(run(base)).toMatchObject({
+      retained: 2, tracked: 2, changed: ['Head', 'Neck'], focus: [{ name: 'Wisdom', delta: 3 }],
+      setup: { equipment: { Head: balanced, Neck: necklace }, slottedAugments: {} }
+    })
+    expect(run({ ...base, augmentMode: 'all' })?.setup.slottedAugments[balanced.id]?.[0]).toBe(unowned)
+    expect(run({ ...base, augmentMode: 'owned' })?.setup.slottedAugments[balanced.id]?.[0]).toBe(owned)
+    const preserve = { name: 'Echo', id: 'item:Echo:0', label: 'Echo · 2-piece' }
+    expect(run({ ...base, preserve })?.setup.equipment).toMatchObject({ Head: helm, Neck: necklace })
+    expect(run({ ...base, level: 4, preserve })).toBeNull()
+    expect(setup.equipment.Head).toBe(helm)
+    expect(setup.slottedAugments).toEqual({})
+  })
+
+  it('previews a regear for the chosen level without changing the active setup', async () => {
+    const wisdom = (modifier: number) => ({ name: 'Wisdom', modifier, bonus: 'Enhancement' })
+    const old = item('old', 'Head', 'Old helm', 5, [wisdom(2)])
+    const upgrade = item('new', 'Head', 'New helm', 10, [wisdom(4)])
+    const setup = createGearPlannerSetup('a', 'Current gear')
+    setup.equipment.Head = old
+    localStorage.setItem(
+      GEAR_PLANNER_STORAGE_KEY,
+      JSON.stringify(createGearPlannerExport({ setups: [setup], activeSetupId: setup.id }))
+    )
+    await renderReadyPage(dataWithItems([old, upgrade, item('high', 'Head', 'High helm', 11, [wisdom(9)])]))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Upgrade paths' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Regear' }))
+    fireEvent.change(screen.getByLabelText('Target level'), { target: { value: '10' } })
+    expect(screen.queryByRole('button', { name: 'Preview loadout' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Find regear' }))
+    expect(await screen.findByText('Head · New helm')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Preview loadout' }))
+    const comparison = within(await screen.findByRole('dialog', { name: 'Compare loadouts' }))
+    expect(comparison.getByRole('row', { name: /Wisdom/ }).textContent).toContain('+2')
+    expect(screen.getByTestId('gear-slot-Head').textContent).toContain('Old helm')
   })
 
   it('uses ordered focus stats for slot replacements and paths while preserving explicit objectives', () => {

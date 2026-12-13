@@ -1,0 +1,283 @@
+import type { EssenceCraftingData } from '../essenceCrafting/essenceCrafting.types'
+import { gearPlannerAugmentIdentity } from './augments'
+import {
+  applyRecommendedAugments,
+  collectRecommendationEffects,
+  createAugmentRecommender,
+  recommendationStatKey
+} from './augmentRecommendations'
+import { characterAllowsItem, ownerSlots, type GearOwner } from './character'
+import { effectAmount } from './effects'
+import { compareFocus, focusChanges, type FocusChange } from './focusStats'
+import type { GearPlannerData, GearPlannerItem, GearPlannerSlot } from './gearPlanner.types'
+import { milestoneItemLevel } from './levelMilestones'
+import { loadoutSnapshot } from './loadoutComparison'
+import { withoutMythicRolls } from './mythicCrafting'
+import { equipGearPlannerItemInSelection } from './planner'
+import type { GearPlannerSetup } from './setups'
+import type { TroveInventory } from './trove'
+import { upgradeAugmentCandidates, type UpgradeAugmentMode } from './upgradeAugments'
+
+export interface RegearRequest {
+  kind: 'Regear'
+  level: number
+  augmentMode: UpgradeAugmentMode
+  preserve?: { id: string; name: string; label: string }
+}
+
+export interface RegearResult {
+  setup: GearPlannerSetup
+  retained: number
+  tracked: number
+  changed: readonly GearPlannerSlot[]
+  focus: FocusChange[]
+}
+
+// shortcut: a narrow beam can miss coordinated swaps, widen it if catalog regressions expose missed upgrades.
+const beamWidth = 4
+const shortlistSize = 12
+
+function setupWithinLevel(baseline: GearPlannerSetup, slots: readonly GearPlannerSlot[], level: number) {
+  let setup = { ...baseline, minimumLevel: Math.min(baseline.minimumLevel, level), maximumLevel: level }
+  for (const slot of slots) {
+    const item = setup.equipment[slot]
+    if (!item || milestoneItemLevel(setup, item) <= level) continue
+    const installed = setup.slottedAugments[item.id]
+    if (installed) {
+      setup = {
+        ...setup,
+        slottedAugments: {
+          ...setup.slottedAugments,
+          [item.id]: Object.fromEntries(Object.entries(installed).filter(([, augment]) => augment.minLevel <= level))
+        }
+      }
+    }
+    if (milestoneItemLevel(setup, item) > level)
+      setup = { ...setup, ...equipGearPlannerItemInSelection(setup, slot, null) }
+  }
+  return setup
+}
+
+export function* searchRegear(
+  baseline: GearPlannerSetup,
+  owner: GearOwner,
+  data: GearPlannerData,
+  essence: EssenceCraftingData,
+  request: RegearRequest,
+  inventory: TroveInventory
+): Generator<void, RegearResult | null> {
+  const snapshot = (setup: GearPlannerSetup) =>
+    loadoutSnapshot(withoutMythicRolls(setup), owner, data, essence, undefined, false)
+  const before = snapshot(baseline)
+  const enchantmentNames = before.enchantmentNames
+  const tracked = [...before.Stats].filter(
+    ([name, value]) =>
+      enchantmentNames.has(name) && !value.requiresTraining && (value.amount === undefined || value.amount > 0)
+  )
+  const trackedByKey = new Map(tracked.map(([name, value]) => [recommendationStatKey(name), value]))
+  const focuses = baseline.character.focusStats ?? []
+  const focusKeys = new Set(focuses.map(recommendationStatKey))
+  const orderedGoals = [
+    ...focuses,
+    ...tracked.flatMap(([name]) => (focusKeys.has(recommendationStatKey(name)) ? [] : [name]))
+  ]
+  const augments = upgradeAugmentCandidates(data.augments, request.augmentMode, inventory).filter(
+    (augment) => augment.minLevel <= request.level
+  )
+  const slots = ownerSlots[owner]
+  const threshold = before.setProgress.flatMap((set) => set.thresholds).find((tier) => tier.id === request.preserve?.id)
+  const initial = setupWithinLevel(baseline, slots, request.level)
+
+  function score(setup: GearPlannerSetup) {
+    const after = snapshot(setup)
+    const enchantments = after.enchantmentNames
+    const set = request.preserve
+      ? after.setProgress.find((progress) => progress.thresholds.some((tier) => tier.id === request.preserve?.id))
+      : undefined
+    let retained = 0,
+      atLeast = 0,
+      improved = 0,
+      strength = 0
+    for (const [name, old] of tracked) {
+      const current = after.Stats.get(name)
+      if (!current || current.requiresTraining || !enchantments.has(name)) continue
+      if (old.amount === undefined) {
+        retained++
+        atLeast++
+      } else if (current.amount !== undefined && current.amount > 0 && current.unit === old.unit) {
+        retained++
+        if (current.amount >= old.amount) atLeast++
+        if (current.amount > old.amount) improved++
+        strength += Math.min(2, current.amount / old.amount)
+      }
+    }
+    const gained = [...after.Stats].filter(
+      ([name, value]) =>
+        !enchantmentNames.has(name) &&
+        enchantments.has(name) &&
+        !value.requiresTraining &&
+        (value.amount === undefined || value.amount > 0)
+    ).length
+    const changed = slots.filter((slot) => {
+      const item = setup.equipment[slot]
+      return (
+        item !== baseline.equipment[slot] ||
+        (item && setup.slottedAugments[item.id] !== baseline.slottedAugments[item.id])
+      )
+    })
+    return {
+      setup,
+      retained,
+      atLeast,
+      improved,
+      strength,
+      gained,
+      changed,
+      setCount: Math.min(threshold?.threshold ?? 0, set?.count ?? 0),
+      preservesSet: !request.preserve || after.Sets.has(request.preserve.id),
+      focus: focusChanges(focuses, before.Stats, after.Stats)
+    }
+  }
+  type Score = ReturnType<typeof score>
+  function compare(a: Score, b: Score) {
+    return (
+      Number(b.preservesSet) - Number(a.preservesSet) ||
+      b.setCount - a.setCount ||
+      b.retained - a.retained ||
+      b.atLeast - a.atLeast ||
+      compareFocus(a.focus, b.focus) ||
+      b.improved - a.improved ||
+      b.strength - a.strength ||
+      b.gained - a.gained ||
+      a.changed.length - b.changed.length
+    )
+  }
+
+  function shortlist(slot: GearPlannerSlot) {
+    const items = data.itemsBySlot[slot]
+      .flatMap((item) => {
+        if (
+          item.id === initial.equipment[slot]?.id ||
+          Math.max(item.minimumLevel, item.absoluteMinimumLevel ?? 0) > request.level ||
+          !characterAllowsItem(baseline.character, item)
+        )
+          return []
+        const relevant = new Map<string, number>()
+        for (const effect of item.source.enchantments ?? []) {
+          if (effect.displayOnly) continue
+          const key = recommendationStatKey(effect.name)
+          const old = trackedByKey.get(key)
+          if (old || focusKeys.has(key)) {
+            const value = effect.modifier === undefined ? 1 : Math.max(0, effectAmount(effect))
+            const weight = Math.min(2, value / (old?.amount ?? 1))
+            relevant.set(key, Math.max(relevant.get(key) ?? 0, weight))
+          }
+        }
+        return [
+          {
+            item,
+            relevant,
+            preserves: Boolean(
+              request.preserve && item.source.setBonus?.some(({ name }) => name === request.preserve?.name)
+            ),
+            merit: [...relevant].reduce(
+              (sum, [key, value]) => sum + (value > 0 ? 2 + value + Number(focusKeys.has(key)) : 0),
+              0
+            ),
+            socketCount: item.source.augments?.length ?? 0
+          }
+        ]
+      })
+      .sort(
+        (a, b) =>
+          b.merit - a.merit ||
+          (b.item.source.enchantments?.length ?? 0) - (a.item.source.enchantments?.length ?? 0) ||
+          b.item.minimumLevel - a.item.minimumLevel
+      )
+    const choices = new Set(items.slice(0, shortlistSize).map(({ item }) => item))
+    const distinct = new Set([
+      ...focusKeys,
+      ...(baseline.equipment[slot]?.source.enchantments ?? []).map((effect) => recommendationStatKey(effect.name))
+    ])
+    for (const key of [...distinct].slice(0, shortlistSize)) {
+      const best = items.find(({ relevant }) => (relevant.get(key) ?? 0) > 0)
+      if (best) choices.add(best.item)
+    }
+    for (const { item } of items.filter(({ preserves }) => preserves).slice(0, beamWidth)) choices.add(item)
+    if (augments.length)
+      for (const { item } of items.filter(({ socketCount }) => socketCount > 0).slice(0, beamWidth)) choices.add(item)
+    return [...choices]
+  }
+
+  function signature(setup: GearPlannerSetup) {
+    return JSON.stringify(
+      slots.map((slot) => {
+        const item = setup.equipment[slot]
+        return (
+          item && [
+            item.id,
+            Object.entries(setup.slottedAugments[item.id] ?? {}).map(([index, augment]) => [
+              index,
+              gearPlannerAugmentIdentity(augment)
+            ])
+          ]
+        )
+      })
+    )
+  }
+
+  function keepBest(next: Map<string, Score>, result: Score) {
+    const key = signature(result.setup)
+    const prior = next.get(key)
+    if (!prior || compare(result, prior) < 0) next.set(key, result)
+  }
+
+  function* scoreSlot(entry: Score, slot: GearPlannerSlot, items: readonly GearPlannerItem[]) {
+    const open: { item: GearPlannerItem; result: Score }[] = []
+    const incumbent = entry.setup.equipment[slot]
+    if (incumbent) open.push({ item: incumbent, result: entry })
+    for (const item of items) {
+      const selection = equipGearPlannerItemInSelection(entry.setup, slot, item)
+      if (selection === entry.setup) continue
+      const result = score({ ...entry.setup, ...selection })
+      if (item.source.augments?.length) open.push({ item, result })
+      yield result
+    }
+    if (!augments.length || !open.length) return
+    const projection = withoutMythicRolls(entry.setup)
+    const recommend = createAugmentRecommender(
+      projection,
+      data,
+      augments,
+      orderedGoals,
+      collectRecommendationEffects(projection, essence, data.reforging)
+    )
+    open.sort((a, b) => compare(a.result, b.result))
+    for (const { item, result } of open.slice(0, beamWidth)) {
+      const upgraded = applyRecommendedAugments(result.setup, item, data.reforging, recommend(item))
+      yield upgraded === result.setup ? undefined : score(upgraded)
+    }
+  }
+
+  // Evaluate the main hand first so the off-hand search sees the resulting weapon compatibility.
+  const order = [...slots].sort((a, b) => Number(b === 'Main Hand') - Number(a === 'Main Hand'))
+  const start = score(initial)
+  let beam = [start]
+  for (const slot of order) {
+    const items = shortlist(slot)
+    yield
+    const next = new Map<string, Score>()
+    for (const entry of beam) {
+      keepBest(next, entry)
+      for (const result of scoreSlot(entry, slot, items)) {
+        if (result) keepBest(next, result)
+        yield
+      }
+    }
+    beam = [...next.values()].sort(compare).slice(0, beamWidth)
+  }
+  const best = [...beam, start].filter(({ preservesSet }) => preservesSet).sort(compare)[0]
+  return best
+    ? { setup: best.setup, retained: best.retained, changed: best.changed, focus: best.focus, tracked: tracked.length }
+    : null
+}
