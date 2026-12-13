@@ -7,10 +7,13 @@ import type { GearPlannerData, GearPlannerItem, GearPlannerSlot } from '../gearP
 import { equipGearPlannerItemInSelection } from '../planner'
 import type { GearPlannerSetup } from '../setups'
 import { findSlotReplacements, shortlistReplacements, type SlotReplacement } from '../slotUpgrades'
+import { useTroveInventory } from '../troveContext'
+import { upgradeAugmentCandidates, type UpgradeAugmentMode } from '../upgradeAugments'
 import ChangeSummary from './ChangeSummary'
 import LoadoutComparison from './LoadoutComparison'
 import { TroveOwnership } from './TroveInventory'
 import SuggestedAugments from './SuggestedAugments'
+import UpgradeAugmentFilter from './UpgradeAugmentFilter'
 import { applyRecommendedAugments, type RecommendedAugment } from '../augmentRecommendations'
 
 const describe = (row: SlotReplacement['gains'][number]) =>
@@ -31,18 +34,25 @@ export default function SlotUpgrades({
   onClose: () => void
   onEquip: (item: GearPlannerItem, augments?: readonly RecommendedAugment[]) => void
 }>) {
-  const [results, setResults] = useState<SlotReplacement[] | null>(null)
+  const { inventory } = useTroveInventory()
+  const [augmentMode, setAugmentMode] = useState<UpgradeAugmentMode>('all')
+  const candidates = useMemo(
+    () => upgradeAugmentCandidates(data.augments, augmentMode, inventory),
+    [data.augments, augmentMode, inventory]
+  )
+  const [completed, setCompleted] = useState<{ candidates: typeof candidates; results: SlotReplacement[] }>()
+  const results = completed?.candidates === candidates ? completed.results : null
   const [priority, setPriority] = useState<string | null>(null)
   const [preview, setPreview] = useState<GearPlannerSetup | null>(null)
   useEffect(() => {
-    const search = findSlotReplacements(setup, slot, data, essence, priority)
+    const search = findSlotReplacements(setup, slot, data, essence, priority, candidates)
     const matches: SlotReplacement[] = []
     function run() {
       const end = performance.now() + 10
       do {
         const step = search.next()
         if (step.done) {
-          setResults(matches)
+          setCompleted({ candidates, results: matches })
           return
         }
         if (step.value) matches.push(step.value)
@@ -53,10 +63,14 @@ export default function SlotUpgrades({
     return () => {
       window.clearTimeout(timer)
     }
-  }, [setup, slot, data, essence, priority])
+  }, [setup, slot, data, essence, priority, candidates])
   const options = useMemo(
-    () => [...new Set(results?.flatMap((row) => [...row.improvements.keys()]))].sort((a, b) => a.localeCompare(b)),
-    [results]
+    () => {
+      const stats = new Set(results?.flatMap((row) => [...row.improvements.keys()]))
+      if (priority) stats.add(priority)
+      return [...stats].sort((a, b) => a.localeCompare(b))
+    },
+    [results, priority]
   )
   const shortlist = useMemo(() => shortlistReplacements(results ?? [], priority), [results, priority])
   if (preview)
@@ -82,9 +96,9 @@ export default function SlotUpgrades({
           <Title order={3}>{setup.equipment[slot]?.source.name}</Title>
         </div>
         <Text size='sm' c='dimmed'>
-          Each swap compares effective bonuses and active sets across this loadout. When a focus stat or priority can
-          improve with compatible augments, the preview includes those suggestions.
+          Each swap compares effective bonuses and active sets across this loadout.
         </Text>
+        <UpgradeAugmentFilter value={augmentMode} onChange={setAugmentMode} />
         {results === null ? (
           <Group role='status'>
             <Loader size='sm' />

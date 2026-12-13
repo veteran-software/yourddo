@@ -26,6 +26,7 @@ import type { GearPlannerSetup } from '../setups'
 import { useStatCatalog } from './useStatCatalog'
 import { focusSummary } from '../focusStats'
 import SuggestedAugments from '../components/SuggestedAugments'
+import UpgradeAugmentFilter from '../components/UpgradeAugmentFilter'
 import { troveCharacterNames } from '../trove'
 import { useTroveInventory } from '../troveContext'
 import { searchUpgradePaths, type PathRequest, type UpgradePath } from '../upgradePaths'
@@ -63,6 +64,7 @@ export function UpgradePathsTool({
   const [locked, setLocked] = useState<string[]>(initial?.locked ?? [])
   const [protectedTiers, setProtectedTiers] = useState<string[]>(initial?.protectedTiers ?? [])
   const [character, setCharacter] = useState(initial?.character ?? '')
+  const [augmentMode, setAugmentMode] = useState(initial?.augmentMode ?? 'all')
   const { inventory } = useTroveInventory()
   const characters = useMemo(() => troveCharacterNames(inventory), [inventory])
   const { stats, equipped } = useStatCatalog(data, owner, effects)
@@ -149,6 +151,7 @@ export function UpgradePathsTool({
         data={characters}
         onChange={setCharacter}
       />
+      <UpgradeAugmentFilter value={augmentMode} onChange={setAugmentMode} />
       <Button
         leftSection={<IconRoute size={16} />}
         disabled={!valid}
@@ -161,7 +164,8 @@ export function UpgradePathsTool({
               bonusType,
               locked,
               protectedTiers: protectedTiers.filter((t) => active.some((option) => option.value === t)),
-              character
+              character,
+              augmentMode
             })
         }}
       >
@@ -177,12 +181,18 @@ export function UpgradeResults({
   data,
   essence,
   request,
+  onApply,
   onSave
-}: Props & { request: PathRequest; onSave: (setup: GearPlannerSetup) => void }) {
+}: Props & {
+  request: PathRequest
+  onApply: (path: UpgradePath) => void
+  onSave: (setup: GearPlannerSetup) => void
+}) {
   const { inventory, importedAt } = useTroveInventory()
   const hasInventory = inventory.size > 0 || Boolean(importedAt)
   const [checked, setChecked] = useState(0)
-  const [paths, setPaths] = useState<UpgradePath[] | null>(null)
+  const [completed, setCompleted] = useState<{ inventory: typeof inventory; paths: UpgradePath[] }>()
+  const paths = completed?.inventory === inventory ? completed.paths : null
   const [owned, setOwned] = useState(false)
   const [limit, setLimit] = useState(12)
   const [preview, setPreview] = useState<GearPlannerSetup | null>(null)
@@ -197,7 +207,7 @@ export function UpgradeResults({
         const step = iterator.next()
         count++
         if (step.done) {
-          setPaths(step.value)
+          setCompleted({ inventory, paths: step.value })
           return
         }
       } while (performance.now() < end)
@@ -224,7 +234,9 @@ export function UpgradeResults({
           {request.bonusType && ' · ' + bonusLabel(request.bonusType)}
         </Text>
         <Text size='sm' c='dimmed'>
-          Single equipment changes and compatible open sockets
+          Single equipment changes
+          {request.augmentMode === 'owned' && ' and compatible owned augments'}
+          {(!request.augmentMode || request.augmentMode === 'all') && ' and compatible open sockets'}
           {request.locked.length ? ' · Locked: ' + request.locked.join(', ') : ''}
           {request.protectedTiers.length ? ' · Protected: ' + request.protectedTiers.map(id => request.tierLabels?.[id] ?? id).join(', ') : ''}
         </Text>
@@ -248,7 +260,7 @@ export function UpgradeResults({
         <Text size='sm'>
           {owned
             ? 'No matching path is accounted for in Trove.'
-            : 'No equipment swap or augment suggestion meets this objective with the selected protections.'}
+            : 'No change meets this objective with the selected filters.'}
         </Text>
       )}
       {keyedEntries(visible?.slice(0, limit) ?? [], (path) => JSON.stringify([path.slot, path.name, path.change])).map(
@@ -292,12 +304,11 @@ export function UpgradeResults({
               <Group gap='xs'>
                 <Button
                   size='compact-sm'
-                  variant='subtle'
                   onClick={() => {
-                    setPreview(copy)
+                    onApply(path)
                   }}
                 >
-                  Preview
+                  Apply to current setup
                 </Button>
                 <Button
                   size='compact-sm'
@@ -307,6 +318,15 @@ export function UpgradeResults({
                   }}
                 >
                   Save as setup
+                </Button>
+                <Button
+                  size='compact-sm'
+                  variant='subtle'
+                  onClick={() => {
+                    setPreview(copy)
+                  }}
+                >
+                  Preview
                 </Button>
               </Group>
             </article>

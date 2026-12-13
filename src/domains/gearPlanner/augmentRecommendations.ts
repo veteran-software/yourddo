@@ -318,7 +318,7 @@ export function createAugmentRecommender(
   loadoutEffects: readonly GearPlannerEffectSource[],
   bonusType?: string
 ) {
-  if (!names.length) return (_item: GearPlannerItem): RecommendedAugment[] => []
+  if (!names.length || !augments.length) return (_item: GearPlannerItem): RecommendedAugment[] => []
   const { catalog, keys, retained, values, bestAugment, needsCharacter } = augmentScoring(
     augments,
     names,
