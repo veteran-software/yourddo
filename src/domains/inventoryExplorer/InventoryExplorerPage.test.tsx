@@ -60,7 +60,9 @@ it('shows only the marked holdings when a hardcore season is selected', () => {
   const inventory = new TroveSnapshot()
   inventory.isV5 = true
   inventory.record('Ring', 'Shared Bank', '', 3, 'BtA')
-  inventory.record('Ring', 'Finch (Inventory)', 'Finch', 1, 'BtA', undefined, { effectNames: ['Symphony of the Fey'] })
+  inventory.record('Ring', 'Finch (Inventory)', 'Finch', 1, 'BtA', undefined, {
+    effectNames: ['Symphony of the Fey', 'Mythic Ring Boost +1']
+  })
   renderInventory(inventory)
   const ring = () => screen.getByRole('button', { name: /Ring/ })
   expect(ring().textContent).toContain('×4')
@@ -69,6 +71,7 @@ it('shows only the marked holdings when a hardcore season is selected', () => {
   expect(ring().textContent).toContain('×1')
   fireEvent.click(ring())
   expect(screen.getByText('Finch (Inventory)')).toBeTruthy()
+  expect(screen.getByText('Mythic Ring Boost +1')).toBeTruthy()
   expect(screen.queryByText('Shared Bank', { selector: 'p' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
   expect(ring().textContent).toContain('×4')

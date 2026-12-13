@@ -58,8 +58,7 @@ function applyTroveCrafts(
 ) {
   const baseEffects = new Set(base.source.enchantments?.map(({ name }) => nameKey(name)))
   const extraEffects = new Set(row.effectNames?.map(nameKey).filter((label) => !baseEffects.has(label)))
-  const fixedBoost = base.source.enchantments?.find((effect) => effect.mythicName)?.mythicName
-  const understood = new Set(row.upgrades?.filter((kind) => fixedBoost && nameKey(kind) === nameKey(fixedBoost)))
+  const understood = new Set<string>()
   let item = base
   for (const group of gearCraftGroups(item, data.crafting)) {
     const candidates = group.choices.flatMap((choice) => {
@@ -67,7 +66,11 @@ function applyTroveCrafts(
       const heard = (row.upgrades ?? []).find((kind) => {
         if (group.system === 'mythic' && choice.mythicName) {
           const fullName = nameKey(choice.mythicName)
-          return nameKey(kind) === fullName || nameKey(kind) === fullName.replace(/^mythic .+ boost /, 'mythic boost ')
+          const reported = nameKey(kind)
+          return reported === fullName || (
+            reported === fullName.replace(/^mythic .+ boost /, 'mythic boost ') &&
+            !group.choices.some((option) => option.mythicName && nameKey(option.mythicName) === reported)
+          )
         }
         return nameKey(kind) === label && !baseEffects.has(label)
       })

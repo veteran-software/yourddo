@@ -60,7 +60,7 @@ function InventoryResults({ items, season }: Readonly<{
           </Accordion.Control>
           <Accordion.Panel>
             <Stack gap='xs'>
-              {rows.map(({ location, quantity, bindingLabel, minimumLevel, seasons }, index) => (
+              {rows.map(({ location, quantity, bindingLabel, minimumLevel, seasons, mythicBoosts }, index) => (
                 <Group
                   key={JSON.stringify([location, bindingLabel, index])}
                   justify='space-between'
@@ -77,6 +77,9 @@ function InventoryResults({ items, season }: Readonly<{
                     </Group>
                     {seasons.map((seasonName) => (
                       <Text size='xs' key={seasonName}>{seasonName}</Text>
+                    ))}
+                    {mythicBoosts.map((boost) => (
+                      <Text size='xs' key={boost}>{boost}</Text>
                     ))}
                     {bindingLabel && <Text size='xs' c='dimmed'>{bindingLabel}</Text>}
                   </div>

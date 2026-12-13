@@ -1,4 +1,4 @@
-import { mythicEffectNames } from './mythicCrafting'
+import { isMythicBoostName, mythicEffectNames } from './mythicCrafting'
 import { loadItemSetResource } from '../../shared/data/loadItemSetResource'
 import { isVisibleEffect } from '../../shared/data/visibleEffect'
 import { percentModifier } from './effectAmounts'
@@ -218,7 +218,8 @@ function effectStats(effect: Row, source: EffectSource, includeSkillEnhancement 
     includeSkillEnhancement
   )
   if (name && (!stats.length || (Array.isArray(effect.procs) && effect.procs.length))) stats.push({ name, notes })
-  if (stats.length && /^Mythic .+ Boost \+\d+$/.test(name)) stats[0].mythicName = name
+  if (isMythicBoostName(name))
+    for (const stat of stats) stat.mythicName = name
   const discrepancies = discrepancyNotes(effect, source)
   if (stats.length && discrepancies.length) stats[0].discrepancyNotes = discrepancies
   return stats
@@ -463,6 +464,9 @@ function itemMinimumLevel(item: Row, name: string) {
   return typeof item.minimumLevel === 'number' ? item.minimumLevel : 1
 }
 
+const isCatalogMythic = (effect: GearPlannerEffect) =>
+  effect.mythicName !== undefined || String(effect.bonus ?? '').trim().toLowerCase() === 'mythic'
+
 export function adaptItemCategory(
   items: unknown,
   effects: unknown,
@@ -484,10 +488,13 @@ export function adaptItemCategory(
     const fileName = (type === 'Cloth Armor' ? 'cloth' : stem) + '.json'
     const records = datasets.get(fileName) ?? []
     const blockedSlots = readBlockedSlots(stats, name)
-    const enchantments = resolveEffects(item, name, index, spells)
+    const resolvedEffects = resolveEffects(item, name, index, spells)
+    const enchantments = resolvedEffects.filter((effect) => !isCatalogMythic(effect))
+    const rollName = resolvedEffects.find((effect) => effect.mythicName !== undefined)?.mythicName
     const blockingEffects = rows(item.effects ?? [], name)
       .filter(isVisibleEffect)
       .flatMap((ref) => referencedEffect(blockingIndex, ref, name) ?? [])
+      .filter((effect) => !isCatalogMythic(effect))
     const layers = rows(item.iconLayers, name)
       .sort((a, b) => Number(a.order) - Number(b.order))
       .flatMap((layer) => icons.get(id(layer.iconId, name)) ?? [])
@@ -514,6 +521,7 @@ export function adaptItemCategory(
       blockedSlots,
       iconLayers: layers,
       enchantments,
+      ...(rollName && { catalogMythicRoll: { name: rollName, effects: resolvedEffects.filter(isCatalogMythic) } }),
       augments: rows(item.augmentSlots ?? [], name).map(catalogSocket),
       setBonus: rows(item.equipmentSets ?? [], name).map((set) => ({
         id: id(set.id, name),

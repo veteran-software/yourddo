@@ -1,5 +1,5 @@
 import { hardcoreSeasonForEffect } from './hardcoreSeasons'
-import { mythicEffectNames } from './mythicCrafting'
+import { isMythicBoostName, mythicEffectNames } from './mythicCrafting'
 import { TroveSnapshot, troveMinimumLevel, troveOwner } from './trove.ts'
 
 interface TroveSlottedAugment {
@@ -100,7 +100,8 @@ function equippedModifications(name: string, { Effects, AugmentSlots }: Readonly
     .filter(isText)
     .map((label) => label.trim())
   for (const label of effectNames) {
-    if (/^(?:Mythic\b.*\bBoost\s*\+\d+$|Reaper Enchantment:\s*\S|Bound and Attuned$)/i.test(label)) upgrades.add(label)
+    if (isMythicBoostName(label) || /^(?:Reaper Enchantment:\s*\S|Bound and Attuned$)/i.test(label))
+      upgrades.add(label)
   }
   const slottedAugments: TroveSlottedAugment[] = (Array.isArray(AugmentSlots) ? AugmentSlots : []).flatMap(
     (value: unknown) => {
