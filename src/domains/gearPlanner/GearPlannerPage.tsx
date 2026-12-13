@@ -2530,8 +2530,10 @@ const GearPlannerWorkspace = () => {
                 </Group>
                 {equippedKeys.length > 0 && (
                   <Button
-                    variant='subtle'
-                    size='compact-xs'
+                    variant='light'
+                    size='compact-sm'
+                    flex='none'
+                    w='fit-content'
                     mx='sm'
                     my={4}
                     onClick={() => {
@@ -2691,6 +2693,17 @@ const GearPlannerWorkspace = () => {
                         owner={owner}
                         data={dataState.data}
                         essence={dataState.essenceData}
+                        onApply={(path) => {
+                          applySetupState('Applied upgrade path for ' + path.name, (current) => {
+                            if (activeGearPlannerSetup(current) !== activeSetup) return current
+                            return {
+                              ...current,
+                              setups: current.setups.map((setup) => (setup === activeSetup ? path.setup : setup))
+                            }
+                          })
+                          selectSlot(path.slot)
+                          setFeedback({ kind: 'success', message: 'Upgrade path applied to the current setup.' })
+                        }}
                         onSave={(draft) => {
                           const id = createGearPlannerSetupId()
                           applySetupState('Saved an upgrade path as a new setup', (current) => {

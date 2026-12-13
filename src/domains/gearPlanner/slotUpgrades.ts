@@ -8,7 +8,7 @@ import {
 } from './augmentRecommendations'
 import type { EssenceCraftingData } from '../essenceCrafting/essenceCrafting.types'
 import { characterAllowsItem, ownerSlots, slotOwner } from './character'
-import type { GearPlannerData, GearPlannerItem, GearPlannerSlot } from './gearPlanner.types'
+import type { GearPlannerAugment, GearPlannerData, GearPlannerItem, GearPlannerSlot } from './gearPlanner.types'
 import { comparisonRows, loadoutSnapshot } from './loadoutComparison'
 import { equipGearPlannerItemInSelection } from './planner'
 import type { GearPlannerSetup } from './setups'
@@ -64,7 +64,8 @@ export function* findSlotReplacements(
   slot: GearPlannerSlot,
   data: GearPlannerData,
   essence: EssenceCraftingData,
-  priority: string | null = null
+  priority: string | null = null,
+  candidates: readonly GearPlannerAugment[] = data.augments
 ) {
   const owner = slotOwner(slot)
   const snapshot = (next: GearPlannerSetup) => loadoutSnapshot(next, owner, data, essence)
@@ -76,7 +77,7 @@ export function* findSlotReplacements(
   const recommend = createAugmentRecommender(
     setup,
     data,
-    data.augments,
+    candidates,
     goals,
     collectRecommendationEffects(setup, essence, data.reforging)
   )
