@@ -162,8 +162,14 @@ export function loadoutSnapshot(
   }
   return {
     Stats: stats,
+    get enchantmentNames() {
+      return new Set(summaries.filter(({ groups }) =>
+        groups.some(({ entries }) => entries.some(({ category }) => category !== 'character'))
+      ).map(({ name }) => name))
+    },
     objectiveBonuses,
     Sets: tiers,
+    setProgress: sets.sets,
     Gear: gear,
     ...(includeGear ? {} : { augmentIsCovered }),
     predictsProwessStack: new Set(effects.filter((e) => e.filigreeType === 71).map((e) => e.itemId)).size > 1
