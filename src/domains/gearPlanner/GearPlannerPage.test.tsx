@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { validateEssenceCraftingDataset } from '../essenceCrafting/data.ts'
 import { createEssenceCraftingTestPayload } from '../essenceCrafting/test-fixture.ts'
+import { gearPlannerAugmentIdentity } from './augments'
 import { emptyGearCraftingData } from './crafting.ts'
 import { loadGearPlannerData } from './data.ts'
 import {
@@ -869,6 +870,12 @@ describe('GearPlannerPage', () => {
     click('Expand all')
     expect(screen.getByRole('button', { name: 'Collapse details' })).toBeTruthy()
     expect(screen.queryByRole('list', { name: 'Drop locations' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Grid' }))
+    click('Collapse all')
+    expect(screen.getAllByRole('button', { name: 'Expand details' })).toHaveLength(2)
+    click('Expand all')
+    expect(screen.getAllByRole('button', { name: 'Collapse details' })).toHaveLength(2)
   })
 
   it('scopes restored ownership badges to the server in an older equipped setup', async () => {
@@ -1372,6 +1379,46 @@ describe('GearPlannerPage', () => {
       expect(saved.setups).toHaveLength(2)
       expect(JSON.stringify(saved.setups[0])).not.toContain('helpful')
       expect(JSON.stringify(saved.setups[1])).toContain('helpful')
+    })
+  })
+
+  it('applies an upgrade path to the active setup and undoes it as one edit', async () => {
+    const setup = createGearPlannerSetup('active', 'Current gear')
+    setup.character.focusStats = ['Wisdom']
+    const spare = createGearPlannerSetup('spare', 'Spare gear')
+    const effectsAdded = [{ name: 'Wisdom', modifier: 4, bonus: 'Insight' }]
+    const source = { name: 'Sapphire of Wisdom', augmentType: 'Blue', minLevel: 10, effectsAdded }
+    const augment = { ...source, source }
+    const helm = item('helm', 'Head', 'Socket Helm', 10, [], [], [{ augmentType: 'Blue' }])
+    localStorage.setItem(
+      GEAR_PLANNER_STORAGE_KEY,
+      JSON.stringify(createGearPlannerExport({ setups: [spare, setup], activeSetupId: setup.id }))
+    )
+    await renderReadyPage(dataWithItems([helm], [augment]))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Upgrade paths' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Find paths' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply to current setup' }))
+    expect(await screen.findByText('Upgrade path applied to the current setup.')).toBeTruthy()
+    expect(screen.getByTestId('gear-slot-Head').textContent).toContain('Socket Helm')
+    const saved = () =>
+      parsePersistedGearPlannerState(JSON.parse(localStorage.getItem(GEAR_PLANNER_STORAGE_KEY) ?? '{}'))
+    await waitFor(() => {
+      expect(saved()).toMatchObject({
+        activeSetupId: setup.id,
+        setups: [
+          { id: spare.id, name: spare.name, equipment: { Head: null }, selectedAugments: [] },
+          { id: setup.id, name: setup.name, equipment: { Head: helm.id } }
+        ]
+      })
+      expect(saved().setups[1].selectedAugments).toEqual([
+        { itemId: helm.id, slotIndex: 0, augmentId: gearPlannerAugmentIdentity(augment) }
+      ])
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Undo plan edit' }))
+    expect(screen.getByTestId('gear-slot-Head').textContent).toContain('Empty')
+    await waitFor(() => {
+      expect(saved().setups[1]).toMatchObject({ equipment: { Head: null }, selectedAugments: [] })
     })
   })
 

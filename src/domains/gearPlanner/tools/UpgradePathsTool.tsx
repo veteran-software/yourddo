@@ -181,8 +181,13 @@ export function UpgradeResults({
   data,
   essence,
   request,
+  onApply,
   onSave
-}: Props & { request: PathRequest; onSave: (setup: GearPlannerSetup) => void }) {
+}: Props & {
+  request: PathRequest
+  onApply: (path: UpgradePath) => void
+  onSave: (setup: GearPlannerSetup) => void
+}) {
   const { inventory, importedAt } = useTroveInventory()
   const hasInventory = inventory.size > 0 || Boolean(importedAt)
   const [checked, setChecked] = useState(0)
@@ -299,12 +304,11 @@ export function UpgradeResults({
               <Group gap='xs'>
                 <Button
                   size='compact-sm'
-                  variant='subtle'
                   onClick={() => {
-                    setPreview(copy)
+                    onApply(path)
                   }}
                 >
-                  Preview
+                  Apply to current setup
                 </Button>
                 <Button
                   size='compact-sm'
@@ -314,6 +318,15 @@ export function UpgradeResults({
                   }}
                 >
                   Save as setup
+                </Button>
+                <Button
+                  size='compact-sm'
+                  variant='subtle'
+                  onClick={() => {
+                    setPreview(copy)
+                  }}
+                >
+                  Preview
                 </Button>
               </Group>
             </article>
