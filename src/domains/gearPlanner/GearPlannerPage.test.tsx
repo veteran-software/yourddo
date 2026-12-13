@@ -1700,6 +1700,62 @@ describe('GearPlannerPage', () => {
     expect(setup.slottedAugments).toEqual({})
   })
 
+  it('filters augments before ranking replacements and open socket paths', async () => {
+    const wisdom = (modifier: number) => ({ name: 'Wisdom', modifier, bonus: 'Enhancement' })
+    const sockets = [{ augmentType: 'Blue' }]
+    const old = item('old', 'Head', 'Old helm', 10, [wisdom(2)], [], sockets)
+    const upgrade = item('upgrade', 'Head', 'Upgrade helm', 10, [wisdom(3)], [], sockets)
+    const gem = (name: string, modifier: number): GearPlannerAugment => {
+      const source = { name, augmentType: 'Blue', minLevel: 10, effectsAdded: [wisdom(modifier)] }
+      return { ...source, source }
+    }
+    const owned = gem('Owned sapphire', 5)
+    const missing = gem('Unowned sapphire', 8)
+    const setup = createGearPlannerSetup('a', 'Focus')
+    setup.equipment.Head = old
+    setup.character.focusStats = ['Wisdom']
+    localStorage.setItem(
+      GEAR_PLANNER_STORAGE_KEY,
+      JSON.stringify(createGearPlannerExport({ setups: [setup], activeSetupId: setup.id }))
+    )
+    const stock = new TroveSnapshot()
+    stock.isV5 = true
+    stock.record(owned.name, 'Shared Bank', '', 1, 'BtA')
+    localStorage.setItem(troveStorageKey, serializeTroveInventory(stock, '2026-12-12'))
+    await renderReadyPage(dataWithItems([old, upgrade], [owned, missing]))
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Find upgrades' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Find upgrades · Head' }))
+    const slotMode = dialog.getByRole('combobox', { name: 'Augments' })
+    expect(await dialog.findByText(/Blue 1 · Unowned sapphire/)).toBeTruthy()
+    await user.selectOptions(slotMode, 'Owned augments only')
+    expect(await dialog.findByText(/Blue 1 · Owned sapphire/)).toBeTruthy()
+    expect(dialog.queryByText(/Blue 1 · Unowned sapphire/)).toBeNull()
+    await user.selectOptions(slotMode, 'Exclude augments')
+    expect(await dialog.findByRole('button', { name: 'Equip' })).toBeTruthy()
+    expect(dialog.getAllByText('Wisdom +1').length).toBeGreaterThan(0)
+    expect(dialog.queryByRole('button', { name: 'Equip with augments' })).toBeNull()
+    await user.keyboard('{Escape}')
+
+    const openPaths = async () => {
+      await user.click(screen.getByRole('button', { name: 'Upgrade paths' }))
+      return screen.getByRole('combobox', { name: 'Augments' })
+    }
+    await user.selectOptions(await openPaths(), 'Owned augments only')
+    await user.click(screen.getByRole('button', { name: 'Find paths' }))
+    expect(await screen.findByText('3 paths')).toBeTruthy()
+    expect(screen.getByText('Owned sapphire', { exact: true })).toBeTruthy()
+    expect(screen.getByText(/Blue 1 · Owned sapphire/)).toBeTruthy()
+    expect(screen.queryByText(/Unowned sapphire/)).toBeNull()
+
+    await user.selectOptions(await openPaths(), 'Exclude augments')
+    await user.click(screen.getByRole('button', { name: 'Find paths' }))
+    expect(await screen.findByText('1 path')).toBeTruthy()
+    expect(screen.queryByText(/sapphire/i)).toBeNull()
+    expect(screen.getByText('Upgrade helm', { exact: true })).toBeTruthy()
+  })
+
   it.each([
     [gearPlannerSlots.mainHand, 'Long Sword', 'Dagger'],
     [gearPlannerSlots.offHand, 'Large Shield', 'Tower Shield'],
@@ -1863,6 +1919,7 @@ describe('GearPlannerPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Equip Original helm' }))
     fireEvent.click(screen.getByRole('button', { name: 'Find upgrades' }))
     const suggestions = within(await screen.findByRole('dialog', { name: 'Find upgrades · Head' }))
+    expect(suggestions.getByRole<HTMLOptionElement>('option', { name: 'Owned augments only' }).disabled).toBe(true)
     expect(await suggestions.findByText('Wisdom +2')).toBeTruthy()
     fireEvent.click(suggestions.getByRole('button', { name: 'Compare' }))
     const comparison = within(await screen.findByRole('dialog', { name: 'Compare loadouts' }))

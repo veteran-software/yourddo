@@ -23,6 +23,7 @@ import { equipGearPlannerItemInSelection, setGearPlannerSlottedAugment } from '.
 import { getEffectiveGearPlannerAugmentSlots } from './reforging'
 import type { GearPlannerSetup } from './setups'
 import type { TroveInventory } from './trove'
+import { upgradeAugmentCandidates, type UpgradeAugmentMode } from './upgradeAugments'
 
 export interface PathRequest {
   tierLabels?: Record<string, string>
@@ -32,6 +33,7 @@ export interface PathRequest {
   locked: string[]
   protectedTiers: string[]
   character: string
+  augmentMode?: UpgradeAugmentMode
 }
 
 export interface UpgradePath {
@@ -77,10 +79,11 @@ export function* searchUpgradePaths(
   const current = stat(before.Stats)
   const currentTyped = request.bonusType ? before.objectiveBonuses.get(request.bonusType) : undefined
   const goals = request.kind === 'Stat' ? [request.objective] : (setup.character.focusStats ?? [])
+  const candidates = upgradeAugmentCandidates(data.augments, request.augmentMode ?? 'all', inventory)
   const recommend = createAugmentRecommender(
     setup,
     data,
-    data.augments,
+    candidates,
     request.kind === 'Set tier' ? [] : goals,
     collectRecommendationEffects(setup, essence, data.reforging),
     request.bonusType
@@ -225,7 +228,7 @@ export function* searchUpgradePaths(
     const level = Math.min(setup.maximumLevel, setup.essenceCrafting[host.id]?.minimumLevel ?? host.minimumLevel)
     for (const [index, socket] of sockets.entries()) {
       if (setup.slottedAugments[host.id]?.[index]) continue
-      for (const augment of data.augments) {
+      for (const augment of candidates) {
         if (augment.minLevel > level || !isCompatibleGearPlannerAugment(socket, augment)) continue
         const selection = setGearPlannerSlottedAugment(setup, host.id, index, augment, sockets)
         evaluate(
@@ -242,8 +245,7 @@ export function* searchUpgradePaths(
     if (request.locked.includes(slot)) continue
     const host = setup.equipment[slot]
     yield* equipmentChanges(slot, host)
-    if (!host) continue
-    yield* socketChanges(slot, host)
+    if (host && candidates.length) yield* socketChanges(slot, host)
   }
   return paths.sort(
     (a, b) =>
