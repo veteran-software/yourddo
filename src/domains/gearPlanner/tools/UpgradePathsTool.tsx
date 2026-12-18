@@ -72,6 +72,7 @@ export function UpgradePathsTool({
   const [protectedTiers, setProtectedTiers] = useState<string[]>(initialPath?.protectedTiers ?? [])
   const [character, setCharacter] = useState(initialPath?.character ?? '')
   const [augmentMode, setAugmentMode] = useState(initial?.augmentMode ?? 'all')
+  const [excludeRaidGear, setExcludeRaidGear] = useState(initial?.excludeRaidGear ?? false)
   const { inventory } = useTroveInventory()
   const characters = useMemo(() => troveCharacterNames(inventory), [inventory])
   const projectedEffects = useMemo(() => effects.filter((source) => !isMythicCraftEffect(source)), [effects])
@@ -84,10 +85,12 @@ export function UpgradePathsTool({
     return tier ? [setTierOption(s, tier)] : []
   })
   const focus = setup.character.focusStats ?? []
+  const objectives: (typeof kind)[] = ['Stat', 'Set bonuses', 'Set tier', 'Regear']
   const valid =
-    kind === 'Focus stats'
+    kind === 'Set bonuses' ||
+    (kind === 'Focus stats'
       ? focus.length > 0
-      : objective && (kind === 'Stat' ? stats.has(objective) : next.some((t) => t.value === objective))
+      : objective && (kind === 'Stat' ? stats.has(objective) : next.some((t) => t.value === objective)))
   return (
     <Stack p='md' gap='md'>
       <div>
@@ -98,12 +101,21 @@ export function UpgradePathsTool({
       </div>
       <SegmentedControl
         aria-label='Objective type'
-        data={focus.length ? ['Focus stats', 'Stat', 'Set tier', 'Regear'] : ['Stat', 'Set tier', 'Regear']}
+        size='xs'
+        styles={{ label: { whiteSpace: 'normal' } }}
+        data={focus.length ? ['Focus stats', ...objectives] : objectives}
         value={kind}
         onChange={(v) => {
           setKind(v)
           setObjective(null)
           setBonusType(undefined)
+        }}
+      />
+      <Checkbox
+        label='Exclude raid gear'
+        checked={excludeRaidGear}
+        onChange={(event) => {
+          setExcludeRaidGear(event.currentTarget.checked)
         }}
       />
       {kind === 'Regear' ? (
@@ -113,7 +125,9 @@ export function UpgradePathsTool({
           initial={initial?.kind === 'Regear' ? initial : undefined}
           augmentMode={augmentMode}
           onAugmentChange={setAugmentMode}
-          onFind={onFind}
+          onFind={(request) => {
+            onFind({ ...request, excludeRaidGear })
+          }}
         />
       ) : (
         <>
@@ -131,7 +145,7 @@ export function UpgradePathsTool({
                 setBonusType(type)
               }}
             />
-          ) : (
+          ) : kind === 'Set tier' && (
             <Select
               comboboxProps={{ withinPortal: false }}
               searchable
@@ -179,12 +193,13 @@ export function UpgradePathsTool({
                 onFind({
                   tierLabels: Object.fromEntries([...active, ...next].map(t => [t.value, t.label])),
                   kind,
-                  objective: kind === 'Focus stats' ? 'Focus stats' : (objective ?? ''),
+                  objective: kind === 'Focus stats' || kind === 'Set bonuses' ? kind : (objective ?? ''),
                   bonusType,
                   locked,
                   protectedTiers: protectedTiers.filter((t) => active.some((option) => option.value === t)),
                   character,
-                  augmentMode
+                  augmentMode,
+                  excludeRaidGear
                 })
             }}
           >
@@ -258,6 +273,7 @@ export function UpgradeResults({
           Single equipment changes
           {request.augmentMode === 'owned' && ' and compatible owned augments'}
           {(!request.augmentMode || request.augmentMode === 'all') && ' and compatible open sockets'}
+          {request.excludeRaidGear && ' · Excluding new raid gear'}
           {request.locked.length ? ' · Locked: ' + request.locked.join(', ') : ''}
           {request.protectedTiers.length ? ' · Protected: ' + request.protectedTiers.map(id => request.tierLabels?.[id] ?? id).join(', ') : ''}
         </Text>
@@ -304,6 +320,9 @@ export function UpgradeResults({
                 </Text>
                 {path.focus.some((entry) => entry.delta) && <Text size='sm'>{focusSummary(path.focus)}</Text>}
                 <SuggestedAugments augments={path.augments} />
+                {request.kind === 'Set bonuses' && (
+                  <Text size='sm'>{path.gainedTiers.join(' · ')}</Text>
+                )}
                 {path.bonusChanges.length > 0 && <Text size='xs'>{path.bonusChanges.join(' · ')}</Text>}
                 <Group gap='xs'>
                   {path.availability && <Badge

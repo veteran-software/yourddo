@@ -24,6 +24,7 @@ export interface RegearRequest {
   kind: 'Regear'
   level: number
   augmentMode: UpgradeAugmentMode
+  excludeRaidGear?: boolean
   preserve?: { id: string; name: string; label: string }
 }
 
@@ -169,6 +170,7 @@ export function* searchRegear(
       .flatMap((item) => {
         if (
           item.id === initial.equipment[slot]?.id ||
+          (request.excludeRaidGear && item.source.isRaidItem === true) ||
           Math.max(item.minimumLevel, item.absoluteMinimumLevel ?? 0) > request.level ||
           !characterAllowsItem(baseline.character, item)
         )

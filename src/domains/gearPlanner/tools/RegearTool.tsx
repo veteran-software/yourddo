@@ -148,6 +148,7 @@ export function RegearResults({
           {owner} · {setup.name}
         </Text>
         <Text fw={700}>Regear through level {request.level}</Text>
+        {request.excludeRaidGear && <Text size='sm' c='dimmed'>Excluding new raid gear</Text>}
         {request.preserve && (
           <Text size='sm' c='dimmed'>
             Preserving {request.preserve.label}
