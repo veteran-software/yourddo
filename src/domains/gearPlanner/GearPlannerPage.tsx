@@ -521,6 +521,9 @@ const EquipmentEditor = ({
                   onMaterialChange={(material) => {
                     setEssenceConfiguration(item.id, { kind: 'material', material })
                   }}
+                  onBaseTraitChange={(baseTrait) => {
+                    setEssenceConfiguration(item.id, { kind: 'base-trait', baseTrait })
+                  }}
                   onAffixChange={(position, enhancementId) => {
                     setEssenceConfiguration(item.id, { kind: 'affix', position, enhancementId })
                   }}

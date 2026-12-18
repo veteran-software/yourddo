@@ -1,6 +1,8 @@
 import type {
+  EssenceAffixPosition,
   EssenceCraftingData,
   EssenceEffect,
+  EssenceEffectTrait,
   EssenceModifier,
   EssenceModifierUnit
 } from './essenceCrafting.types.ts'
@@ -30,6 +32,7 @@ export interface EssenceEffectDisplayData {
   modifier: EssenceEffectModifierDisplay
   bonusType?: EssenceDisplayName
   notes: readonly EssenceEffectDisplayNote[]
+  trait?: EssenceEffectTrait
 }
 
 export type EssenceEnhancementEffectResolution =
@@ -122,6 +125,28 @@ export const resolveEssenceEffects = (
 ): readonly EssenceEffectDisplayData[] =>
   effects.map((effect) => getEffectDisplayData(data, effect, effectiveItemMinimumLevel))
 
+const traitEffectNames = new Map([
+  ['Keen', ['Critical Threat Range']],
+  ['Impact', ['Critical Threat Range']],
+  ['Melee Alacrity', ['Melee Attack Speed']],
+  ['Ranged Alacrity', ['Ranged Attack Speed']],
+  ['Shatter', ['Tactical DC: Sunder', 'Tactical DC: Improved Sunder']],
+  ['Vertigo', ['Tactical DC: Trip', 'Tactical DC: Improved Trip']]
+])
+
+export function describeEssenceEffectTrait(trait: EssenceEffectTrait | undefined): string {
+  if (!trait) return ''
+  return [
+    ...(trait.requires ?? []).map(({ label }) => 'Requires ' + label.toLowerCase()),
+    ...(trait.excludes ?? []).map(({ label }) => 'Excludes ' + label.toLowerCase())
+  ].join(', ')
+}
+
+export function essenceEffectDisplayName({ effect, trait }: EssenceEffectDisplayData): string {
+  if (trait?.effect === 'Keen' || trait?.effect === 'Impact') return trait.effect + ' (' + effect.displayName + ')'
+  return effect.displayName
+}
+
 /**
  * Resolves an enhancement into display-ready data without applying placement,
  * availability, planner, or recipe rules. Split prefixes remain one result
@@ -130,15 +155,31 @@ export const resolveEssenceEffects = (
 export const resolveEnhancementEffects = (
   data: EssenceCraftingData,
   enhancementId: string,
-  effectiveItemMinimumLevel: number
+  effectiveItemMinimumLevel: number,
+  placement?: { position: EssenceAffixPosition; itemCategoryId: string }
 ): EssenceEnhancementEffectResolution => {
   const enhancement = data.indexes.enhancementById.get(enhancementId)
   if (!enhancement) return { status: 'enhancement-not-found', enhancementId, effects: [] }
 
+  const traits = enhancement.placements
+    .filter(({ position }) => !placement || placement.position === position)
+    .flatMap(({ effectTraits }) => effectTraits ?? [])
+    .filter(({ itemCategoryIds }) => !placement || itemCategoryIds.includes(placement.itemCategoryId))
+  const effects = resolveEssenceEffects(data, enhancement.effects, effectiveItemMinimumLevel)
   return {
     status: 'resolved',
     enhancement: { id: enhancement.id, displayName: enhancement.displayName },
-    effects: resolveEssenceEffects(data, enhancement.effects, effectiveItemMinimumLevel)
+    effects: effects.flatMap((resolved) => {
+      const name = resolved.effect.displayName
+      const matches = traits.filter(({ effect }) => {
+        const baseName = effect.replace(/^Insightful /, '')
+        return effect === name || baseName === name || traitEffectNames.get(baseName)?.includes(name)
+      })
+      const unique = new Map(
+        matches.map((trait) => [JSON.stringify([trait.effect, trait.requires, trait.excludes]), trait])
+      )
+      return unique.size ? [...unique.values()].map((trait) => ({ ...resolved, trait })) : [resolved]
+    })
   }
 }
 
@@ -153,4 +194,13 @@ export const formatResolvedEffectModifier = (modifier: EssenceEffectModifierDisp
   const value = suffix === '[W]' ? modifier.value : Math.trunc(modifier.value)
   const prefix = value > 0 ? '+' : ''
   return `${prefix}${value.toString()}${suffix}`
+}
+
+export function formatEssenceEffect(resolved: EssenceEffectDisplayData): string {
+  const modifier = formatResolvedEffectModifier(resolved.modifier)
+  const bonus = resolved.bonusType?.displayName
+  const condition = describeEssenceEffectTrait(resolved.trait)
+  return `${essenceEffectDisplayName(resolved)}${modifier ? ': ' + modifier : ''}${
+    bonus ? ' (' + bonus + ')' : ''
+  }${condition ? ' · ' + condition : ''}`
 }

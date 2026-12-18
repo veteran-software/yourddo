@@ -11,6 +11,7 @@ import type {
 } from '../essenceCrafting/essenceCrafting.types.ts'
 import type { GearPlannerCurse, GearPlannerEffect, GearPlannerItem, GearPlannerSlot } from './gearPlanner.types.ts'
 import { gearPlannerSlots } from './gearPlanner.types.ts'
+import { weaponGroup } from './character.ts'
 
 const essenceCraftedSourceFile = 'synthetic:essence-crafted'
 const extraMinimumItemLevel = 10
@@ -38,9 +39,23 @@ export const gearPlannerEssenceCraftingMaterials = [
 
 export type GearPlannerEssenceCraftingMaterial = (typeof gearPlannerEssenceCraftingMaterials)[number] | ''
 
+export const essenceWeaponDamageOptions = [
+  { value: 'bludgeoning-damage', label: 'Bludgeoning' },
+  { value: 'other-damage', label: 'Other damage type' }
+] as const
+export const essenceArmorSpellFailureOptions = [
+  { value: 'arcane-spell-failure', label: 'Has arcane spell failure' },
+  { value: 'no-arcane-spell-failure', label: 'No arcane spell failure' }
+] as const
+
+export type GearPlannerEssenceBaseTrait = (
+  typeof essenceWeaponDamageOptions | typeof essenceArmorSpellFailureOptions
+)[number]['value']
+
 export interface GearPlannerEssenceCraftingConfiguration {
   minimumLevel: number
   material: GearPlannerEssenceCraftingMaterial
+  baseTrait?: GearPlannerEssenceBaseTrait
   prefixId: string | null
   suffixId: string | null
   extraId: string | null
@@ -192,6 +207,15 @@ export const isGearPlannerEssenceCraftingMaterial = (value: string): value is Ge
   value === '' ||
   gearPlannerEssenceCraftingMaterials.includes(value as (typeof gearPlannerEssenceCraftingMaterials)[number])
 
+export const isGearPlannerEssenceBaseTrait = (value: unknown): value is GearPlannerEssenceBaseTrait =>
+  [...essenceWeaponDamageOptions, ...essenceArmorSpellFailureOptions].some((option) => option.value === value)
+
+export function essenceBaseTraitOptions(item: GearPlannerItem) {
+  if (item.essenceCrafting?.itemCategoryId === 'weapon') return essenceWeaponDamageOptions
+  if (item.essenceCrafting?.itemCategoryId === 'armor') return essenceArmorSpellFailureOptions
+  return []
+}
+
 export const gearPlannerEssenceCraftingCurseBoost = (curse: GearPlannerCurse | null | undefined): number => {
   if (curse?.id === 'Curse of Major Masterworks') return 2
   if (curse?.id === 'Curse of Minor Masterworks') return 1
@@ -272,10 +296,27 @@ export const resolveGearPlannerEssenceAffixes = (
   data: EssenceCraftingData,
   item: GearPlannerItem,
   configuration: GearPlannerEssenceCraftingConfiguration,
-  curse: GearPlannerCurse | null | undefined
+  curse: GearPlannerCurse | null | undefined,
+  mainHand?: GearPlannerItem | null
 ): readonly GearPlannerResolvedEssenceAffix[] => {
   if (!isEssenceCraftedGearPlannerItem(item)) return []
   const effectiveLevel = getGearPlannerEssenceCraftingLevel(data, configuration, curse)
+  const { itemCategoryId } = item.essenceCrafting
+  const weapon = itemCategoryId === 'weapon' ? item : mainHand
+  const group = weaponGroup(weapon?.source.type ?? 'Unarmed')
+  const form = group === 'Ranged weapons' || group === 'Throwing weapons' ? 'ranged-weapon' : 'melee-weapon'
+  const hasTrait = (key: string) => {
+    if (key === 'melee-weapon' || key === 'ranged-weapon') return key === form
+    if (key === 'bludgeoning-damage') {
+      if (configuration.baseTrait === 'bludgeoning-damage') return true
+      if (configuration.baseTrait === 'other-damage') return false
+    }
+    if (key === 'arcane-spell-failure') {
+      if (configuration.baseTrait === 'arcane-spell-failure') return true
+      if (configuration.baseTrait === 'no-arcane-spell-failure') return false
+    }
+    return undefined
+  }
   return (['prefix', 'suffix', 'extra'] as const).flatMap((position) => {
     const enhancementId = affixSelection(configuration, position)
     if (!isGearPlannerEssenceAffixValid(data, item, configuration, curse, position, enhancementId) || !enhancementId) {
@@ -283,20 +324,27 @@ export const resolveGearPlannerEssenceAffixes = (
     }
     const enhancement = data.indexes.enhancementById.get(enhancementId)
     if (!enhancement) return []
-    const resolved = resolveEnhancementEffects(data, enhancementId, effectiveLevel)
+    const resolved = resolveEnhancementEffects(data, enhancementId, effectiveLevel, { position, itemCategoryId })
     if (resolved.status !== 'resolved') return []
     return [
       {
         position,
         enhancement,
-        effects: resolved.effects.map(({ effect, modifier, bonusType }) => ({
-          name: effect.displayName,
-          modifier: formatResolvedEffectModifier(modifier),
-          ...(modifier.status === 'resolved' &&
-            typeof modifier.value === 'number' &&
-            !Number.isInteger(modifier.value) && { calculationValue: modifier.value }),
-          ...(bonusType ? { bonus: bonusType.displayName } : {})
-        }))
+        effects: resolved.effects
+          .filter(
+            ({ trait }) =>
+              trait?.requires?.every(({ key }) => hasTrait(key) === true) !== false &&
+              trait?.excludes?.every(({ key }) => hasTrait(key) === false) !== false
+          )
+          .map(({ effect, modifier, bonusType, trait }) => ({
+            name: effect.displayName,
+            ...((trait?.effect === 'Keen' || trait?.effect === 'Impact') && { notes: trait.effect }),
+            modifier: formatResolvedEffectModifier(modifier),
+            ...(modifier.status === 'resolved' &&
+              typeof modifier.value === 'number' &&
+              !Number.isInteger(modifier.value) && { calculationValue: modifier.value }),
+            ...(bonusType ? { bonus: bonusType.displayName } : {})
+          }))
       }
     ]
   })

@@ -30,7 +30,7 @@ import {
 } from './augmentRules.ts'
 import {
   type EssenceEffectDisplayData,
-  formatResolvedEffectModifier,
+  formatEssenceEffect,
   resolveEnhancementEffects,
   resolveEssenceEffects
 } from './enhancementEffects.ts'
@@ -65,21 +65,14 @@ const isDualPrefix = (enhancement: EssenceEnhancement) =>
   enhancement.minimumItemLevel === dualPrefixMinimumLevel &&
   enhancement.placements.some(({ position }) => position === 'prefix')
 
-const formatEffectDisplay = ({ effect, modifier, bonusType }: EssenceEffectDisplayData): string => {
-  const formattedModifier = formatResolvedEffectModifier(modifier)
-  return `${effect.displayName}${formattedModifier ? ': ' + formattedModifier : ''}${
-    bonusType ? ' (' + bonusType.displayName + ')' : ''
-  }`
-}
-
 const EffectDetails = ({ effects }: { effects: readonly EssenceEffectDisplayData[] }) => {
   if (effects.length === 0) return null
 
   return (
     <Stack gap={2}>
       {effects.map((effect) => (
-        <Text key={effect.effect.id} c='dimmed' size='xs'>
-          {formatEffectDisplay(effect)}
+        <Text key={effect.effect.id + formatEssenceEffect(effect)} c='dimmed' size='xs'>
+          {formatEssenceEffect(effect)}
         </Text>
       ))}
     </Stack>
@@ -117,11 +110,19 @@ const PlannedItemEditor = memo(
       : toSelectData(prefixChoices)
     const suffixChoices = getAvailableEnhancementChoices(data, equipmentSlotId, 'suffix', effectiveMinimumLevel)
     const extraChoices = getAvailableEnhancementChoices(data, equipmentSlotId, 'extra', effectiveMinimumLevel)
-    const resolveSelectedEnhancementEffects = (enhancementId: string | null) =>
-      enhancementId === null ? [] : resolveEnhancementEffects(data, enhancementId, effectiveMinimumLevel).effects
-    const prefixEffects = resolveSelectedEnhancementEffects(item.prefixEnhancementId)
-    const suffixEffects = resolveSelectedEnhancementEffects(item.suffixEnhancementId)
-    const extraEffects = resolveSelectedEnhancementEffects(item.extraEnhancementId)
+    const resolveSelectedEnhancementEffects = (
+      enhancementId: string | null,
+      position: 'prefix' | 'suffix' | 'extra'
+    ) =>
+      enhancementId === null
+        ? []
+        : resolveEnhancementEffects(data, enhancementId, effectiveMinimumLevel, {
+            position,
+            itemCategoryId: equipmentSlot.itemCategoryIds[0]
+          }).effects
+    const prefixEffects = resolveSelectedEnhancementEffects(item.prefixEnhancementId, 'prefix')
+    const suffixEffects = resolveSelectedEnhancementEffects(item.suffixEnhancementId, 'suffix')
+    const extraEffects = resolveSelectedEnhancementEffects(item.extraEnhancementId, 'extra')
     const extraEnabled = hasCannithMarkExtraAffixPermission(data, item.hasCannithMark)
     const availableAugmentSlotTypes = getAvailableAugmentSlotTypes(
       data,
@@ -301,8 +302,8 @@ const PlannedItemEditor = memo(
                             <Table.Tr key={shard.id}>
                               <Table.Th scope='row'>{shard.displayName}</Table.Th>
                               <Table.Td>
-                                {resolveEssenceEffects(data, shard.effects, effectiveMinimumLevel)
-                                  .map(formatEffectDisplay)
+                                {resolveEnhancementEffects(data, shard.id, effectiveMinimumLevel)
+                                  .effects.map(formatEssenceEffect)
                                   .join(', ')}
                               </Table.Td>
                             </Table.Tr>

@@ -1,11 +1,20 @@
 import LZString from 'lz-string'
 import { expect, it, vi } from 'vitest'
 import { loadEssenceCraftingData } from './data'
-import { resolveEnhancementEffects } from './enhancementEffects'
+import { describeEssenceEffectTrait, essenceEffectDisplayName, resolveEnhancementEffects } from './enhancementEffects'
 import { decodeEssenceCraftingPermalink } from './permalink'
 import { getAvailableEnhancementChoices } from './enhancementEligibility'
 import { calculatePlanMaterials } from './materialCalculations'
 import { hydrateEssencePlan } from './plannerTransitions'
+import { getRemovedShardSelections } from './plannerStorage'
+import { collectEquippedEffects } from '../gearPlanner/effects'
+import {
+  createGearPlannerEssenceCraftingConfiguration,
+  getEssenceCraftedGearPlannerItems,
+  resolveGearPlannerEssenceAffixes
+} from '../gearPlanner/essenceCrafting'
+import { gearPlannerSlots } from '../gearPlanner/gearPlanner.types'
+import { createEmptyGearPlannerEquipment } from '../gearPlanner/planner'
 
 it.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')(
   'loads the live native shards and restores a saved plan',
@@ -79,6 +88,84 @@ it.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')(
         status: 'unavailable',
         reason: { placementUnavailable: true }
       })
+      const shardId = (name: string) => {
+        const shard = data.enhancements.find(({ displayName }) => displayName === name)
+        if (!shard) throw new Error('Missing ' + name)
+        return shard.id
+      }
+      const keenImpact = resolveEnhancementEffects(data, shardId('Keen/Impact'), 20).effects
+      expect(keenImpact.map(essenceEffectDisplayName)).toEqual([
+        'Keen (Critical Threat Range)',
+        'Impact (Critical Threat Range)'
+      ])
+      expect(keenImpact.map(({ trait }) => describeEssenceEffectTrait(trait))).toEqual([
+        'Excludes bludgeoning damage',
+        'Requires bludgeoning damage'
+      ])
+      const [melee, ranged] = getEssenceCraftedGearPlannerItems(gearPlannerSlots.mainHand, 20)
+      const [gloves] = getEssenceCraftedGearPlannerItems(gearPlannerSlots.hands, 20)
+      const [armor] = getEssenceCraftedGearPlannerItems(gearPlannerSlots.armor, 20)
+      const configuration = createGearPlannerEssenceCraftingConfiguration(data, 20)
+      const essenceCrafting = {
+        [gloves.id]: { ...configuration, prefixId: shardId('Fletching') },
+        [melee.id]: { ...configuration, suffixId: shardId('Doubleshot') }
+      }
+      const names = (weapon: typeof melee) =>
+        collectEquippedEffects(
+          { ...createEmptyGearPlannerEquipment(), 'Main Hand': weapon, Hands: gloves },
+          {},
+          {},
+          {},
+          { essenceData: data, essenceCrafting }
+        ).map(({ effect }) => effect.name)
+      expect(names(melee)).toEqual([])
+      expect(names(ranged)).toEqual(['Ranged Attack Speed', 'Doubleshot'])
+      const shatter = { ...configuration, suffixId: shardId('Shatter') }
+      expect(resolveGearPlannerEssenceAffixes(data, ranged, shatter, null)[0].effects).toEqual([])
+      expect(resolveGearPlannerEssenceAffixes(data, melee, shatter, null)[0].effects.map(({ name }) => name)).toEqual([
+        'Tactical DC: Sunder',
+        'Tactical DC: Improved Sunder'
+      ])
+      const keen = { ...configuration, suffixId: shardId('Keen/Impact') }
+      expect(resolveGearPlannerEssenceAffixes(data, melee, keen, null)[0].effects).toEqual([])
+      expect(
+        resolveGearPlannerEssenceAffixes(data, melee, { ...keen, baseTrait: 'bludgeoning-damage' }, null)[0].effects
+      ).toEqual([expect.objectContaining({ name: 'Critical Threat Range', notes: 'Impact' })])
+      expect(
+        resolveGearPlannerEssenceAffixes(data, melee, { ...keen, baseTrait: 'other-damage' }, null)[0].effects
+      ).toEqual([expect.objectContaining({ name: 'Critical Threat Range', notes: 'Keen' })])
+      const twilight = { ...configuration, prefixId: shardId('Twilight') }
+      expect(
+        resolveGearPlannerEssenceAffixes(data, armor, { ...twilight, baseTrait: 'no-arcane-spell-failure' }, null)[0]
+          .effects
+      ).toEqual([])
+      expect(
+        resolveGearPlannerEssenceAffixes(data, armor, { ...twilight, baseTrait: 'arcane-spell-failure' }, null)[0]
+          .effects
+      ).toEqual([expect.objectContaining({ name: 'Twilight' })])
+      const savedItem = (name: string) => ({
+        prefixEnhancementId: shardId(name),
+        suffixEnhancementId: null,
+        extraEnhancementId: null,
+        hasCannithMark: false,
+        minimumLevelOverride: null,
+        augmentSlots: []
+      })
+      const source = {
+        masterMinimumLevel: 20,
+        activeSlotIds: ['orb', 'shield'],
+        itemsBySlotId: {
+          orb: savedItem('Convalescent'),
+          shield: savedItem('Anchored')
+        }
+      }
+      const restored = hydrateEssencePlan(data, source)
+      expect(restored.itemsBySlotId.orb?.prefixEnhancementId).toBeNull()
+      expect(restored.itemsBySlotId.shield?.prefixEnhancementId).toBeNull()
+      expect(getRemovedShardSelections(data, source, restored)).toEqual([
+        'Orb prefix · Convalescent',
+        'Shield prefix · Anchored'
+      ])
     } finally {
       vi.unstubAllGlobals()
     }
