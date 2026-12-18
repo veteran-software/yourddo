@@ -1,3 +1,5 @@
+import CompoundEnchantment from '../components/CompoundEnchantment'
+import { formatGearPlannerSetEffect } from '../sets'
 import type { ImportedCharacter } from '../importedCharacter'
 import { statValue } from '../loadoutComparison'
 import layout from '../../../shared/layout/PlannerWorkspace.module.css'
@@ -30,12 +32,6 @@ import { gearPlannerReforgingStageLabel } from '../reforging.ts'
 
 const bonusTypeLabel = (bonusType: string) =>
   bonusType === 'no type' ? 'No type' : bonusType.replace(/\b\w/g, (letter) => letter.toUpperCase())
-
-const sourceLabel = (source: GearPlannerEffectSource) => {
-  const modifier = source.effect.modifier == null ? '' : ` ${String(source.effect.modifier)}`
-  const bonus = source.effect.bonus == null || source.effect.bonus === '' ? '' : ` (${String(source.effect.bonus)})`
-  return `${source.effect.name}${modifier}${bonus}`
-}
 
 const reforgingStageLabel = (source: GearPlannerEffectSource) =>
   source.reforgingStage ? gearPlannerReforgingStageLabel[source.reforgingStage] : 'Reforging upgrade'
@@ -84,7 +80,8 @@ export const EquippedEnchantmentList = ({
   label: string
 }) => {
   const listRef = useRef<HTMLUListElement | HTMLOListElement>(null)
-  const scrollable = compact && sources.length > 5
+  const groups = [...Map.groupBy(sources, (source) => source.effect.compound ?? source).values()]
+  const scrollable = compact && groups.length > 5
   useEffect(() => {
     const list = listRef.current
     if (!list || !scrollable) return
@@ -105,7 +102,7 @@ export const EquippedEnchantmentList = ({
   return (
     <Stack gap={4} mt='xs'>
       <Text c='dimmed' size='xs' fw={600}>
-        Enchantments{compact ? ` (${String(sources.length)})` : ''}
+        Enchantments{compact ? ` (${String(groups.length)})` : ''}
       </Text>
       <List
         ref={(element: HTMLUListElement | HTMLOListElement | null) => {
@@ -118,7 +115,19 @@ export const EquippedEnchantmentList = ({
         listStyleType='disc'
         style={{ overflowWrap: 'anywhere' }}
       >
-        {sources.map((source) => {
+        {groups.map((entries) => {
+          const source = entries[0]
+          const compound = source.effect.compound
+          if (compound)
+            return (
+              <List.Item key={source.id}>
+                <CompoundEnchantment
+                  name={compound.name}
+                  entries={entries}
+                  render={(entry, detail) => <EquippedEffect id={entry.id} conflicts={conflicts} label={detail} />}
+                />
+              </List.Item>
+            )
           const resolution = conflicts.bySourceId[source.id]
           const lesser = resolution && !resolution.isEffective
           const effectiveState = resolution ? 'effective' : 'none'
@@ -129,7 +138,7 @@ export const EquippedEnchantmentList = ({
               data-conflict-state={lesser ? 'lesser' : effectiveState}
               data-testid={`equipped-effect-${source.id}`}
             >
-              <EquippedEffect id={source.id} conflicts={conflicts} label={sourceLabel(source)} />
+              <EquippedEffect id={source.id} conflicts={conflicts} label={formatGearPlannerSetEffect(source.effect)} />
             </List.Item>
           )
         })}
@@ -261,6 +270,9 @@ const EnchantmentsTool = ({
                         style={{ overflowWrap: 'anywhere' }}
                       >
                         {sourceProvenance(entry)}
+                        {entry.effect.compound && entry.effect.compound.name !== entry.effect.name &&
+                          ' · ' + entry.effect.compound.name}
+                        {entry.effect.procLines && ' · ' + entry.effect.procLines.join(' · ')}
                         {character && entry.effect.modifier != null && ' · ' + String(entry.effect.modifier)}
                       </Text>
                     ))}

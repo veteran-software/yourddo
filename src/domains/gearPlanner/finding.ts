@@ -11,16 +11,22 @@ import { slaveLordsMarker } from './slaveLords'
 export type GearFindTarget =
   { kind: 'effect'; name: string; bonusType?: string } | { kind: 'item' | 'filigree'; name: string }
 
+export function effectSearchNames(effect: GearPlannerEffect) {
+  if (!effect.compound) return [effect.name]
+  return [effect.name, effect.compound.name, ...(effect.procLines ?? [])]
+}
+
 export function matchesGearEffect(
   effect: GearPlannerEffect,
   query: string,
   bonusType: string | null | undefined,
   exact: boolean
 ) {
-  const name = normalizeEffectName(effect.name)
-  return (
-    (exact ? name === query : name.includes(query)) && (!bonusType || normalizeBonusType(effect.bonus) === bonusType)
-  )
+  if (bonusType && normalizeBonusType(effect.bonus) !== bonusType) return false
+  return effectSearchNames(effect).some((label) => {
+    const name = normalizeEffectName(label)
+    return exact ? name === query : name.includes(query)
+  })
 }
 
 export function candidateSetDetails(item: GearPlannerItem, data?: Partial<Pick<GearPlannerData, 'crafting'>>) {

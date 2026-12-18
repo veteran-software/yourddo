@@ -683,6 +683,11 @@ describe('Gear Planner production CDN validation', () => {
         const member = might?.members.find(piece => piece.name === name && piece.level === 8)
         expect(member?.sources).toContain('Head · Slave Lords set')
       }
+      const fingers = data.itemsBySlot.Hands.find(({ source }) => source.catalogId === 1879289119)
+      if (!fingers) throw new Error("Missing Liar's Fingers")
+      const equipped = collectEquippedEffects({ ...createEmptyGearPlannerEquipment(), Hands: fingers })
+      expect(aggregateEffectSummary(equipped)).toContainEqual(expect.objectContaining({ name: 'Skill: Bluff', total: 12 }))
+      expect(equipped.flatMap(({ effect }) => effect.procLines ?? [])).toContain('10% chance to inflict Bluffed for 4 seconds')
       await verifyEquippedTroveBonuses(data)
       for (const [slot, name, rolls] of [
         ['Off Hand', 'Machination of Madness', ['Shield Boost +2', 'Shield Boost +4', 'Weapon Boost +2', 'Weapon Boost +4']],

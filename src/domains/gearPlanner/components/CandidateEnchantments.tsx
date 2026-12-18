@@ -1,3 +1,4 @@
+import CompoundEnchantment from './CompoundEnchantment'
 import { keyedEntries } from '../../../shared/ui/keyedEntries'
 import type { createCandidateComparison } from '../finding'
 import { matchesGearEffect, statFamily } from '../finding'
@@ -34,10 +35,10 @@ export default function CandidateEnchantments({
 }: Readonly<Props>) {
   const effects = item.source.enchantments
   if (!effects?.length) return null
-  const groups = Map.groupBy(effects, (effect) => String(effect.bonus ?? '').trim())
+  const groups = Map.groupBy(effects, (effect) => effect.compound ?? String(effect.bonus ?? '').trim())
   return (
     <fieldset className={classes.statSheet} aria-label={label}>
-      {[...groups].map(([bonus, group]) => {
+      {[...groups].map(([bonus, group], bandIndex) => {
         const stats = keyedEntries(group).map(({ key, value: effect }) => {
           const first = comparisonNote(comparison, item, effect)
           const second = otherDestination ? comparisonNote(comparison, otherDestination, effect) : first
@@ -59,6 +60,24 @@ export default function CandidateEnchantments({
             matched: Boolean(query || bonusType) && matchesGearEffect(effect, query, bonusType, exact)
           }
         })
+        if (typeof bonus !== 'string')
+          return (
+            <div key={String(bandIndex) + bonus.name} className={classes.bonusBand}>
+              <div className={classes.bandLabel}>Effects</div>
+              <div className={classes.statRow} style={{ display: 'block' }}>
+                <CompoundEnchantment
+                  name={bonus.name}
+                  entries={stats}
+                  render={({ matched, note, upgrade }, detail) => (
+                    <>
+                      {matched ? <mark>{detail}</mark> : detail}
+                      {note && <small data-upgrade={upgrade}>{note}</small>}
+                    </>
+                  )}
+                />
+              </div>
+            </div>
+          )
         return (
           <div key={bonus} className={classes.bonusBand}>
             <div className={classes.bandLabel}>{bonus || 'Effects'}</div>

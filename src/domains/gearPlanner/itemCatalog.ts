@@ -208,6 +208,34 @@ function equipmentBonuses(
   return stats
 }
 
+function procDetails(proc: Row): string[] {
+  if (!publicRecord(proc)) return []
+  const chance =
+    typeof proc.procChance === 'number' ? String(Number((proc.procChance * 100).toFixed(6))) + '% chance to ' : ''
+  const seconds = proc.durationSeconds
+  const duration =
+    typeof seconds === 'number' ? ' for ' + String(seconds) + (seconds === 1 ? ' second' : ' seconds') : ''
+  const visible = rows(proc.outcomes ?? [], 'proc outcomes').filter(publicRecord)
+  const outcomes = visible.flatMap((outcome) => {
+    if (typeof outcome.displayName === 'string') {
+      if (typeof outcome.value === 'number') {
+        const { modifier } = statModifier(outcome, outcome.value, outcome.displayName, 'equipment')
+        return [outcome.displayName + ' ' + (Number(modifier) > 0 ? '+' : '') + String(modifier)]
+      }
+      return [outcome.displayName]
+    }
+    if (outcome.type === 'damage' && typeof outcome.expression === 'string') {
+      const types = Array.isArray(outcome.damageTypes) ? outcome.damageTypes.join('/') : ''
+      return [[outcome.expression, types, 'damage'].filter(Boolean).join(' ')]
+    }
+    return []
+  })
+  const label = outcomes.join(', ') || (typeof proc.name === 'string' ? proc.name : '')
+  if (!label) return []
+  const verb = outcomes.length === 1 && visible[0]?.value === true ? 'inflict ' : 'apply '
+  return [(chance ? chance + verb : '') + label + duration]
+}
+
 function effectStats(effect: Row, source: EffectSource, includeSkillEnhancement = false): GearPlannerEffect[] {
   const notes = typeof effect.description === 'string' ? effect.description : undefined
   const name = typeof effect.displayName === 'string' ? effect.displayName.trim() : ''
@@ -217,7 +245,14 @@ function effectStats(effect: Row, source: EffectSource, includeSkillEnhancement 
     notes,
     includeSkillEnhancement
   )
-  if (name && (!stats.length || (Array.isArray(effect.procs) && effect.procs.length))) stats.push({ name, notes })
+  const procLines = rows(effect.procs ?? [], 'procs').flatMap(procDetails).filter((line) => line !== name)
+  if (name && procLines.length) stats.push({ name, notes, procLines })
+  else if (name && !stats.length) stats.push({ name, notes })
+  if (name && (stats.length > 1 || procLines.length)) {
+    // Keep each stat independently stackable while retaining its resolved variant for display.
+    const compound = { name }
+    for (const stat of stats) stat.compound = compound
+  }
   if (isMythicBoostName(name))
     for (const stat of stats) stat.mythicName = name
   const discrepancies = discrepancyNotes(effect, source)

@@ -709,12 +709,6 @@ const ItemBrowser = ({
   const { inventory, ownedOnly, setOwnedOnly } = useTroveInventory()
   const canSearchSeasons = supportsSeasonSearch(inventory)
   if (season && !canSearchSeasons) setSeason(null)
-  const enchantmentOptions = useMemo(
-    () => data.enchantmentNames && canSearchSeasons
-      ? [...new Set([...data.enchantmentNames, ...hardcoreSeasons])]
-      : data.enchantmentNames,
-    [data.enchantmentNames, canSearchSeasons]
-  )
   const filtersId = useId()
   const filterSlot = finding ? slotFilter : slot
   const effectQuery = search.trim().toLowerCase()
@@ -730,6 +724,15 @@ const ItemBrowser = ({
     () => (filterSlot ? eligibleCandidates.filter(({ item }) => item.slot === filterSlot) : eligibleCandidates),
     [eligibleCandidates, filterSlot]
   )
+  const enchantmentOptions = useMemo(() => {
+    if (!data.enchantmentNames) return undefined
+    const names = new Set(data.enchantmentNames)
+    for (const { effects } of candidates) {
+      for (const { compound } of effects) if (compound) names.add(compound.name)
+    }
+    if (canSearchSeasons) for (const name of hardcoreSeasons) names.add(name)
+    return [...names]
+  }, [data.enchantmentNames, candidates, canSearchSeasons])
   const bonusTypes = useMemo(
     () =>
       finding
