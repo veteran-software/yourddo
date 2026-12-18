@@ -1,6 +1,6 @@
 import type { EssenceAffixPosition, EssenceCraftingData } from '../essenceCrafting/essenceCrafting.types.ts'
 import { slaveLordsCraftGroups } from './slaveLordsCrafting'
-import { candidateSetDetails, matchesGearEffect } from './finding'
+import { candidateSetDetails, effectSearchNames, matchesGearEffect } from './finding'
 import { ownsTroveItem, troveHardcoreSeasons, type TroveInventory } from './trove'
 import { getGearPlannerBaseAugmentSlots, isCompatibleGearPlannerAugment } from './augments.ts'
 import { canApplyGearPlannerCurse, gearPlannerCurseIdentity } from './curses.ts'
@@ -454,7 +454,7 @@ export const prepareGearPlannerCandidates = (
       ...(seasons.length && { seasons }),
       item,
       effects,
-      searchText: normalizeSearch([item.source.name, ...effects.map((e) => e.name), ...sets, ...seasons].join(' ')),
+      searchText: normalizeSearch([item.source.name, ...effects.flatMap(effectSearchNames), ...sets, ...seasons].join(' ')),
       type: gearPlannerItemType(item),
       sets,
       craftGroups

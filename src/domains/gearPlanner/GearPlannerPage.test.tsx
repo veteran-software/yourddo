@@ -1835,6 +1835,23 @@ describe('GearPlannerPage', () => {
     expect(snapshot.objectiveBonuses.get('enhancement')?.amount).toBe(2)
   })
 
+  it('offers compound names in exact gear search even when the published list only names stats', async () => {
+    const compound = { name: 'Deception +2' }
+    const catalog = dataWithItems([
+      item('deception', 'Head', 'Sneaky Helm', 4, [
+        { name: 'Sneak Attack Rolls', modifier: 2, compound },
+        { name: 'Sneak Attack Damage', modifier: 3, compound }
+      ])
+    ])
+    await renderReadyPage({ ...catalog, enchantmentNames: ['Sneak Attack Rolls', 'Sneak Attack Damage'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Select Head' }))
+    const search = screen.getByRole('combobox', { name: 'Search items' })
+    fireEvent.focus(search)
+    fireEvent.change(search, { target: { value: 'deception' } })
+    fireEvent.click(await screen.findByRole('option', { name: compound.name }))
+    expect(screen.getByRole('button', { name: 'Equip Sneaky Helm' })).toBeTruthy()
+  })
+
   it('uses exported enchantment labels in Focus Stats and exact equipment search', async () => {
     const dice = 'Eldritch Blast: Dice'
     const pact = 'Eldritch Blast: Pact Dice'

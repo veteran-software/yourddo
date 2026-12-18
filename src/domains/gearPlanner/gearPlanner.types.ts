@@ -51,6 +51,8 @@ export const gearPlannerPetSlots = [
 export const allGearPlannerSlots = [...gearPlannerCharacterSlots, ...gearPlannerPetSlots] as const
 
 export interface GearPlannerEffect {
+  compound?: { name: string }
+  procLines?: readonly string[]
   mythicName?: string
   discrepancyNotes?: readonly string[]
   name: string
