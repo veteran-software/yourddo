@@ -20,6 +20,7 @@ import type {
   EssenceCraftingData,
   EssenceCraftingIndexes,
   EssenceEffect,
+  EssenceEffectTrait,
   EssenceEnhancement,
   EssenceEnhancementRecipe,
   EssenceFixedModifier,
@@ -213,6 +214,24 @@ const parseEffect = (value: unknown, owner: string, minimum: number, maximum: nu
   }
 }
 
+const parseEffectTraits = (value: unknown, itemCategoryIds: readonly string[], owner: string): EssenceEffectTrait[] =>
+  expectArray(value, `effect traits for ${owner}`).map((entry) => {
+    const row = expectRecord(entry, owner)
+    if (!nonEmptyString(row.effect)) return invalid(`missing effect name for ${owner}`)
+    const conditions = (conditionsValue: unknown) =>
+      conditionsValue === undefined
+        ? undefined
+        : expectArray(conditionsValue, owner).map((condition) => {
+            const { key, label } = expectRecord(condition, owner)
+            if (!nonEmptyString(key) || !nonEmptyString(label)) return invalid(`invalid effect condition for ${owner}`)
+            return { key, label }
+          })
+    const requires = conditions(row.requires)
+    const excludes = conditions(row.excludes)
+    if (!requires?.length && !excludes?.length) return invalid(`missing effect condition for ${owner}`)
+    return { effect: row.effect, itemCategoryIds, ...(requires && { requires }), ...(excludes && { excludes }) }
+  })
+
 const parsePlacement = (value: unknown, owner: string): EssencePlacement => {
   const record = expectRecord(value, `placement for ${owner}`)
   const itemCategoryIds = expectArray(record.itemCategoryIds, `placement categories for ${owner}`)
@@ -228,10 +247,21 @@ const parsePlacement = (value: unknown, owner: string): EssencePlacement => {
   const floors = record.minimumItemLevels === undefined ? undefined : expectRecord(record.minimumItemLevels, owner)
   if (floors && Object.entries(floors).some(([category, floor]) => !ids.includes(category) || !positiveInteger(floor)))
     invalid(`invalid placement minimum item level for ${owner}`)
+  const effectTraits =
+    record.effectTraits === undefined
+      ? []
+      : expectArray(record.effectTraits, owner).flatMap((entry) => {
+          const trait = expectRecord(entry, owner)
+          const categories = expectArray(trait.itemCategoryIds, owner)
+          if (!categories.length || !categories.every((id) => typeof id === 'string' && ids.includes(id)))
+            return invalid(`invalid effect trait categories for ${owner}`)
+          return parseEffectTraits([trait], categories as string[], owner)
+        })
   return {
     position: record.position as EssenceAffixPosition,
     itemCategoryIds: ids,
-    ...(floors && { minimumItemLevels: floors as Record<string, number> })
+    ...(floors && { minimumItemLevels: floors as Record<string, number> }),
+    ...(effectTraits.length > 0 && { effectTraits })
   }
 }
 
@@ -643,6 +673,38 @@ const removedPlacements = new Map<string, readonly EssencePlacement[]>([
   ['Insightful Deadly', [{ position: 'extra', itemCategoryIds: ['shield'] }]]
 ])
 
+for (const [category, names] of [
+  ['shield', ['Anchored', "Arcanist's", "Champion's", 'Flowing', 'Sensory', 'Willful']],
+  [
+    'orb',
+    [
+      'Convalescent',
+      'Dynamic',
+      'Earth Absorbing',
+      'Earth Attuned',
+      'Electric Absorbing',
+      'Equilibrium',
+      'Flame Absorbing',
+      'Flame Attuned',
+      'Frost Absorbing',
+      'Frost Attuned',
+      'Frozen',
+      'Healthy',
+      'Poison-Proof',
+      'Riptide',
+      'Riveted',
+      'Slaying',
+      'Smoke Aligned',
+      'Soul Capturing',
+      'Watchful',
+      'Windswept',
+      'Wintry'
+    ]
+  ]
+] as const) {
+  for (const name of names) removedPlacements.set(name, [{ position: 'prefix', itemCategoryIds: [category] }])
+}
+
 function previousShardPlacements(enhancements: readonly EssenceEnhancement[]) {
   return new Map(
     enhancements.map((shard) => [
@@ -674,6 +736,7 @@ function nativePlacements(recipe: Record<string, unknown>, level: number): Essen
     const categories = expectArray(recipe[position], position + ' shard slots').map(nativeCategory)
     if (!categories.length) return []
     const floors = new Map<string, number>()
+    const effectTraits: EssenceEffectTrait[] = []
     for (const entry of rules[position] === undefined ? [] : expectArray(rules[position], 'position rules')) {
       const rule = expectRecord(entry, 'shard placement rule')
       if (
@@ -682,27 +745,46 @@ function nativePlacements(recipe: Record<string, unknown>, level: number): Essen
         (rule.minItemLevel !== undefined && !positiveInteger(rule.minItemLevel))
       )
         return invalid('unsupported shard placement rule')
-      for (const slot of expectArray(rule.slots, 'placement slots').map(nativeCategory)) {
+      const slots = expectArray(rule.slots, 'placement slots').map(nativeCategory)
+      for (const slot of slots) {
         if (!categories.includes(slot) || (rule.shieldType === 'Orb' && slot !== 'orb'))
           return invalid('shard placement rule does not match its slots')
         const floor = positiveInteger(rule.minItemLevel) ? Math.max(rule.minItemLevel, level) : level
         floors.set(slot, Math.min(floors.get(slot) ?? floor, floor))
       }
+      if (rule.effectTraits !== undefined) effectTraits.push(...parseEffectTraits(rule.effectTraits, slots, position))
     }
-    return [{ position, itemCategoryIds: [...new Set(categories)], minimumItemLevels: Object.fromEntries(floors) }]
+    return [
+      {
+        position,
+        itemCategoryIds: [...new Set(categories)],
+        minimumItemLevels: Object.fromEntries(floors),
+        ...(effectTraits.length > 0 && { effectTraits })
+      }
+    ]
   })
 }
 
 function combinePlacements(bound: readonly EssencePlacement[], unbound: readonly EssencePlacement[], level: number) {
   return [...affixPositions].flatMap((position) => {
     const floors = new Map<string, number>()
-    for (const placement of [...bound, ...unbound].filter((entry) => entry.position === position))
+    const effectTraits = new Map<string, EssenceEffectTrait>()
+    for (const placement of [...bound, ...unbound].filter((entry) => entry.position === position)) {
       for (const category of placement.itemCategoryIds) {
         const floor = placement.minimumItemLevels?.[category] ?? level
         floors.set(category, Math.min(floors.get(category) ?? floor, floor))
       }
+      for (const trait of placement.effectTraits ?? []) effectTraits.set(JSON.stringify(trait), trait)
+    }
     return floors.size
-      ? [{ position, itemCategoryIds: [...floors.keys()], minimumItemLevels: Object.fromEntries(floors) }]
+      ? [
+          {
+            position,
+            itemCategoryIds: [...floors.keys()],
+            minimumItemLevels: Object.fromEntries(floors),
+            ...(effectTraits.size > 0 && { effectTraits: [...effectTraits.values()] })
+          }
+        ]
       : []
   })
 }

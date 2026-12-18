@@ -6,8 +6,10 @@ import { getGearPlannerBaseAugmentSlots, isCompatibleGearPlannerAugment } from '
 import { canApplyGearPlannerCurse, gearPlannerCurseIdentity } from './curses.ts'
 import {
   createGearPlannerEssenceCraftingConfiguration,
+  essenceBaseTraitOptions,
   getGearPlannerEssenceEnhancementChoices,
   type GearPlannerEssenceCraftingConfigurations,
+  type GearPlannerEssenceBaseTrait,
   isEssenceCraftedGearPlannerItem,
   isGearPlannerEssenceAffixValid,
   isGearPlannerEssenceCraftingMaterial
@@ -208,6 +210,7 @@ export const equipGearPlannerItemInSelection = (
 export type GearPlannerEssenceCraftingUpdate =
   | { kind: 'minimum-level'; minimumLevel: number }
   | { kind: 'material'; material: string }
+  | { kind: 'base-trait'; baseTrait?: GearPlannerEssenceBaseTrait }
   | { kind: 'affix'; position: EssenceAffixPosition; enhancementId: string | null }
 
 export const setGearPlannerEssenceCraftingConfiguration = (
@@ -241,6 +244,19 @@ export const setGearPlannerEssenceCraftingConfiguration = (
     return {
       ...state,
       essenceCrafting: { ...state.essenceCrafting, [itemId]: { ...configuration, material: update.material } }
+    }
+  }
+
+  if (update.kind === 'base-trait') {
+    const { baseTrait } = update
+    if (
+      baseTrait === configuration.baseTrait ||
+      (baseTrait && !essenceBaseTraitOptions(item).some(({ value }) => value === baseTrait))
+    )
+      return state
+    return {
+      ...state,
+      essenceCrafting: { ...state.essenceCrafting, [itemId]: { ...configuration, baseTrait } }
     }
   }
 

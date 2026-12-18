@@ -8,9 +8,12 @@ import { restoredShardLevel } from '../essenceCrafting/enhancementEligibility'
 import { gearPlannerAugmentIdentity, isCompatibleGearPlannerAugment } from './augments.ts'
 import { canApplyGearPlannerCurse, collectSelectedGearPlannerCurses, gearPlannerCurseIdentity } from './curses.ts'
 import {
+  essenceBaseTraitOptions,
+  type GearPlannerEssenceBaseTrait,
   type GearPlannerEssenceCraftingConfiguration,
   getGearPlannerEssenceCraftingLevel,
   isEssenceCraftedGearPlannerItem,
+  isGearPlannerEssenceBaseTrait,
   isGearPlannerEssenceAffixValid,
   isGearPlannerEssenceCraftingMaterial,
   resolveEssenceCraftedGearPlannerItem
@@ -103,6 +106,7 @@ export interface PersistedGearPlannerEssenceCraftingV1 {
   itemId: string
   minimumLevel: number
   material: string
+  baseTrait?: GearPlannerEssenceBaseTrait
   prefixId: string | null
   suffixId: string | null
   extraId: string | null
@@ -378,10 +382,14 @@ const parseSelectedEssenceCrafting = (
     seen.add(itemId)
     if (typeof record.material !== 'string')
       throw new InvalidGearPlannerStateError(`${entryPath}.material must be a string`)
+    const { baseTrait } = record
+    if (baseTrait !== undefined && !isGearPlannerEssenceBaseTrait(baseTrait))
+      throw new InvalidGearPlannerStateError(`${entryPath}.baseTrait is invalid`)
     return {
       itemId,
       minimumLevel: requiredLevel(record.minimumLevel, `${entryPath}.minimumLevel`),
       material: record.material,
+      ...(baseTrait && { baseTrait }),
       prefixId: nullableSelectionId(record.prefixId, `${entryPath}.prefixId`),
       suffixId: nullableSelectionId(record.suffixId, `${entryPath}.suffixId`),
       extraId: nullableSelectionId(record.extraId, `${entryPath}.extraId`)
@@ -596,6 +604,7 @@ export const serializeGearPlannerState = (state: GearPlannerSetupsState): Persis
                 itemId: item.id,
                 minimumLevel: configuration.minimumLevel,
                 material: configuration.material,
+                ...(configuration.baseTrait && { baseTrait: configuration.baseTrait }),
                 prefixId: configuration.prefixId,
                 suffixId: configuration.suffixId,
                 extraId: configuration.extraId
@@ -871,6 +880,11 @@ function restoreEssenceConfiguration(
   }
   if (!isGearPlannerEssenceCraftingMaterial(savedEssence.material)) {
     report('ineligible-essence', 'Essence Crafted material is invalid')
+  }
+  if (savedEssence.baseTrait) {
+    const { baseTrait } = savedEssence
+    if (essenceBaseTraitOptions(item).some(({ value }) => value === baseTrait)) configuration.baseTrait = baseTrait
+    else report('ineligible-essence', 'Essence Crafted base trait is invalid for this item')
   }
   const selections = [
     ['prefix', savedEssence.prefixId],

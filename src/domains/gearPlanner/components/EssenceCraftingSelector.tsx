@@ -1,9 +1,15 @@
 import { type CharacterSettings, violatesDruidicOath } from '../character'
 import { Select, SimpleGrid, Stack, Text } from '@mantine/core'
-import { formatResolvedEffectModifier, resolveEnhancementEffects } from '../../essenceCrafting/enhancementEffects.ts'
+import {
+  describeEssenceEffectTrait,
+  essenceEffectDisplayName,
+  formatResolvedEffectModifier,
+  resolveEnhancementEffects
+} from '../../essenceCrafting/enhancementEffects.ts'
 import type { EssenceCraftingData, EssenceEnhancement } from '../../essenceCrafting/essenceCrafting.types.ts'
 import {
   type GearPlannerEssenceCraftingConfiguration,
+  essenceBaseTraitOptions,
   gearPlannerEssenceCraftingMaterials,
   getGearPlannerEssenceCraftingLevel,
   getGearPlannerEssenceEnhancementChoices,
@@ -19,6 +25,7 @@ interface EssenceCraftingSelectorProps {
   curse: GearPlannerCurse | null
   onMinimumLevelChange: (minimumLevel: number) => void
   onMaterialChange: (material: string) => void
+  onBaseTraitChange: (baseTrait: GearPlannerEssenceCraftingConfiguration['baseTrait']) => void
   onAffixChange: (position: 'prefix' | 'suffix' | 'extra', enhancementId: string | null) => void
 }
 
@@ -26,9 +33,10 @@ const effectLabel = (data: EssenceCraftingData, enhancement: EssenceEnhancement,
   if (effectiveLevel < enhancement.minimumItemLevel) return enhancement.displayName
   const resolved = resolveEnhancementEffects(data, enhancement.id, effectiveLevel)
   if (resolved.status !== 'resolved') return enhancement.displayName
-  const effects = resolved.effects.map(({ effect, modifier, bonusType }) => {
+  const effects = resolved.effects.map((entry) => {
+    const { modifier, bonusType } = entry
     const value = formatResolvedEffectModifier(modifier)
-    return `${effect.displayName}${value ? ' ' + value : ''}${bonusType ? ' (' + bonusType.displayName + ')' : ''}`
+    return `${essenceEffectDisplayName(entry)}${value ? ' ' + value : ''}${bonusType ? ' (' + bonusType.displayName + ')' : ''}`
   })
   return effects.length ? `${enhancement.displayName} (${effects.join('; ')})` : enhancement.displayName
 }
@@ -50,26 +58,31 @@ const withSelectedOption = (
 const EffectDetails = ({
   data,
   enhancementId,
-  effectiveLevel
+  effectiveLevel,
+  placement
 }: {
   data: EssenceCraftingData
   enhancementId: string | null
   effectiveLevel: number
+  placement: { position: 'prefix' | 'suffix' | 'extra'; itemCategoryId: string }
 }) => {
   if (!enhancementId) return null
   const enhancement = data.indexes.enhancementById.get(enhancementId)
   if (!enhancement || effectiveLevel < enhancement.minimumItemLevel) return null
-  const resolved = resolveEnhancementEffects(data, enhancementId, effectiveLevel)
+  const resolved = resolveEnhancementEffects(data, enhancementId, effectiveLevel, placement)
   if (resolved.status !== 'resolved') return null
   return (
     <Stack gap={1}>
-      {resolved.effects.map(({ effect, modifier, bonusType }) => {
+      {resolved.effects.map((entry) => {
+        const { effect, modifier, bonusType, trait } = entry
         const formattedModifier = formatResolvedEffectModifier(modifier)
+        const condition = describeEssenceEffectTrait(trait)
         return (
-          <Text key={effect.id} c='dimmed' size='xs'>
-            {effect.displayName}
+          <Text key={effect.id + condition} c='dimmed' size='xs'>
+            {essenceEffectDisplayName(entry)}
             {formattedModifier ? ` ${formattedModifier}` : ''}
             {bonusType ? ` (${bonusType.displayName})` : ''}
+            {condition ? ' · ' + condition : ''}
           </Text>
         )
       })}
@@ -85,12 +98,15 @@ const EssenceCraftingSelector = ({
   curse,
   onMinimumLevelChange,
   onMaterialChange,
+  onBaseTraitChange,
   onAffixChange
 }: EssenceCraftingSelectorProps) => {
   const effectiveLevel = getGearPlannerEssenceCraftingLevel(data, configuration, curse)
   const prefix = getGearPlannerEssenceEnhancementChoices(data, item, configuration, curse, 'prefix')
   const suffix = getGearPlannerEssenceEnhancementChoices(data, item, configuration, curse, 'suffix')
   const extra = getGearPlannerEssenceEnhancementChoices(data, item, configuration, curse, 'extra')
+  const itemCategoryId = item.essenceCrafting?.itemCategoryId ?? ''
+  const baseTraitOptions = essenceBaseTraitOptions(item)
   const { minimum, maximum } = data.rules.supportedItemLevels
   const minimumLevels = Array.from({ length: maximum - minimum + 1 }, (_, index) => {
     const value = minimum + index
@@ -114,6 +130,19 @@ const EssenceCraftingSelector = ({
             if (Number.isInteger(minimumLevel)) onMinimumLevelChange(minimumLevel)
           }}
         />
+        {baseTraitOptions.length > 0 && (
+          <Select
+            size='xs'
+            label={itemCategoryId === 'weapon' ? 'Weapon damage type' : 'Armor spell failure'}
+            placeholder='Unspecified'
+            clearable
+            data={[...baseTraitOptions]}
+            value={configuration.baseTrait ?? null}
+            onChange={(value) => {
+              onBaseTraitChange(baseTraitOptions.find((option) => option.value === value)?.value)
+            }}
+          />
+        )}
         <Select
           size='xs'
           label='Material'
@@ -143,7 +172,12 @@ const EssenceCraftingSelector = ({
             onAffixChange('prefix', enhancementId)
           }}
         />
-        <EffectDetails data={data} enhancementId={configuration.prefixId} effectiveLevel={effectiveLevel} />
+        <EffectDetails
+          data={data}
+          enhancementId={configuration.prefixId}
+          effectiveLevel={effectiveLevel}
+          placement={{ position: 'prefix', itemCategoryId }}
+        />
       </Stack>
       <Stack gap={3}>
         <Select
@@ -158,7 +192,12 @@ const EssenceCraftingSelector = ({
             onAffixChange('suffix', enhancementId)
           }}
         />
-        <EffectDetails data={data} enhancementId={configuration.suffixId} effectiveLevel={effectiveLevel} />
+        <EffectDetails
+          data={data}
+          enhancementId={configuration.suffixId}
+          effectiveLevel={effectiveLevel}
+          placement={{ position: 'suffix', itemCategoryId }}
+        />
       </Stack>
       {hasGearPlannerEssenceExtraSlot(configuration) && extra.length > 0 ? (
         <Stack gap={3}>
@@ -174,7 +213,12 @@ const EssenceCraftingSelector = ({
               onAffixChange('extra', enhancementId)
             }}
           />
-          <EffectDetails data={data} enhancementId={configuration.extraId} effectiveLevel={effectiveLevel} />
+          <EffectDetails
+            data={data}
+            enhancementId={configuration.extraId}
+            effectiveLevel={effectiveLevel}
+            placement={{ position: 'extra', itemCategoryId }}
+          />
         </Stack>
       ) : null}
     </Stack>

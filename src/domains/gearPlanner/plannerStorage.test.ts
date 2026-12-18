@@ -350,6 +350,12 @@ describe('Gear Planner setup serialization', () => {
     state = setGearPlannerSetupEssenceCraftingConfiguration(
       state,
       crafted.id,
+      { kind: 'base-trait', baseTrait: 'bludgeoning-damage' },
+      essenceData
+    )
+    state = setGearPlannerSetupEssenceCraftingConfiguration(
+      state,
+      crafted.id,
       {
         kind: 'affix',
         position: 'prefix',
@@ -367,6 +373,7 @@ describe('Gear Planner setup serialization', () => {
         itemId: crafted.id,
         minimumLevel: 2,
         material: 'Mithral',
+        baseTrait: 'bludgeoning-damage',
         prefixId: 'enhancement-split-prefix',
         suffixId: null,
         extraId: null
@@ -378,6 +385,7 @@ describe('Gear Planner setup serialization', () => {
     expect(restored.state.setups[0].essenceCrafting[crafted.id]).toEqual({
       minimumLevel: 2,
       material: 'Mithral',
+      baseTrait: 'bludgeoning-damage',
       prefixId: 'enhancement-split-prefix',
       suffixId: null,
       extraId: null

@@ -12,10 +12,18 @@ export interface EssenceNamedRecord {
 
 export type EssenceIngredient = EssenceNamedRecord
 
+export interface EssenceEffectTrait {
+  effect: string
+  itemCategoryIds: readonly string[]
+  requires?: readonly { key: string; label: string }[]
+  excludes?: readonly { key: string; label: string }[]
+}
+
 export interface EssencePlacement {
   position: EssenceAffixPosition
   itemCategoryIds: readonly string[]
   minimumItemLevels?: Readonly<Record<string, number>>
+  effectTraits?: readonly EssenceEffectTrait[]
 }
 
 export interface EssenceModifierBand {

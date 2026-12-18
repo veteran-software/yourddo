@@ -18,7 +18,12 @@ import {
 import { IconArrowDown, IconArrowUp, IconArrowsSort, IconCheck, IconSearch } from '@tabler/icons-react'
 import { useMemo, useRef, useState } from 'react'
 import { RevealFilteredResults } from '../../shared/layout/PlannerEditActions'
-import { formatResolvedEffectModifier, resolveEssenceEffects } from './enhancementEffects'
+import {
+  describeEssenceEffectTrait,
+  essenceEffectDisplayName,
+  formatResolvedEffectModifier,
+  resolveEnhancementEffects
+} from './enhancementEffects'
 import { getAvailableEquipmentSlots } from './equipment'
 import { placementMinimumLevel } from './enhancementEligibility'
 import type { EssenceBinding, EssenceCraftingData, EssenceEnhancement, EssenceRecipe } from './essenceCrafting.types'
@@ -303,7 +308,9 @@ const ShardLookup = ({ data, plan, onAction }: ShardLookupProps) => {
         String(selected.minimumItemLevel + index)
       )
     : []
-  const effects = selected?.enhancement ? resolveEssenceEffects(data, selected.enhancement.effects, effectiveLevel) : []
+  const effects = selected?.enhancement
+    ? resolveEnhancementEffects(data, selected.enhancement.id, effectiveLevel).effects
+    : []
   const updateFilters = (next: Partial<typeof filters>) => {
     setFilters((current) => ({ ...current, ...next }))
     setShowFiltered(false)
@@ -547,19 +554,24 @@ const ShardLookup = ({ data, plan, onAction }: ShardLookupProps) => {
                       />
                     </Group>
                     <dl className={styles.values}>
-                      {effects.map(({ effect, modifier, bonusType }) => (
-                        <div key={effect.id}>
+                      {effects.map((resolved) => (
+                        <div key={resolved.effect.id + describeEssenceEffectTrait(resolved.trait)}>
                           <dt>
-                            {effect.displayName}
-                            {bonusType && (
+                            {essenceEffectDisplayName(resolved)}
+                            {resolved.bonusType && (
                               <Text size='xs' c='dimmed'>
-                                {bonusType.displayName}
+                                {resolved.bonusType.displayName}
+                              </Text>
+                            )}
+                            {resolved.trait && (
+                              <Text size='xs' c='dimmed'>
+                                {describeEssenceEffectTrait(resolved.trait)}
                               </Text>
                             )}
                           </dt>
                           <dd>
-                            {formatResolvedEffectModifier(modifier) ??
-                              (modifier.status === 'no-match-for-item-level'
+                            {formatResolvedEffectModifier(resolved.modifier) ??
+                              (resolved.modifier.status === 'no-match-for-item-level'
                                 ? 'No value at this level'
                                 : 'No numeric value listed')}
                           </dd>

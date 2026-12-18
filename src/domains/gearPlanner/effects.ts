@@ -280,7 +280,7 @@ export const collectEquippedEffects = (
     ? equippedItems(equipment).flatMap((item) => {
         const configuration = essenceCrafting[item.id]
         if (!configuration) return []
-        return resolveGearPlannerEssenceAffixes(essenceData, item, configuration, slottedCurses[item.id]).flatMap(
+        return resolveGearPlannerEssenceAffixes(essenceData, item, configuration, slottedCurses[item.id], equipment['Main Hand']).flatMap(
           ({ position, enhancement, effects: essenceEffects }) =>
             essenceEffects.map((effect, effectIndex) => ({
               id: `${item.id}:essence:${position}:${encodeURIComponent(enhancement.id)}:${String(effectIndex)}`,

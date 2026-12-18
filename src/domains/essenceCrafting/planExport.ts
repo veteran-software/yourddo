@@ -3,7 +3,7 @@ import { scopedEffectLabel } from '../../shared/augments/scopedEffectLabel'
 import { warningMessage } from './craftingPlanPresentation.ts'
 import {
   type EssenceEffectDisplayData,
-  formatResolvedEffectModifier,
+  formatEssenceEffect,
   resolveEnhancementEffects,
   resolveEssenceEffects
 } from './enhancementEffects.ts'
@@ -174,13 +174,6 @@ export const formatEssencePlanJsonBackup = (
   recipeBinding: EssenceBinding
 ): string => `${JSON.stringify(createEssencePlanBackup(data, plan, recipeBinding), null, 2)}\n`
 
-const formatEffect = ({ effect, modifier, bonusType }: EssenceEffectDisplayData): string => {
-  const formattedModifier = formatResolvedEffectModifier(modifier)
-  return `${effect.displayName}${formattedModifier ? ': ' + formattedModifier : ''}${
-    bonusType ? ' (' + bonusType.displayName + ')' : ''
-  }`
-}
-
 const escapeBbCode = (value: string): string => value.replaceAll('[', '&#91;').replaceAll(']', '&#93;')
 
 const formatMaterials = (materials: readonly { displayName: string; quantity: number }[]): string =>
@@ -226,7 +219,7 @@ const selectedAugments = (data: EssenceCraftingData, item: PlannedItem) =>
   })
 
 function augmentLines(data: EssenceCraftingData, augment: ReturnType<typeof selectedAugments>[number], level: number) {
-  if (!augment.scoped) return resolveEssenceEffects(data, augment.effects, level).map(formatEffect)
+  if (!augment.scoped) return resolveEssenceEffects(data, augment.effects, level).map(formatEssenceEffect)
   const { presentation, fallbackDescription } = augment.scoped
   if (!presentation.length) return fallbackDescription ? [fallbackDescription] : []
   return presentation.flatMap((group) => [group.name, ...group.rows.map(scopedEffectLabel)])
@@ -287,7 +280,7 @@ function discordEnhancementLines(context: ExportContext, { item, materials, step
     const enhancement = data.indexes.enhancementById.get(enhancementId)
     lines.push(`- ${source[0].toUpperCase()}${source.slice(1)}: ${enhancement?.displayName ?? 'Unknown enhancement'}`)
     for (const effect of resolvedEffectsForSelection(data, enhancementId, materials.effectiveItemLevel)) {
-      lines.push(`  - Effect: ${formatEffect(effect)}`)
+      lines.push(`  - Effect: ${formatEssenceEffect(effect)}`)
     }
     const step = stepsBySource.get(source)
     if (step) lines.push(...formatDiscordStep(context, step))
@@ -366,7 +359,7 @@ function bbCodeEnhancementLines(context: ExportContext, { item, materials, steps
     const label = `${source[0].toUpperCase()}${source.slice(1)}`
     lines.push(`[*][b]${label}:[/b] ${escapeBbCode(enhancement?.displayName ?? 'Unknown enhancement')}`, '[list]')
     for (const effect of resolvedEffectsForSelection(data, enhancementId, materials.effectiveItemLevel)) {
-      lines.push(`[*]Effect: ${escapeBbCode(formatEffect(effect))}`)
+      lines.push(`[*]Effect: ${escapeBbCode(formatEssenceEffect(effect))}`)
     }
     const step = stepsBySource.get(source)
     if (step) lines.push(...formatBbCodeStep(context, step))
