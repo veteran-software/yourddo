@@ -713,7 +713,10 @@
   border: 0;
   border-bottom: 1px solid var(--app-border);
 }
-.choiceRow:hover,
+.choiceRow:disabled {
+  cursor: default;
+}
+.choiceRow:enabled:hover,
 .choiceRow[aria-expanded='true'] {
   background: var(--app-active);
 }

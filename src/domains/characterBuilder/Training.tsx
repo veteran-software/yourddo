@@ -13,7 +13,8 @@ import {
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { castingChoiceNames, resolveCasting, type Catalog, type Feature, type Named } from './catalog'
 import { abilities, type Build, type Decision, type Level, type Slot } from './model'
-import { remainingSpellChoices, featChoiceDetails, skillScore, skillTraining, type Sheet } from './sheet'
+import { spellAction, spellCapacity, spellModel } from './spellbook'
+import { featChoiceDetails, skillScore, skillTraining, type Sheet } from './sheet'
 import { Picker } from './controls'
 import { BuilderInfoModal } from './BuilderInfoModal'
 import { BuilderTooltip } from './BuilderTooltip'
@@ -406,6 +407,21 @@ function Skills({
   )
 }
 
+function spellControl(capacity: ReturnType<typeof spellCapacity>, castingId: number, granted: boolean) {
+  const known = capacity.known.find((v) => v.castingId === castingId)
+  if (known?.prepared === 'automatic') return { label: 'Automatically prepared' }
+  if (known?.prepared) return { action: 'unprepare', label: 'Prepared · Unprepare' } as const
+  if (known) {
+    if (capacity.model === 'limited') return { label: 'Known' }
+    if (!capacity.remaining) return { label: 'Known · Slots full' }
+    return { action: 'prepare', label: 'Known · Prepare' } as const
+  }
+  if (granted) return { label: 'Granted' }
+  if (capacity.model === 'inscription') return { action: 'inscribe', label: 'Inscribe' } as const
+  if (!capacity.remaining) return { label: 'No choices this level' }
+  return { action: 'learn', label: 'Learn' } as const
+}
+
 function Spells({
   data,
   s,
@@ -420,129 +436,143 @@ function Spells({
   add: (d: Decision) => void
 }>) {
   const [search, setSearch] = useState('')
-  const selected = level.decisions.flatMap((decision, index) =>
-    decision.kind === 'spell' ? [{ decision, index }] : []
-  )
-  const cls = data.classes.get(s.trainingClass ?? -1)
-  const book = data.books.get(cls?.spellcasting?.spellbookFile ?? '')
-  if (!selected.length && !book) return null
-  const row = (s.classes.get(cls?.id ?? -1) ?? 0) - 1
-  const learned = s.learned.filter((spell) => spell.classId === cls?.id)
   const query = search.trim().toLowerCase()
-  const levels = Object.entries(book?.spellsByLevel ?? {})
-    .flatMap(([n, refs]) => {
-      const tier = Number(n)
-      const slots = book?.slotsByClassLevel?.[row]?.[tier]
-      const remaining = remainingSpellChoices(s, book, row, tier)
-      if (
-        slots === undefined ||
-        slots < 0 ||
-        remaining === 0
-      )
-        return []
-      const spells = refs.flatMap((ref) => {
-        if (learned.some((spell) => spell.castingId === ref.castingId) || s.granted.has(ref.castingId)) return []
-        const spell = resolveCasting(data, ref)
-        return spell ? [{ ref, spell }] : []
-      })
-      return spells.length ? [{ tier, spells }] : []
-    })
-    .sort((a, b) => a.tier - b.tier)
-  const matchingLevels = levels
-    .map(({ tier, spells }) => ({
-      tier,
-      spells: spells.filter(({ spell }) => spell.name.toLowerCase().includes(query))
-    }))
-    .filter(({ spells }) => spells.length > 0)
+  const selected = level.decisions.flatMap((decision, index) => {
+    if (decision.kind !== 'spell') return []
+    const issue = [...s.issues, ...s.pending].find((entry) => entry.level === s.level && entry.index === index)
+    const known = s.learned.find(
+      (v) => v.classId === (decision.classId ?? s.trainingClass) && v.castingId === decision.castingId
+    )
+    if (
+      !issue &&
+      (decision.action === 'prepare' ||
+        decision.action === 'unprepare' ||
+        (!decision.action && known?.prepared === 'manual'))
+    )
+      return []
+    return [{ decision, index, issue }]
+  })
+  const books = [...s.classes.keys()].flatMap((id) => {
+    const cls = data.classes.get(id)
+    const book = data.books.get(cls?.spellcasting?.spellbookFile ?? '')
+    return cls && book ? [{ cls, book }] : []
+  })
+  if (!selected.length && !books.length) return null
+  function remove(index: number) {
+    patch({ decisions: level.decisions.filter((_, position) => position !== index) })
+  }
+  function selectSpell(choice: Extract<Decision, { kind: 'spell' }>, model: ReturnType<typeof spellModel>) {
+    const previous = level.decisions.findLastIndex(
+      (d) =>
+        d.kind === 'spell' &&
+        d.castingId === choice.castingId &&
+        (d.classId ?? s.trainingClass) === choice.classId &&
+        (spellAction(d, model) === 'prepare' || d.action === 'unprepare')
+    )
+    if (previous >= 0 && !s.issues.some((i) => i.level === s.level && i.index === previous)) remove(previous)
+    else add(choice)
+  }
   return (
     <Panel name='Spellbook' icon={<IconBook2 size={18} />}>
-      {selected.length > 0 && (
-        <Stack gap={6} role='group' aria-label='Selected spells'>
-          {selected.map(({ decision, index }) => {
-            const spell = resolveCasting(data, decision) ?? data.spells.get(decision.spellId)
-            const issue = s.issues.find((entry) => entry.level === s.level && entry.index === index)
-            const learnedSpell = learned.find((entry) => entry.castingId === decision.castingId)
-            return (
-              <SelectedChoice
-                key={index}
-                name={spell?.name ?? 'Saved spell selection'}
-                icon={spell?.iconId}
-                detail={learnedSpell ? spellLevelLabel(learnedSpell.spellLevel) : undefined}
-                issue={issue?.reason}
-                remove={() => {
-                  setSearch('')
-                  patch({ decisions: level.decisions.filter((_, position) => position !== index) })
-                }}
-              />
-            )
-          })}
-        </Stack>
-      )}
-      {levels.length > 0 && (
-        <>
-          <TextInput
-            aria-label='Search spells'
-            placeholder={'Search ' + (cls?.name ?? '') + ' spells'}
-            leftSection={<IconSearch size={15} />}
-            value={search}
-            onChange={(e) => {
-              setSearch(e.currentTarget.value)
+      {selected.map(({ decision, index, issue }) => {
+        const spell = data.spells.get(decision.spellId)
+        return (
+          <SelectedChoice
+            key={index}
+            name={spell?.name ?? 'Saved spell selection'}
+            icon={spell?.iconId}
+            detail={decision.action === 'inscribe' ? 'Inscribed' : 'Level selection'}
+            issue={issue?.reason}
+            remove={() => {
+              remove(index)
             }}
           />
-          <div className={styles.choiceList} aria-label='Available spells'>
-            {matchingLevels.map(({ tier, spells }) => (
-              <details key={tier} open={query.length > 0 || levels.length === 1} className={styles.choiceCategory}>
-                <summary>{tier === 0 ? 'Cantrips' : spellLevelLabel(tier)}</summary>
-                {spells.map(({ ref, spell }) => (
-                  <TrainingTooltip
-                    key={ref.castingId}
-                    entry={spell}
-                    subtitle={(cls?.name ?? '') + ' · ' + spellLevelLabel(tier)}
-                    fallback={<IconBook2 size={22} aria-hidden />}
-                    choices={castingChoiceNames(data, spell)}
-                    footer={
-                      spell.cooldownSeconds === undefined
-                        ? undefined
-                        : 'Cooldown · ' + String(spell.cooldownSeconds) + ' s'
-                    }
-                  >
-                    <button
-                      className={styles.choiceRow}
-                      type='button'
-                      onClick={() => {
-                        add({ kind: 'spell', ...ref })
-                      }}
-                    >
-                      <GameIcon id={spell.iconId} size={23} />
-                      <span>{spell.name}</span>
-                    </button>
-                  </TrainingTooltip>
-                ))}
-              </details>
-            ))}
-            {matchingLevels.length === 0 && (
-              <Text size='sm' c='dimmed'>
-                No available spells match this search.
+        )
+      })}
+      {books.length > 0 && (
+        <TextInput
+          aria-label='Search spells'
+          placeholder='Search spells'
+          leftSection={<IconSearch size={15} />}
+          value={search}
+          onChange={(e) => {
+            setSearch(e.currentTarget.value)
+          }}
+        />
+      )}
+      {books.map(({ cls, book }) => {
+        const model = spellModel(cls, book)
+        const levels = Object.entries(book.spellsByLevel).flatMap(([key, refs]) => {
+          const tier = Number(key)
+          const capacity = spellCapacity(s, cls, book, tier)
+          if (!capacity.unlocked) return []
+          const spells = [...new Map(refs.map((ref) => [ref.castingId, ref])).values()].flatMap((ref) => {
+            const spell = resolveCasting(data, ref)
+            return spell?.spellLevel === tier && spell.name.toLowerCase().includes(query) ? [{ ref, spell }] : []
+          })
+          return spells.length ? [{ tier, capacity, spells }] : []
+        })
+        return (
+          <div key={cls.id}>
+            <Text size='sm' fw={600}>
+              {cls.name} {s.classes.get(cls.id)}
+            </Text>
+            {model === 'inscription' && (
+              <Text size='xs'>
+                Inscribe spells from scrolls or recipes you have. Level-up awards are missing from the published data.
               </Text>
             )}
+            {model === 'unknown' && <Text size='sm'>Spell acquisition rules unavailable.</Text>}
+            {model !== 'unknown' && !levels.length && (
+              <Text size='sm' c='dimmed'>
+                {query ? 'No available spells match this search.' : 'No spell levels unlocked.'}
+              </Text>
+            )}
+            {levels.length > 0 && (
+              <div className={styles.choiceList} aria-label='Available spells'>
+                {levels.map(({ tier, capacity, spells }) => (
+                  <details key={tier} open={!!query || levels.length === 1} className={styles.choiceCategory}>
+                    <summary>
+                      {spellLevelLabel(tier)} · {capacity.used}/{capacity.limit}{' '}
+                      {model === 'limited' ? 'Known' : 'Prepared'}
+                    </summary>
+                    {spells.map(({ ref, spell }) => {
+                      const { action, label } = spellControl(capacity, ref.castingId, s.granted.has(ref.castingId))
+                      return (
+                        <TrainingTooltip
+                          key={ref.castingId}
+                          entry={spell}
+                          subtitle={cls.name + ' · ' + spellLevelLabel(tier)}
+                          fallback={<IconBook2 size={22} aria-hidden />}
+                          choices={castingChoiceNames(data, spell)}
+                          footer={
+                            spell.cooldownSeconds === undefined
+                              ? undefined
+                              : 'Cooldown · ' + String(spell.cooldownSeconds) + ' s'
+                          }
+                        >
+                          <button
+                            className={styles.choiceRow}
+                            type='button'
+                            disabled={!action}
+                            onClick={() => {
+                              if (action) selectSpell({ kind: 'spell', action, classId: cls.id, ...ref }, model)
+                            }}
+                          >
+                            <GameIcon id={spell.iconId} size={23} />
+                            <span>{spell.name}</span>
+                            <small>{label}</small>
+                          </button>
+                        </TrainingTooltip>
+                      )
+                    })}
+                  </details>
+                ))}
+              </div>
+            )}
           </div>
-        </>
-      )}
-      {levels.length === 0 && selected.length === 0 && (
-        <Text size='sm' c='dimmed'>
-          No spells available for this selection.
-        </Text>
-      )}
-      {book && (
-        <Text size='xs' c='dimmed'>
-          Slots by spell level · {book.slotsByClassLevel?.[row]?.map((v) => (v < 0 ? '—' : v)).join(' / ')}
-        </Text>
-      )}
-      {book?.knownSpellsByClassLevel && (
-        <Text size='xs' c='dimmed'>
-          Known limits · {book.knownSpellsByClassLevel[row]?.map((v) => (v < 0 ? '—' : v)).join(' / ')}
-        </Text>
-      )}
+        )
+      })}
     </Panel>
   )
 }
