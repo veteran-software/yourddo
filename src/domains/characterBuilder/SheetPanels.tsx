@@ -448,6 +448,7 @@ export function SpellPanel({
     const spell = resolveCasting(data, ref) ?? data.spells.get(ref.spellId)
     if (!spell) return []
     const cls = data.classes.get(ref.classId)
+    const status = ref.prepared ? { automatic: 'Automatically prepared', manual: 'Prepared' }[ref.prepared] : 'Known'
     return [
       {
         key: `learned-${String(ref.classId)}-${String(ref.castingId)}`,
@@ -455,10 +456,7 @@ export function SpellPanel({
         name: spell.name,
         icon: spell.iconId,
         choices: castingChoiceNames(data, spell),
-        source:
-          (ref.prepared === 'automatic' ? 'Automatically prepared' : ref.prepared ? 'Prepared' : 'Known') +
-          ' · ' +
-          (cls?.name ?? '')
+        source: status + ' · ' + (cls?.name ?? '')
       }
     ]
   })

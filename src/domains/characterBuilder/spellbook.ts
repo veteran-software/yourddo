@@ -65,6 +65,12 @@ export function spellCapacity(
   } as const
 }
 
+function knownSpell(ref: Casting, classId: number, spellLevel: number, automatic?: boolean): KnownSpell {
+  const entry: KnownSpell = { spellId: ref.spellId, castingId: ref.castingId, classId, spellLevel }
+  if (automatic) entry.prepared = 'automatic'
+  return entry
+}
+
 export function grantClassList(s: Sheet, data: Catalog, cls: Class, book: Book, level: number) {
   if (spellModel(cls, book) !== 'full') return
   for (const [key, refs] of Object.entries(book.spellsByLevel)) {
@@ -75,14 +81,9 @@ export function grantClassList(s: Sheet, data: Catalog, cls: Class, book: Book, 
     for (const ref of refs) {
       if (seen.has(ref.castingId)) continue
       const spell = resolveCasting(data, ref)
-      if (!spell || spell.spellLevel !== tier) continue
+      if (spell?.spellLevel !== tier) continue
       seen.add(ref.castingId)
-      s.learned.push({
-        ...ref,
-        classId: cls.id,
-        spellLevel: tier,
-        prepared: spell.alwaysPrepared ? 'automatic' : undefined
-      })
+      s.learned.push(knownSpell(ref, cls.id, tier, spell.alwaysPrepared))
     }
   }
 }
@@ -112,33 +113,44 @@ export function applySpell(s: Sheet, data: Catalog, d: SpellDecision, pending: (
   if (!unlocked) return 'Spell level ' + String(tier) + ' unavailable at ' + label
   const entry = known.find((v) => v.castingId === d.castingId)
   const action = spellAction(d, model)
-  if (action === 'prepare' || action === 'unprepare') {
-    if (model === 'limited') return 'Known spells are already available'
-    if (!entry) return 'Learn or inscribe this spell first'
-    if (entry.prepared === 'automatic') return 'Already automatically prepared. Remove the redundant selection.'
-    if (action === 'unprepare') {
-      if (!entry.prepared) return 'Spell is not prepared'
-      delete entry.prepared
-      return
-    }
-    if (entry.prepared) return 'Spell already prepared'
-    if (!remaining) return 'No preparation slots left for this spell level at ' + label
-    entry.prepared = 'manual'
-    return
-  }
+  if (action === 'prepare' || action === 'unprepare') return changePreparation(entry, action, model, remaining, label)
   if (entry) return 'Casting already learned'
   if (s.granted.has(d.castingId)) return 'Casting already granted'
-  if (action === 'inscribe' && model !== 'inscription') return 'Inscription unavailable for this class'
-  if (action === 'learn') {
-    if (s.trainingClass !== cls.id) return 'Learn spells on a level of this class'
-    if (model === 'limited') {
-      if (!remaining) return 'No more choices for this spell level at ' + label
-    } else {
-      const reason = pending('Missing published learned spells award for this level')
-      if (reason) return reason
-    }
+  const problem = acquisitionProblem(action, model, s.trainingClass === cls.id, remaining, label, pending)
+  if (problem) return problem
+  s.learned.push(knownSpell(d, cls.id, tier, spell?.alwaysPrepared))
+}
+
+function acquisitionProblem(
+  action: 'learn' | 'inscribe',
+  model: ReturnType<typeof spellModel>,
+  training: boolean,
+  remaining: number,
+  label: string,
+  pending: (reason: string) => string | undefined
+) {
+  if (action === 'inscribe') return model === 'inscription' ? undefined : 'Inscription unavailable for this class'
+  if (!training) return 'Learn spells on a level of this class'
+  if (model !== 'limited') return pending('Missing published learned spells award for this level')
+  if (!remaining) return 'No more choices for this spell level at ' + label
+}
+
+function changePreparation(
+  entry: KnownSpell | undefined,
+  action: 'prepare' | 'unprepare',
+  model: ReturnType<typeof spellModel>,
+  remaining: number,
+  label: string
+) {
+  if (model === 'limited') return 'Known spells are already available'
+  if (!entry) return 'Learn or inscribe this spell first'
+  if (entry.prepared === 'automatic') return 'Already automatically prepared. Remove the redundant selection.'
+  if (action === 'unprepare') {
+    if (!entry.prepared) return 'Spell is not prepared'
+    delete entry.prepared
+    return
   }
-  const learned: KnownSpell = { spellId: d.spellId, castingId: d.castingId, classId: cls.id, spellLevel: tier }
-  if (spell?.alwaysPrepared) learned.prepared = 'automatic'
-  s.learned.push(learned)
+  if (entry.prepared) return 'Spell already prepared'
+  if (!remaining) return 'No preparation slots left for this spell level at ' + label
+  entry.prepared = 'manual'
 }

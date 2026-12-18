@@ -461,6 +461,17 @@ function Spells({
   function remove(index: number) {
     patch({ decisions: level.decisions.filter((_, position) => position !== index) })
   }
+  function selectSpell(choice: Extract<Decision, { kind: 'spell' }>, model: ReturnType<typeof spellModel>) {
+    const previous = level.decisions.findLastIndex(
+      (d) =>
+        d.kind === 'spell' &&
+        d.castingId === choice.castingId &&
+        (d.classId ?? s.trainingClass) === choice.classId &&
+        (spellAction(d, model) === 'prepare' || d.action === 'unprepare')
+    )
+    if (previous >= 0 && !s.issues.some((i) => i.level === s.level && i.index === previous)) remove(previous)
+    else add(choice)
+  }
   return (
     <Panel name='Spellbook' icon={<IconBook2 size={18} />}>
       {selected.map(({ decision, index, issue }) => {
@@ -511,13 +522,13 @@ function Spells({
                 Inscribe spells from scrolls or recipes you have. Level-up awards are missing from the published data.
               </Text>
             )}
-            {model === 'unknown' ? (
-              <Text size='sm'>Spell acquisition rules unavailable.</Text>
-            ) : !levels.length ? (
+            {model === 'unknown' && <Text size='sm'>Spell acquisition rules unavailable.</Text>}
+            {model !== 'unknown' && !levels.length && (
               <Text size='sm' c='dimmed'>
                 {query ? 'No available spells match this search.' : 'No spell levels unlocked.'}
               </Text>
-            ) : (
+            )}
+            {levels.length > 0 && (
               <div className={styles.choiceList} aria-label='Available spells'>
                 {levels.map(({ tier, capacity, spells }) => (
                   <details key={tier} open={!!query || levels.length === 1} className={styles.choiceCategory}>
@@ -545,17 +556,7 @@ function Spells({
                             type='button'
                             disabled={!action}
                             onClick={() => {
-                              if (!action) return
-                              const previous = level.decisions.findLastIndex(
-                                (d) =>
-                                  d.kind === 'spell' &&
-                                  d.castingId === ref.castingId &&
-                                  (d.classId ?? s.trainingClass) === cls.id &&
-                                  (spellAction(d, model) === 'prepare' || d.action === 'unprepare')
-                              )
-                              if (previous >= 0 && !s.issues.some((i) => i.level === s.level && i.index === previous))
-                                remove(previous)
-                              else add({ kind: 'spell', action, classId: cls.id, ...ref })
+                              if (action) selectSpell({ kind: 'spell', action, classId: cls.id, ...ref }, model)
                             }}
                           >
                             <GameIcon id={spell.iconId} size={23} />
