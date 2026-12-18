@@ -1425,6 +1425,42 @@ describe('GearPlannerPage', () => {
     expect(await screen.findByRole('button', { name: 'Preview' })).toBeTruthy()
   })
 
+  it('finds set activations, ranks retained tiers, and can exclude raid gear', async () => {
+    const baseline = item('old', 'Head', 'Current helm', 10, [], ['Current set'])
+    const swap = item('swap', 'Head', 'Trade-off helm', 10, [], ['Quest set'])
+    const boots = item('boots', 'Feet', 'Quest boots', 10, [], ['Quest set'])
+    const raid = item('raid', 'Neck', 'Raid pendant', 10, [], ['Quest set', 'Raid set'])
+    raid.source.isRaidItem = true
+    const plain = item('plain', 'Hands', 'Stat gloves', 10, [{ name: 'Strength', modifier: 5, bonus: 'Insight' }])
+    const setup = createGearPlannerSetup('active', 'Current gear')
+    setup.equipment.Head = baseline
+    localStorage.setItem(
+      GEAR_PLANNER_STORAGE_KEY,
+      JSON.stringify(createGearPlannerExport({ setups: [setup], activeSetupId: setup.id }))
+    )
+    await renderReadyPage({
+      ...dataWithItems([baseline, swap, boots, raid, plain]),
+      standardSets: new Map(
+        ['Current set', 'Quest set', 'Raid set'].map((name) => [name, { name, thresholds: [{ threshold: 1, effects: [] }] }])
+      )
+    })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Upgrade paths' }))
+    await user.click(screen.getByRole('radio', { name: 'Set bonuses' }))
+    await user.click(screen.getByRole('button', { name: 'Find paths' }))
+    expect(await screen.findByText('3 paths')).toBeTruthy()
+    expect(screen.getAllByRole('article').map((path) => path.querySelector('p')?.textContent)).toEqual([
+      'Raid pendant', 'Quest boots', 'Trade-off helm'
+    ])
+    expect(screen.getByText('Quest set · 1-piece · Raid set · 1-piece')).toBeTruthy()
+
+    await user.click(screen.getAllByRole('button', { name: 'Upgrade paths' })[0])
+    await user.click(screen.getByRole('checkbox', { name: 'Exclude raid gear' }))
+    await user.click(screen.getByRole('button', { name: 'Find paths' }))
+    expect(await screen.findByText('2 paths')).toBeTruthy()
+    expect(screen.queryByText('Raid pendant')).toBeNull()
+  })
+
   it('previews a suggested upgrade and saves it separately from its baseline', async () => {
     const helm = item('helpful', 'Head', 'Insight Helm', 10, [{ name: 'Strength +3', modifier: 3, bonus: 'Insight' }])
     await renderReadyPage(dataWithItems([helm]))
@@ -1498,6 +1534,7 @@ describe('GearPlannerPage', () => {
     const pendant = item('old-neck', 'Neck', 'Old pendant', 5, [stat('Dexterity', 2)], ['Echo'])
     const balanced = item('balanced', 'Head', 'Balanced helm', 12, [stat('Strength', 3), stat('Wisdom', 3)], [], sockets)
     const necklace = item('neck', 'Neck', 'New pendant', 12, [stat('Dexterity', 4)], ['Echo'])
+    necklace.source.isRaidItem = true
     const tooHigh = item('high', 'Head', 'Over-level helm', 13, [stat('Strength', 10), stat('Wisdom', 10)])
     const absoluteLevel = { ...tooHigh, id: 'absolute', minimumLevel: 12, absoluteMinimumLevel: 13 }
     const losesStrength = item('trade', 'Head', 'Trade-off helm', 12, [stat('Wisdom', 3)])
@@ -1536,6 +1573,7 @@ describe('GearPlannerPage', () => {
     })
     expect(run({ ...base, augmentMode: 'all' })?.setup.slottedAugments[balanced.id]?.[0]).toBe(unowned)
     expect(run({ ...base, augmentMode: 'owned' })?.setup.slottedAugments[balanced.id]?.[0]).toBe(owned)
+    expect(run({ ...base, excludeRaidGear: true })?.setup.equipment.Neck).toBe(pendant)
     const preserve = { name: 'Echo', id: 'item:Echo:0', label: 'Echo · 2-piece' }
     expect(run({ ...base, preserve })?.setup.equipment).toMatchObject({ Head: helm, Neck: necklace })
     expect(run({ ...base, level: 4, preserve })).toBeNull()
@@ -2392,6 +2430,9 @@ describe('GearPlannerPage', () => {
     expect(run({ ...base, protectedTiers: ['item:Test set:0'] }).map((p) => p.name)).toEqual(['Sapphire'])
     expect(run({ ...base, locked: ['Off Hand', 'Head'] })).toEqual([])
     expect(run({ ...base, kind: 'Set tier', objective: 'item:Test set:1' }).map((p) => p.name)).toEqual(['Sapphire'])
+    expect(run({ ...base, kind: 'Set bonuses' })).toMatchObject([
+      { name: 'Sapphire', delta: '1 tier activated', gainedTiers: ['Test set · 2-piece'] }
+    ])
     const [bound, bank] = run({ ...base, character: 'Main' })
     expect(bound.availability).toBe('Farm')
     expect(bound.losses).toContain('Unequips Shield')

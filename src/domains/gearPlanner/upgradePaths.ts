@@ -30,12 +30,13 @@ import { upgradeAugmentCandidates, type UpgradeAugmentMode } from './upgradeAugm
 
 export interface PathRequest {
   tierLabels?: Record<string, string>
-  kind: 'Stat' | 'Set tier' | 'Focus stats'
+  kind: 'Stat' | 'Set tier' | 'Set bonuses' | 'Focus stats'
   objective: string
   bonusType?: string
   locked: string[]
   protectedTiers: string[]
   character: string
+  excludeRaidGear?: boolean
   augmentMode?: UpgradeAugmentMode
 }
 
@@ -49,6 +50,7 @@ export interface UpgradePath {
   changesItemType: boolean
   focus: FocusChange[]
   bonusChanges: string[]
+  gainedTiers: string[]
   totals?: string
   delta: string
   losses: string[]
@@ -92,7 +94,7 @@ export function* searchUpgradePaths(
     projection,
     data,
     candidates,
-    request.kind === 'Set tier' ? [] : goals,
+    request.kind === 'Set tier' || request.kind === 'Set bonuses' ? [] : goals,
     collectRecommendationEffects(projection, essence, data.reforging),
     request.bonusType
   )
@@ -111,6 +113,15 @@ export function* searchUpgradePaths(
     return true
   }
   function objectiveGain(after: typeof before) {
+    if (request.kind === 'Set bonuses') {
+      const gained = [...after.Sets.keys()].filter((tier) => !before.Sets.has(tier)).length
+      if (!gained) return
+      return {
+        gain: after.Sets.size - before.Sets.size,
+        delta: gained === 1 ? '1 tier activated' : `${String(gained)} tiers activated`,
+        totals: undefined
+      }
+    }
     if (request.kind === 'Set tier') {
       if (!after.Sets.has(request.objective) || before.Sets.has(request.objective)) return undefined
       return { gain: 1, delta: 'Tier activated', totals: undefined }
@@ -164,7 +175,8 @@ export function* searchUpgradePaths(
           : undefined
         : objectiveGain(after)
     if (!improvement) return after
-    const losses = [...comparisonRows(before.Sets, after.Sets), ...comparisonRows(before.Stats, after.Stats)]
+    const setChanges = comparisonRows(before.Sets, after.Sets)
+    const losses = [...setChanges, ...comparisonRows(before.Stats, after.Stats)]
       .filter((row) => row.direction === 'loss')
       .map((row) => row.label + ' ' + row.delta)
     for (const key of ownerSlots[owner]) {
@@ -200,6 +212,7 @@ export function* searchUpgradePaths(
       bonusChanges: comparisonRows(before.objectiveBonuses, after.objectiveBonuses)
         .filter((row) => row.changed)
         .map((row) => bonusLabel(row.label) + ' ' + row.before + ' → ' + row.after),
+      gainedTiers: setChanges.filter((row) => row.direction === 'gain').map((row) => row.label),
       losses,
       availability: hasInventory ? (task?.status ?? 'Check') : undefined,
       location: task ? [task.group, ...task.notes].filter(Boolean).join(' · ') : '',
@@ -211,6 +224,7 @@ export function* searchUpgradePaths(
     for (const item of data.itemsBySlot[slot]) {
       if (
         item.id === host?.id ||
+        (request.excludeRaidGear && item.source.isRaidItem === true) ||
         item.minimumLevel < setup.minimumLevel ||
         item.minimumLevel > setup.maximumLevel ||
         !characterAllowsItem(setup.character, item)
@@ -259,6 +273,7 @@ export function* searchUpgradePaths(
   }
   return paths.sort(
     (a, b) =>
+      (request.kind === 'Set bonuses' ? b.gain - a.gain || b.gainedTiers.length - a.gainedTiers.length : 0) ||
       Number(a.changesItemType) - Number(b.changesItemType) ||
       b.nativeUpgrades - a.nativeUpgrades ||
       b.gain - a.gain ||
