@@ -1,3 +1,4 @@
+import { spellCapacity } from './spellbook'
 import { keyedEntries } from '../../shared/ui/keyedEntries'
 import { Accordion, ActionIcon, Badge, Button, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import {
@@ -430,26 +431,36 @@ export function SpellPanel({
   sheet,
   data
 }: Readonly<{
-  sheet: Pick<Sheet, 'classes' | 'learned' | 'granted' | 'descriptionSLAs'>
+  sheet: Sheet
   data: Catalog
 }>) {
   const slots = [...sheet.classes].flatMap(([id, level]) => {
     const cls = data.classes.get(id)
-    const counts = data.books.get(cls?.spellcasting?.spellbookFile ?? '')?.slotsByClassLevel?.[level - 1]
-    return cls && counts?.length ? [{ cls, level, counts }] : []
+    const book = data.books.get(cls?.spellcasting?.spellbookFile ?? '')
+    if (!cls || !book) return []
+    const counts = Object.keys(book.spellsByLevel).flatMap((key) => {
+      const c = spellCapacity(sheet, cls, book, Number(key))
+      return c.unlocked ? ['L' + key + ' ' + String(c.used) + '/' + String(c.limit)] : []
+    })
+    return counts.length ? [{ cls, level, counts, label: book.knownSpellsByClassLevel ? 'known' : 'prepared' }] : []
   })
   const learned = sheet.learned.flatMap((ref) => {
     const spell = resolveCasting(data, ref) ?? data.spells.get(ref.spellId)
     if (!spell) return []
     const cls = data.classes.get(ref.classId)
-    return [{
-      key: `learned-${String(ref.classId)}-${String(ref.castingId)}`,
-      group: ref.spellLevel,
-      name: spell.name,
-      icon: spell.iconId,
-      choices: castingChoiceNames(data, spell),
-      source: cls ? 'Learned · ' + cls.name : 'Learned'
-    }]
+    return [
+      {
+        key: `learned-${String(ref.classId)}-${String(ref.castingId)}`,
+        group: ref.spellLevel,
+        name: spell.name,
+        icon: spell.iconId,
+        choices: castingChoiceNames(data, spell),
+        source:
+          (ref.prepared === 'automatic' ? 'Automatically prepared' : ref.prepared ? 'Prepared' : 'Known') +
+          ' · ' +
+          (cls?.name ?? '')
+      }
+    ]
   })
   const granted = [...sheet.granted].flatMap(([castingId, grants]) =>
     grants.flatMap(({ spellId, origin }) => {
@@ -496,10 +507,9 @@ export function SpellPanel({
       </Title>
       {slots.length > 0 && (
         <div className={styles.panelBody}>
-          {slots.map(({ cls, level, counts }) => (
+          {slots.map(({ cls, level, counts, label }) => (
             <Text size='sm' key={cls.id}>
-              {cls.name} {level} slots by spell level (0–{counts.length - 1}) ·{' '}
-              {counts.map((n) => (n < 0 ? '—' : n)).join(' / ')}
+              {cls.name} {level} {label} · {counts.join(' · ')}
             </Text>
           ))}
         </div>

@@ -1,3 +1,4 @@
+import { applySpell, grantClassList, spellCapacity, type KnownSpell } from './spellbook'
 import {
   completionistIds,
   epicCompletionist,
@@ -118,7 +119,7 @@ function initial(b: Build, pointBuy: PointBuy, universalTrees: Set<number>) {
     skills: new Map<number, number>(),
     skillPointsSpent: new Map<number, number>(),
     learnedAtLevelStart: 0,
-    learned: [] as { classId: number; spellId: number; castingId: number; spellLevel: number }[],
+    learned: [] as KnownSpell[],
     granted: new Map<number, GrantedSpell[]>(),
     descriptionSLAs: new Map<number, TreeSpellSource & { description: string }>(),
     tierFive: { heroic: null, destiny: null } as Record<'heroic' | 'destiny', Index | null>,
@@ -991,37 +992,6 @@ function trainSkill(d: Extract<Decision, { kind: 'skill' }>, ctx: LevelContext) 
   s.skillPointsSpent.set(d.id, training.pointsSpent + d.points)
 }
 
-export function remainingSpellChoices(s: Sheet, book: Book | undefined, row: number, tier: number) {
-  const known = book?.knownSpellsByClassLevel?.[row]?.[tier]
-  if (known === undefined) return undefined
-  const previous = Math.max(0, book?.knownSpellsByClassLevel?.[row - 1]?.[tier] ?? 0)
-  const spent = s.learned.slice(s.learnedAtLevelStart).filter(spell => spell.spellLevel === tier).length
-  return Math.max(0, known - previous - spent)
-}
-
-function learnSpell(d: Extract<Decision, { kind: 'spell' }>, ctx: LevelContext, pending: Pending) {
-  const { s, data, trained, cls, book, classLevel } = ctx
-  const spell = resolveCasting(data, d)
-  const group =
-    book &&
-    Object.entries(book.spellsByLevel).find(([, refs]) =>
-      refs.some((ref) => ref.castingId === d.castingId && ref.spellId === d.spellId)
-    )
-  if (!trained || !cls || !book || !spell || !group) return 'Casting is outside this class spellbook'
-  const tier = Number(group[0]),
-    slots = book.slotsByClassLevel?.[classLevel - 1]?.[tier]
-  if (slots === undefined || slots < 0)
-    return 'Spell level ' + String(tier) + ' unavailable at ' + cls.name + ' ' + String(classLevel)
-  if (s.granted.has(d.castingId)) return 'Casting already granted'
-  if (s.learned.some((v) => v.classId === cls.id && v.castingId === d.castingId)) return 'Casting already learned'
-  const remaining = remainingSpellChoices(s, book, classLevel - 1, tier)
-  if (remaining === undefined) {
-    const err = pending('Missing published learned spells award for this level')
-    if (err) return err
-  } else if (!remaining) return 'No more choices for this spell level at ' + cls.name + ' ' + String(classLevel)
-  s.learned.push({ spellId: d.spellId, castingId: d.castingId, classId: cls.id, spellLevel: tier })
-}
-
 function slotDestiny(tree: number, { s, b, data }: LevelContext) {
   const r = data.destinyRules
   const reason = destinyLevelProblem(s, data)
@@ -1121,7 +1091,7 @@ function applyDecision(
       return
     }
     case 'spell':
-      return learnSpell(d, ctx, pending)
+      return applySpell(s, data, d, pending)
     case 'rank':
       return trainRank(d, ctx, pending)
     case 'slotTree':
@@ -1188,16 +1158,15 @@ function missingFeatLabel(slots: Slot[]) {
 }
 
 function canLearnMoreSpells({ trained, book, s, cls, data, classLevel }: LevelContext) {
-  if (!trained || !book?.knownSpellsByClassLevel) return false
+  if (!trained || !cls || !book?.knownSpellsByClassLevel) return false
   const known = book.knownSpellsByClassLevel[classLevel - 1] ?? []
   return known.some(
     (_, tier) =>
-      (remainingSpellChoices(s, book, classLevel - 1, tier) ?? 0) > 0 &&
-      (book.slotsByClassLevel?.[classLevel - 1]?.[tier] ?? -1) >= 0 &&
+      spellCapacity(s, cls, book, tier).remaining > 0 &&
       book.spellsByLevel[tier]?.some(
         (ref) =>
           !s.granted.has(ref.castingId) &&
-          !s.learned.some((spell) => spell.classId === cls?.id && spell.castingId === ref.castingId) &&
+          !s.learned.some((spell) => spell.classId === cls.id && spell.castingId === ref.castingId) &&
           resolveCasting(data, ref)
       )
   )
@@ -1361,6 +1330,7 @@ export function calculate(
     const showTraining = listTraining && s.level === levels.length
     const ctx = prepareLevel(character, l, lastPlanned, showTraining, ownedTomes, lives)
     if (i > 0) applyAbilityTomes(s, ownedTomes)
+    if (ctx.trained && ctx.cls && ctx.book) grantClassList(s, data, ctx.cls, ctx.book, ctx.classLevel)
     s.learnedAtLevelStart = s.learned.length
     const awards = featAwards(ctx)
     replayDecisions(l, ctx, awards, ownedTomes, verifiedOnly)

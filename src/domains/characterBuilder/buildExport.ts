@@ -1,3 +1,4 @@
+import { spellAction, spellModel } from './spellbook'
 import { pastLifeProgress } from './pastLives'
 import { splitMessages } from '../../shared/serialization/forumText'
 import { treeCurrency, type Catalog, type TreeNode } from './catalog'
@@ -86,7 +87,14 @@ function collectTraining(build: Build, data: Catalog, sheet: Sheet) {
       }
       case 'spell': {
         const spell = data.spells.get(d.spellId)
-        if (spell) append(picks, 'Spell', spell.name)
+        if (spell) {
+          const cls = data.classes.get(d.classId ?? sheet.trainedClassByLevel.get(n) ?? -1)
+          const book = data.books.get(cls?.spellcasting?.spellbookFile ?? '')
+          if (cls && book) {
+            const action = spellAction(d, spellModel(cls, book))
+            append(picks, cls.name + ' · ' + action, spell.name)
+          }
+        }
         break
       }
       case 'slotTree':
@@ -246,6 +254,19 @@ export function characterExport(build: Build, data: Catalog, sheet: Sheet) {
   const { choices, skills, purchases, slotted } = training
   section(oneLine(build.name) || 'Unnamed character', setupRows(build, data, sheet, training))
   section('Level choices', table(choices))
+  const prepared = new Map<string, string[]>()
+  for (const ref of sheet.learned) {
+    if (!ref.prepared) continue
+    const cls = data.classes.get(ref.classId)
+    const spell = data.spells.get(ref.spellId)
+    if (cls && spell)
+      append(
+        prepared,
+        cls.name + ' L' + String(ref.spellLevel),
+        spell.name + (ref.prepared === 'automatic' ? ' (automatic)' : '')
+      )
+  }
+  section('Prepared spells', table([...prepared].map(([label, names]) => [label, listLines(names)])))
   section('Skill points per level', table(levelRuns(skills)))
 
   for (const [id, bought] of purchases) {

@@ -86,6 +86,7 @@ export interface Spell extends Named {
 interface Variant {
   id: number
   spellLevel?: number
+  alwaysPrepared?: boolean
   cooldownSeconds?: number
   castingChoices?: Casting[]
   description?: string
@@ -439,7 +440,7 @@ export function decisionLabel(d: Decision, data: Catalog) {
     case 'feat':
       return (data.feats.get(d.id)?.name ?? 'Saved feat selection') + ' · ' + d.slot
     case 'spell':
-      return 'Spell: ' + (data.spells.get(d.spellId)?.name ?? 'Saved spell selection')
+      return (d.action ?? 'Spell') + ' · ' + (data.spells.get(d.spellId)?.name ?? 'Saved spell selection')
     case 'slotTree':
       return 'Slot ' + (data.treeIndex.get(d.tree)?.name ?? 'saved destiny selection')
     case 'rank': {

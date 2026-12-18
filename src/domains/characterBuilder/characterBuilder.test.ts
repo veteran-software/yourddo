@@ -1,3 +1,4 @@
+import { spellCapacity, spellModel } from './spellbook'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MantineProvider } from '@mantine/core'
@@ -1287,6 +1288,175 @@ describe.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')('published charact
     expect(progress().has(4)).toBe(false)
     b.levels[3].decisions.shift()
     expect(progress().get(4)).toEqual(['Choose an ability increase'])
+  })
+
+  function caster(name: string, level = 1) {
+    const cls = [...data.classes.values()].find((c) => c.name === name)
+    const book = data.books.get(cls?.spellcasting?.spellbookFile ?? '')
+    if (!cls || !book) throw Error('Missing spellbook for ' + name)
+    const b = build(Array<number>(level).fill(cls.id))
+    b.alignment = eligibleAlignments(b, data)[0]
+    return { cls, book, b }
+  }
+
+  it.each([
+    [1, [2]],
+    [2, [3]],
+    [3, [3, 2]],
+    [15, [5, 5, 5, 5, 5, 4, 3, 2]],
+    [20, [6, 5, 5, 5, 5, 5, 5, 5, 5]]
+  ] as const)('prepares Cleric %i by actual spell level', (level, expected) => {
+    const { cls, book, b } = caster('Cleric', level)
+    const s = calculate(b, data)
+    expect(expected.map((_, i) => spellCapacity(s, cls, book, i + 1).limit)).toEqual(expected)
+    expect(s.learned.filter((v) => v.spellLevel === 1)).toHaveLength(15)
+    expect(s.learned.filter((v) => v.prepared).map((v) => data.spells.get(v.spellId)?.name)).toEqual(
+      [
+        'Cure Light Wounds',
+        'Cure Moderate Wounds',
+        'Cure Serious Wounds',
+        'Cure Critical Wounds',
+        'Cure Light Wounds, Mass',
+        'Cure Moderate Wounds, Mass',
+        'Cure Serious Wounds, Mass',
+        'Cure Critical Wounds, Mass'
+      ].slice(0, expected.length)
+    )
+    for (const [i, n] of expected.entries()) {
+      const refs = book.spellsByLevel[i + 1].filter((r) => !resolveCasting(data, r)?.alwaysPrepared)
+      for (const ref of refs.slice(0, n + 1))
+        b.levels[level - 1].decisions.push({ kind: 'spell', action: 'prepare', ...ref })
+    }
+    const replay = calculate(b, data)
+    expect(expected.map((_, i) => spellCapacity(replay, cls, book, i + 1).used)).toEqual(expected)
+    expect(replay.issues.filter((i) => i.reason.includes('No preparation'))).toHaveLength(expected.length)
+  })
+
+  it('replays legacy Morninglord choices, flags excess and exchanges without forgetting', () => {
+    const { b, book, cls } = caster('Cleric', 2)
+    b.iconicId = 1879183569
+    b.levels[0].classId = fighter
+    const refs = book.spellsByLevel[1].filter((r) => !resolveCasting(data, r)?.alwaysPrepared)
+    b.levels[0].decisions = refs.slice(0, 3).map((r) => ({ kind: 'spell', ...r }))
+    const saved = parseBuild(JSON.stringify(b))
+    expect(saved.levels[0].decisions).toEqual(b.levels[0].decisions)
+    const s = calculate(saved, data, 1, true)
+    expect(s.issues.find((i) => i.index === 2)?.reason).toContain('No preparation')
+    expect(spellCapacity(s, cls, book, 1).used).toBe(2)
+    saved.levels[0].decisions.pop()
+    saved.levels[1].decisions = [
+      { kind: 'spell', action: 'unprepare', ...refs[0] },
+      { kind: 'spell', action: 'prepare', ...refs[2] }
+    ]
+    const result = calculate(parseBuild(JSON.stringify(saved)), data, 2, true)
+    expect(result.learned).toHaveLength(15)
+    expect(result.learned.filter((x) => x.prepared === 'manual').map((x) => x.castingId)).toEqual(
+      refs.slice(1, 3).map((x) => x.castingId)
+    )
+    expect(characterExport(saved, data, result).forum).toContain('Cure Light Wounds (automatic)')
+  })
+
+  it('separates multiclass books and protects automatic spells after class edits', () => {
+    const { cls, book } = caster('Cleric')
+    const druid = caster('Druid')
+    const b = build([cls.id, druid.cls.id, cls.id])
+    const refs = book.spellsByLevel[1].filter((r) => !resolveCasting(data, r)?.alwaysPrepared)
+    for (const ref of refs.slice(0, 3))
+      b.levels[2].decisions.push({ kind: 'spell', classId: cls.id, action: 'prepare', ...ref })
+    const auto = druid.book.spellsByLevel[1].find((r) => resolveCasting(data, r)?.alwaysPrepared)
+    if (!auto) throw Error('Missing automatic Druid casting')
+    expect(data.spells.get(auto.spellId)?.name).toBe("Summon Nature's Ally I")
+    b.levels[1].decisions.push({ kind: 'spell', action: 'unprepare', ...auto })
+    expect(spellCapacity(calculate(b, data), cls, book, 1).used).toBe(3)
+    b.levels.shift()
+    const edited = calculate(parseBuild(JSON.stringify(b)), data, 2, true)
+    expect(edited.learned.find((x) => x.castingId === auto.castingId)?.prepared).toBe('automatic')
+    expect(edited.issues.filter((i) => i.index >= 0)).toHaveLength(2)
+    expect(spellCapacity(edited, cls, book, 1).used).toBe(2)
+    expect(spellCapacity(edited, druid.cls, druid.book, 1).used).toBe(0)
+  })
+
+  it.each(['Sorcerer', 'Favored Soul'])('limits %s to two standard choices', (name) => {
+    const { b, book } = caster(name)
+    for (const ref of book.spellsByLevel[1].slice(0, 3)) b.levels[0].decisions.push({ kind: 'spell', ...ref })
+    b.levels[0].decisions.push({ kind: 'spell', action: 'inscribe', ...book.spellsByLevel[1][3] })
+    const s = calculate(b, data)
+    expect(s.learned).toHaveLength(2)
+    expect(s.issues.filter((i) => i.index >= 0)).toHaveLength(2)
+  })
+
+  it.each(['Wizard', 'Artificer', 'Alchemist'])('separates %s inscription from level awards and slots', (name) => {
+    const { b, book, cls } = caster(name)
+    const refs = book.spellsByLevel[1].filter((r) => !resolveCasting(data, r)?.alwaysPrepared)
+    const n = book.slotsByClassLevel?.[0][1]
+    if (!n) throw Error('Missing preparation slots')
+    const decisions = b.levels[0].decisions
+    decisions.push({ kind: 'spell', ...refs[n + 1] })
+    for (const ref of refs.slice(0, n + 1))
+      decisions.push({ kind: 'spell', action: 'inscribe', ...ref }, { kind: 'spell', action: 'prepare', ...ref })
+    const auto = book.spellsByLevel[1].filter((r) => resolveCasting(data, r)?.alwaysPrepared)
+    for (const ref of auto) decisions.push({ kind: 'spell', action: 'inscribe', ...ref })
+    const s = calculate(parseBuild(JSON.stringify(b)), data, 1, true)
+    expect(s.pending).toHaveLength(1)
+    expect(s.learned).toHaveLength(n + 1 + auto.length)
+    expect(spellCapacity(s, cls, book, 1).used).toBe(n)
+    expect(s.learned.filter((v) => v.prepared === 'automatic')).toHaveLength(auto.length)
+    expect(s.issues.filter((i) => i.index >= 0)).toHaveLength(2)
+  })
+
+  it('uses each published book and the first unlocked class row, including archetypes', () => {
+    expect(data.books.size).toBe(20)
+    for (const book of data.books.values()) {
+      const cls = data.classes.get(book.classId)
+      if (!cls || !book.slotsByClassLevel) throw Error('Missing class progression')
+      const first = book.slotsByClassLevel.findIndex((row) => row[1] > 0) + 1
+      const { b } = caster(cls.name, first)
+      const s = calculate(b, data)
+      expect(spellModel(cls, book), cls.name).not.toBe('unknown')
+      expect(spellCapacity(s, cls, book, 1).unlocked, cls.name).toBe(true)
+      if (spellModel(cls, book) === 'full') {
+        expect(
+          s.learned.map((v) => v.castingId),
+          cls.name
+        ).toEqual([...new Set(book.spellsByLevel[1].map((r) => r.castingId))])
+        expect(s.learned.filter((v) => v.prepared).map((v) => v.castingId)).toEqual(
+          book.spellsByLevel[1].filter((r) => resolveCasting(data, r)?.alwaysPrepared).map((r) => r.castingId)
+        )
+      }
+      if (first > 1) {
+        b.levels[first - 2].decisions.push({ kind: 'spell', ...book.spellsByLevel[1][0] })
+        const early = calculate(b, data, first - 1)
+        expect(early.learned).toHaveLength(0)
+        expect(early.issues.some((i) => i.reason.includes('unavailable'))).toBe(true)
+      }
+    }
+  })
+
+  it('resolves all casting iconics through their starting class, including Wild Mage', () => {
+    const starts = [...data.classes.values()].filter(
+      (c) => c.kind === 'iconic' && data.classes.get(c.startingClassId ?? -1)?.spellcasting
+    )
+    expect(starts).toHaveLength(7)
+    for (const iconic of starts) {
+      const b = build([fighter])
+      b.iconicId = iconic.id
+      b.alignment = eligibleAlignments(b, data)[0]
+      const s = calculate(b, data)
+      expect(s.trainingClass, iconic.name).toBe(iconic.startingClassId)
+      expect(s.classes.size).toBe(1)
+    }
+  })
+
+  it('keeps the Bard known award on a zero base cast row and stops heroic progression at 20', () => {
+    const { b, cls, book } = caster('Bard', 4)
+    expect(book.slotsByClassLevel?.[3][2]).toBe(0)
+    expect(spellCapacity(calculate(b, data), cls, book, 2).remaining).toBe(2)
+    const cleric = caster('Cleric', 20)
+    const heroic = calculate(cleric.b, data)
+    cleric.b.levels.push(...Array.from({ length: 16 }, () => newLevel(cleric.cls.id)))
+    const legendary = calculate(cleric.b, data)
+    expect(legendary.classes.get(cleric.cls.id)).toBe(20)
+    expect(legendary.learned).toEqual(heroic.learned)
   })
 
   it('tracks published spell-learning awards at the class level where they increase', () => {

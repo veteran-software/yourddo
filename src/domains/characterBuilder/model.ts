@@ -25,13 +25,14 @@ export const featSlots = [
 export type Slot = (typeof featSlots)[number]
 export const pools = ['Ordinary AP', 'Racial AP', 'Universal AP', 'Destiny Points', 'Reaper Points'] as const
 export type Pool = (typeof pools)[number]
+const spellActions = ['learn', 'inscribe', 'prepare', 'unprepare'] as const
 export type Decision =
   | { kind: 'ability'; ability: string }
   | { kind: 'tome'; ability: string; bonus: number }
   | { kind: 'skill'; id: number; points: number }
   | { kind: 'feat'; id: number; slot: Slot }
   // Older saves may contain a cast-time option. Learning the spell unlocks the full roster.
-  | ({ kind: 'spell'; option?: Casting } & Casting)
+  | ({ kind: 'spell'; action?: (typeof spellActions)[number]; classId?: number; option?: Casting } & Casting)
   | { kind: 'rank'; tree: number; location: number; rank: number; choice: number; pool: Pool }
   | { kind: 'slotTree'; tree: number }
   | { kind: 'toggle'; id: number; active: boolean }
@@ -146,6 +147,8 @@ export function parseBuild(raw: string): Build {
         return integer(d.id) && featSlots.includes(d.slot)
       case 'spell':
         return (
+          (d.action === undefined || spellActions.includes(d.action)) &&
+          (d.classId === undefined || integer(d.classId)) &&
           integer(d.spellId) &&
           integer(d.castingId) &&
           (!d.option || (integer(d.option.spellId) && integer(d.option.castingId)))
