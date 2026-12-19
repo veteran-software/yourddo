@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { GearPlannerAugment } from './gearPlanner.types.ts'
 import { allGearPlannerSlots, type GearPlannerItem, gearPlannerSlots } from './gearPlanner.types.ts'
 import {
@@ -181,6 +181,14 @@ describe('Gear Planner item browser filtering', () => {
     expect(
       filterGearPlannerCandidates(candidates, { ...filters, type: 'Axe' }).map(({ item: result }) => result.id)
     ).toEqual(['beta'])
+  })
+
+  it('checks Trove ownership once per candidate when sorting a mixed inventory', () => {
+    const inventory = new Map([['gamma blade', ['Bank']]])
+    const lookup = vi.spyOn(inventory, 'get')
+    const results = filterGearPlannerCandidates(candidates, { ...filters, inventory })
+    expect(results.map((candidate) => candidate.item.id)).toEqual(['gamma', 'alpha', 'beta', 'delta-a', 'delta-b'])
+    expect(lookup).toHaveBeenCalledTimes(candidates.length)
   })
 
   it('sorts by minimum level, name, then stable identity', () => {

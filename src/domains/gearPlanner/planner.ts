@@ -477,42 +477,53 @@ export const prepareGearPlannerCandidates = (
     }
   })
 
-export const filterGearPlannerCandidates = (
+export const matchingGearPlannerCandidates = (
   candidates: readonly GearPlannerCandidate[],
   filters: GearPlannerFilters
 ): readonly GearPlannerCandidate[] => {
   const search = normalizeSearch(filters.search)
 
-  return candidates
-    .filter(({ item, searchText, type, sets, effects, seasons }) => {
-      return (
-        item.minimumLevel >= filters.minimumLevel &&
-        item.minimumLevel <= filters.maximumLevel &&
-        (!search || searchText.includes(search)) &&
-        (!filters.type || type === filters.type) &&
-        (!filters.setName || sets.includes(filters.setName)) &&
-        ((!filters.bonusType && (!filters.exactEffect || seasons?.some(name => normalizeSearch(name) === search) === true)) ||
-          effects.some((e) => matchesGearEffect(e, search, filters.bonusType, Boolean(filters.exactEffect)))) &&
-        (!filters.ownedOnly ||
-          Boolean(item.essenceCrafting) ||
-          (filters.inventory && ownsTroveItem(filters.inventory, item))) &&
-        !filters.isConflicting?.(item)
-      )
-    })
-    .toSorted((a, b) => {
-      const syntheticDifference =
-        Number(isEssenceCraftedGearPlannerItem(b.item)) - Number(isEssenceCraftedGearPlannerItem(a.item))
-      if (syntheticDifference !== 0) return syntheticDifference
-      if (filters.inventory?.size) {
-        const owned =
-          Number(ownsTroveItem(filters.inventory, b.item)) -
-          Number(ownsTroveItem(filters.inventory, a.item))
-        if (owned) return owned
-      }
-      if (a.item.minimumLevel !== b.item.minimumLevel) return b.item.minimumLevel - a.item.minimumLevel
-      const byName = a.item.source.name.localeCompare(b.item.source.name)
-      return byName || a.item.id.localeCompare(b.item.id)
-    })
+  return candidates.filter(({ item, searchText, type, sets, effects, seasons }) => {
+    return (
+      item.minimumLevel >= filters.minimumLevel &&
+      item.minimumLevel <= filters.maximumLevel &&
+      (!search || searchText.includes(search)) &&
+      (!filters.type || type === filters.type) &&
+      (!filters.setName || sets.includes(filters.setName)) &&
+      ((!filters.bonusType && (!filters.exactEffect || seasons?.some(name => normalizeSearch(name) === search) === true)) ||
+        effects.some((e) => matchesGearEffect(e, search, filters.bonusType, Boolean(filters.exactEffect)))) &&
+      (!filters.ownedOnly ||
+        Boolean(item.essenceCrafting) ||
+        (filters.inventory && ownsTroveItem(filters.inventory, item))) &&
+      !filters.isConflicting?.(item)
+    )
+  })
+}
+
+export function sortGearPlannerCandidates(candidates: readonly GearPlannerCandidate[], inventory?: TroveInventory) {
+  // Resolving Trove variants can scan several copies. Do it once per item, outside the comparator.
+  const ownedItems = inventory?.size
+    ? new Set(candidates.filter(({ item }) => ownsTroveItem(inventory, item)).map(({ item }) => item))
+    : undefined
+  return candidates.toSorted((a, b) => {
+    const syntheticDifference =
+      Number(isEssenceCraftedGearPlannerItem(b.item)) - Number(isEssenceCraftedGearPlannerItem(a.item))
+    if (syntheticDifference !== 0) return syntheticDifference
+    if (ownedItems) {
+      const owned = Number(ownedItems.has(b.item)) - Number(ownedItems.has(a.item))
+      if (owned) return owned
+    }
+    if (a.item.minimumLevel !== b.item.minimumLevel) return b.item.minimumLevel - a.item.minimumLevel
+    const byName = a.item.source.name.localeCompare(b.item.source.name)
+    return byName || a.item.id.localeCompare(b.item.id)
+  })
+}
+
+export const filterGearPlannerCandidates = (
+  candidates: readonly GearPlannerCandidate[],
+  filters: GearPlannerFilters
+): readonly GearPlannerCandidate[] => {
+  return sortGearPlannerCandidates(matchingGearPlannerCandidates(candidates, filters), filters.inventory)
 }
 
 function candidateEffects(
