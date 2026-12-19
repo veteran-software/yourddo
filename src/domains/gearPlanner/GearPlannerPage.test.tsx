@@ -631,6 +631,64 @@ describe('GearPlannerPage', () => {
     expect(screen.queryByText('Spring Pendant')).toBeNull()
   })
 
+  it.each(['Find gear', 'Select Head'])('keeps revealed results in the selected set in %s', async (open) => {
+    await renderReadyPage(
+      dataWithItems([
+        item('low', 'Head', 'Quiet Helm', 10, [], ['Winter']),
+        item('high', open === 'Find gear' ? 'Neck' : 'Head', 'Frost Guard', 20, [], ['Winter']),
+        item('other', 'Head', 'Winter Impostor', 10, [], ['Summer']),
+        item('plain', 'Head', 'Plain Helm')
+      ])
+    )
+    fireEvent.click(screen.getByRole('button', { name: open }))
+    const browser = within(screen.getByTestId('gear-item-browser'))
+    fireEvent.click(browser.getByRole('combobox', { name: 'Item set' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Winter' }))
+    expect(browser.getByText('Quiet Helm')).toBeTruthy()
+    expect(browser.queryByRole('button', { name: /hidden by filters/ })).toBeNull()
+    fireEvent.change(browser.getByLabelText('Maximum level'), { target: { value: '15' } })
+    expect(browser.queryByText('Frost Guard')).toBeNull()
+    fireEvent.click(browser.getByRole('button', { name: 'Show 1 hidden by filters' }))
+    expect(browser.getByText('Frost Guard')).toBeTruthy()
+    expect(browser.queryByText('Winter Impostor')).toBeNull()
+    expect(browser.queryByText('Plain Helm')).toBeNull()
+    if (open === 'Find gear') {
+      fireEvent.click(browser.getByRole('combobox', { name: 'Equipment slot' }))
+      fireEvent.click(screen.getByRole('option', { name: 'Head' }))
+      expect(browser.getByRole('combobox', { name: 'Item set' })).toHaveProperty('value', 'Winter')
+      expect(browser.queryByText('Winter Impostor')).toBeNull()
+    }
+  })
+
+  it('resets revealed results when switching sets and restores other items when clearing the set', async () => {
+    await renderReadyPage(
+      dataWithItems([
+        item('winter', 'Head', 'Frost Helm', 10, [], ['Winter']),
+        item('summer', 'Feet', 'Sun Boots', 10, [], ['Summer']),
+        item('shared', 'Neck', 'Seasonal Pendant', 20, [], ['Winter', 'Summer']),
+        item('plain', 'Head', 'Plain Helm')
+      ])
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Find gear' }))
+    const browser = within(screen.getByTestId('gear-item-browser'))
+    const chooseSet = (name: string) => {
+      fireEvent.click(browser.getByRole('combobox', { name: 'Item set' }))
+      fireEvent.click(screen.getByRole('option', { name }))
+    }
+    fireEvent.change(browser.getByLabelText('Maximum level'), { target: { value: '15' } })
+    chooseSet('Winter')
+    fireEvent.click(browser.getByRole('button', { name: 'Show 1 hidden by filters' }))
+    expect(browser.getByText('Seasonal Pendant')).toBeTruthy()
+    chooseSet('Summer')
+    expect(browser.queryByText('Seasonal Pendant')).toBeNull()
+    expect(browser.queryByText('Frost Helm')).toBeNull()
+    expect(browser.getByText('Sun Boots')).toBeTruthy()
+    fireEvent.click(browser.getByRole('button', { name: 'Remove filter: Summer' }))
+    expect(browser.getByText('Plain Helm')).toBeTruthy()
+    expect(browser.getByText('Frost Helm')).toBeTruthy()
+    expect(browser.queryByText('Seasonal Pendant')).toBeNull()
+  })
+
   it('limits equipment and augment set choices to the inclusive level range', async () => {
     const augment = {
       name: 'Winter Crystal',

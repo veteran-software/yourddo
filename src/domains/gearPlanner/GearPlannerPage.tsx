@@ -828,9 +828,9 @@ const ItemBrowser = ({
       minimumLevel: -Infinity,
       maximumLevel: Infinity,
       type: null,
-      setName: null
+      setName
     }).filter((candidate) => !visible.has(candidate))
-  }, [catalog, availableCandidates, exactEffect, filtered, inventory, search])
+  }, [catalog, availableCandidates, exactEffect, filtered, inventory, search, setName])
   const focusStats = setup.character.focusStats
   const availableAugments = useMemo(
     () =>
@@ -892,7 +892,6 @@ const ItemBrowser = ({
   const changeSlotFilter = (value: string | null) => {
     setSlotFilter(value)
     setType(null)
-    setSetName(null)
     setBonusType(null)
   }
   const activeFilters = [
