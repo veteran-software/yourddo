@@ -1,3 +1,4 @@
+import { signedModifier } from '../compoundEnchantments'
 import type { ReactNode } from 'react'
 import { keyedEntries } from '../../../shared/ui/keyedEntries'
 import type { GearPlannerEffect } from '../gearPlanner.types'
@@ -8,13 +9,13 @@ export default function CompoundEnchantment<T extends { effect: GearPlannerEffec
   entries,
   render
 }: Readonly<{
-  name: string
+  name?: string
   entries: readonly T[]
   render: (entry: T, label: string) => ReactNode
 }>) {
   return (
     <>
-      <strong>{name}</strong>
+      {name && <strong>{name}</strong>}
       <ul style={{ margin: 0, paddingInlineStart: '1.25em' }}>
         {keyedEntries(entries, (entry) => entry.effect.name).map(({ key, value }) => {
           const { effect } = value
@@ -22,11 +23,10 @@ export default function CompoundEnchantment<T extends { effect: GearPlannerEffec
             return keyedEntries(effect.procLines).map((line) => (
               <li key={key + line.key}>{render(value, line.value)}</li>
             ))
-          const modifier = String(effect.modifier ?? '')
           const label = formatGearPlannerSetEffect({
             ...effect,
             name: effect.name.replace(/^Skill: /, ''),
-            modifier: /^\d/.test(modifier) ? '+' + modifier : effect.modifier
+            modifier: signedModifier(effect.modifier) || undefined
           })
           return <li key={key}>{render(value, label)}</li>
         })}

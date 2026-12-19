@@ -631,6 +631,27 @@ describe('GearPlannerPage', () => {
     expect(screen.queryByText('Spring Pendant')).toBeNull()
   })
 
+  it('fills the first Find Gear page at ML 19–22 and orders revealed items by ownership', async () => {
+    localStorage.setItem(troveStorageKey, JSON.stringify(['banked helm']))
+    await renderReadyPage(dataWithItems([
+      item('other', 'Head', 'Higher Helm', 28),
+      item('owned', 'Head', 'Banked Helm', 12),
+      ...Array.from({ length: 10 }, (_, i) => item('neck-' + String(i), 'Neck', 'Pendant ' + String(i), 19))
+    ]))
+    fireEvent.click(screen.getByRole('button', { name: 'Character setup' }))
+    const range = within(screen.getByRole('group', { name: 'Gear level range' }))
+    fireEvent.change(range.getByLabelText('Minimum level'), { target: { value: '19' } })
+    fireEvent.change(range.getByLabelText('Maximum level'), { target: { value: '22' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find gear' }))
+    const browser = within(screen.getByTestId('gear-item-browser'))
+    expect(await browser.findByText('Pendant 9')).toBeTruthy()
+    expect(browser.queryByText('Higher Helm')).toBeNull()
+    fireEvent.click(browser.getByRole('button', { name: 'Show 2 hidden by filters' }))
+    expect(browser.getAllByText(/^(Banked|Higher) Helm$/).map((node) => node.textContent)).toEqual([
+      'Banked Helm', 'Higher Helm'
+    ])
+  })
+
   it.each(['Find gear', 'Select Head'])('keeps revealed results in the selected set in %s', async (open) => {
     await renderReadyPage(
       dataWithItems([

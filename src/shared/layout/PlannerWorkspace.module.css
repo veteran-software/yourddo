@@ -291,6 +291,7 @@
   font-weight: 550;
 }
 .statScope,
+.compoundDetails small,
 .statRow small {
   display: block;
   color: var(--mantine-color-dimmed);
@@ -299,15 +300,35 @@
 .statScope {
   margin-block-start: 0.2rem;
 }
+.compoundDetails {
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.35;
+}
+.compoundDetails summary {
+  cursor: pointer;
+  list-style: none;
+}
+.compoundDetails summary::-webkit-details-marker {
+  display: none;
+}
+.compoundDetails strong::before {
+  content: '▸ ';
+}
+.compoundDetails[open] strong::before {
+  content: '▾ ';
+}
+.compoundDetails small,
+.statRow small {
+  font-size: var(--mantine-font-size-xs);
+}
+.compoundDetails summary > span,
 .statRow dd {
   margin: 0;
   text-align: end;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.statRow small {
-  font-size: var(--mantine-font-size-xs);
-}
+.compoundDetails small[data-upgrade='true'],
 .statRow small[data-upgrade='true'] {
   color: var(--equipped-ink);
 }
@@ -431,7 +452,7 @@
   grid-template-columns: fit-content(75%) minmax(0, 1fr);
   column-gap: 1rem;
 }
-.results[data-finder] .statRow {
+.results[data-finder] .statRows .statRow {
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   column-gap: inherit;

@@ -132,7 +132,7 @@ import {
 import { usePlannerAutosave } from '../../shared/layout/usePlannerAutosave'
 import { usePlannerShortcuts } from '../../shared/layout/usePlannerShortcuts'
 import { usePlannerHistory } from '../../shared/layout/usePlannerHistory'
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react'
 import ItemIcon from '../../shared/items/ItemIcon.tsx'
 import type { WorkspaceTool } from '../../shared/layout/WorkspaceLayout.tsx'
 import WorkspaceLayout from '../../shared/layout/WorkspaceLayout.tsx'
@@ -163,11 +163,13 @@ import {
   supportsGearPlannerFiligrees,
   type GearPlannerSelectedFiligree
 } from './filigrees.ts'
-import { type GearPlannerData, type GearPlannerSlot, type GearPlannerItem } from './gearPlanner.types.ts'
+import { type GearPlannerData, type GearPlannerEffect, type GearPlannerSlot, type GearPlannerItem } from './gearPlanner.types.ts'
 import {
   allowsOffHand,
   occupiesBothHands,
   filterGearPlannerCandidates,
+  matchingGearPlannerCandidates,
+  sortGearPlannerCandidates,
   createEmptyGearPlannerEquipment,
   type GearPlannerCandidate,
   type GearPlannerEquipment,
@@ -701,6 +703,9 @@ const ItemBrowser = ({
   const [type, setType] = useState<string | null>(null)
   const [setName, setSetName] = useState<string | null>(target?.kind === 'item' ? target.name : null)
   const [visibleCount, setVisibleCount] = useState(pageSize)
+  // Paint the first few cards before mounting the rest of the initial page.
+  const initialPageSize = useDeferredValue(pageSize, finding ? 6 : pageSize)
+  const renderCount = visibleCount === pageSize ? initialPageSize : visibleCount
   const [collapsedSheets, setCollapsedSheets] = useState<ReadonlySet<string>>(() => new Set())
   const [catalog, setCatalog] = useState(target?.kind === 'filigree' ? 'Filigrees' : 'Equipment')
   const [slotFilter, setSlotFilter] = useState<string | null>(null)
@@ -727,28 +732,24 @@ const ItemBrowser = ({
     () => (filterSlot ? eligibleCandidates.filter(({ item }) => item.slot === filterSlot) : eligibleCandidates),
     [eligibleCandidates, filterSlot]
   )
-  const enchantmentOptions = useMemo(() => {
-    if (!data.enchantmentNames) return undefined
-    const names = new Set(data.enchantmentNames)
-    for (const { effects } of candidates) {
-      for (const { compound } of effects) if (compound) names.add(compound.name)
+  const { enchantmentOptions, bonusTypes, types } = useMemo(() => {
+    const names = data.enchantmentNames && new Set(data.enchantmentNames)
+    const bonuses = new Set<GearPlannerEffect['bonus']>()
+    const itemTypes = new Set<string>()
+    for (const candidate of candidates) {
+      itemTypes.add(candidate.type)
+      for (const effect of candidate.effects) {
+        if (effect.compound) names?.add(effect.compound.name)
+        if (finding) bonuses.add(effect.bonus)
+      }
     }
-    if (canSearchSeasons) for (const name of hardcoreSeasons) names.add(name)
-    return [...names]
-  }, [data.enchantmentNames, candidates, canSearchSeasons])
-  const bonusTypes = useMemo(
-    () =>
-      finding
-        ? [
-            ...new Set(candidates.flatMap(({ effects }) => effects.map((effect) => normalizeBonusType(effect.bonus))))
-          ].sort((left, right) => left.localeCompare(right))
-        : [],
-    [finding, candidates]
-  )
-  const types = useMemo(
-    () => [...new Set(candidates.map((candidate) => candidate.type))].sort((a, b) => a.localeCompare(b)),
-    [candidates]
-  )
+    if (canSearchSeasons) for (const name of hardcoreSeasons) names?.add(name)
+    return {
+      enchantmentOptions: names && [...names],
+      bonusTypes: [...new Set(Array.from(bonuses, normalizeBonusType))].sort((a, b) => a.localeCompare(b)),
+      types: [...itemTypes].sort((a, b) => a.localeCompare(b))
+    }
+  }, [data.enchantmentNames, candidates, canSearchSeasons, finding])
   const sets = useMemo(() => {
     const inRange = (level: number) => level >= minimumLevel && level <= maximumLevel
     const names = new Set(
@@ -821,16 +822,15 @@ const ItemBrowser = ({
   const hidden = useMemo(() => {
     if (catalog === 'Filigrees') return []
     const visible = new Set(filtered)
-    return filterGearPlannerCandidates(availableCandidates, {
+    return matchingGearPlannerCandidates(availableCandidates, {
       search,
       exactEffect,
-      inventory,
       minimumLevel: -Infinity,
       maximumLevel: Infinity,
       type: null,
       setName
     }).filter((candidate) => !visible.has(candidate))
-  }, [catalog, availableCandidates, exactEffect, filtered, inventory, search, setName])
+  }, [catalog, availableCandidates, exactEffect, filtered, search, setName])
   const focusStats = setup.character.focusStats
   const availableAugments = useMemo(
     () =>
@@ -840,8 +840,8 @@ const ItemBrowser = ({
     [data.augments, inventory, ownedOnly]
   )
   const rankCandidates = useMemo(
-    () => (showFiltered ? [...filtered, ...hidden] : filtered),
-    [filtered, hidden, showFiltered]
+    () => (showFiltered ? [...filtered, ...sortGearPlannerCandidates(hidden, inventory)] : filtered),
+    [filtered, hidden, inventory, showFiltered]
   )
   const { results, pending: ranking } = useBrowserFocusRank({
     candidates: rankCandidates,
@@ -851,7 +851,7 @@ const ItemBrowser = ({
     data,
     effects: recommendationEffects
   })
-  const hiddenCandidates = useMemo(() => new Set(hidden), [hidden])
+  const hiddenCandidates = useMemo(() => new Set(showFiltered ? hidden : []), [hidden, showFiltered])
   const destinationKeys = useMemo(
     () => (finding ? equipDestinationKeys(catalogItems) : undefined),
     [catalogItems, finding]
@@ -1184,7 +1184,7 @@ const ItemBrowser = ({
           )}
 
           <ul className={classes.results} data-finder={finding || undefined}>
-            {rows.slice(0, visibleCount).map(([rowKey, destinations]) => {
+            {rows.slice(0, renderCount).map(([rowKey, destinations]) => {
               const { candidate } = destinations[0]
               const { item, sets: itemSets, craftGroups } = candidate
               const hasDestinations = destinationKeys?.has(item) ?? false
