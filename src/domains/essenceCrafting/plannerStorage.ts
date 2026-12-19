@@ -1,3 +1,4 @@
+import type { ItemTraits } from './itemTraits'
 import { getAvailableAugmentEffectNames } from './augmentRules.ts'
 import { EQUIPMENT_SLOTS, type EquipmentSlotId } from './equipment.ts'
 import { placementMinimumLevel } from './enhancementEligibility'
@@ -25,6 +26,7 @@ interface PersistedAugmentSlotV1 {
 
 interface PersistedItemV1 {
   twoHanded?: true
+  traits?: ItemTraits
   prefixEnhancementId: string | null
   suffixEnhancementId: string | null
   extraEnhancementId: string | null
@@ -116,6 +118,7 @@ export const createEssenceCraftingSessionPayload = (plan: EssencePlanState): Ess
     if (!item) continue
     itemsBySlotId[equipmentSlotId] = {
       ...(item.twoHanded && { twoHanded: true }),
+      ...(item.traits && { traits: { ...item.traits } }),
       prefixEnhancementId: item.prefixEnhancementId,
       suffixEnhancementId: item.suffixEnhancementId,
       extraEnhancementId: item.extraEnhancementId,

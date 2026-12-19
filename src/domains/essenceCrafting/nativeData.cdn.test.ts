@@ -1,7 +1,12 @@
 import LZString from 'lz-string'
 import { expect, it, vi } from 'vitest'
 import { loadEssenceCraftingData } from './data'
-import { describeEssenceEffectTrait, essenceEffectDisplayName, resolveEnhancementEffects } from './enhancementEffects'
+import {
+  plannedEffects,
+  describeEssenceEffectTrait,
+  essenceEffectDisplayName,
+  resolveEnhancementEffects
+} from './enhancementEffects'
 import { decodeEssenceCraftingPermalink } from './permalink'
 import { getAvailableEnhancementChoices } from './enhancementEligibility'
 import { calculatePlanMaterials } from './materialCalculations'
@@ -93,6 +98,23 @@ it.runIf(import.meta.env.VITE_GEAR_PLANNER_CDN === '1')(
         if (!shard) throw new Error('Missing ' + name)
         return shard.id
       }
+      const weaponEffects = (name: string, traits: import('./itemTraits').ItemTraits) =>
+        plannedEffects(data, shardId(name), 20, 'suffix', 'main-hand', traits)
+      expect(weaponEffects('Keen/Impact', { baseTrait: 'bludgeoning-damage' }).map((e) => e.trait?.effect)).toEqual([
+        'Impact'
+      ])
+      expect(weaponEffects('Keen/Impact', { baseTrait: 'other-damage' }).map((e) => e.trait?.effect)).toEqual(['Keen'])
+      expect(weaponEffects('Doubleshot', { form: 'melee-weapon' })).toHaveLength(0)
+      expect(weaponEffects('Doubleshot', { form: 'ranged-weapon' })).toHaveLength(1)
+      expect(
+        plannedEffects(data, shardId('Fletching'), 20, 'prefix', 'gloves', undefined, 'melee-weapon')
+      ).toHaveLength(0)
+      expect(
+        plannedEffects(data, shardId('Twilight'), 1, 'prefix', 'armor', { baseTrait: 'no-arcane-spell-failure' })
+      ).toHaveLength(0)
+      expect(
+        plannedEffects(data, shardId('Twilight'), 1, 'prefix', 'armor', { baseTrait: 'arcane-spell-failure' })
+      ).toHaveLength(1)
       const keenImpact = resolveEnhancementEffects(data, shardId('Keen/Impact'), 20).effects
       expect(keenImpact.map(essenceEffectDisplayName)).toEqual([
         'Keen (Critical Threat Range)',

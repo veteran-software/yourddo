@@ -1,12 +1,7 @@
 import { augmentFilterEffects } from './augmentRules'
 import { scopedEffectLabel } from '../../shared/augments/scopedEffectLabel'
 import { warningMessage } from './craftingPlanPresentation.ts'
-import {
-  type EssenceEffectDisplayData,
-  formatEssenceEffect,
-  resolveEnhancementEffects,
-  resolveEssenceEffects
-} from './enhancementEffects.ts'
+import { formatEssenceEffect, plannedEffects, resolveEssenceEffects } from './enhancementEffects.ts'
 import { EQUIPMENT_SLOTS, type EquipmentSlotId } from './equipment.ts'
 import type { EssenceBinding, EssenceCraftingData } from './essenceCrafting.types.ts'
 import type { EssenceMaterialStep, EssencePlanMaterials } from './materialCalculations.ts'
@@ -55,6 +50,7 @@ const effectIdsForNames = (data: EssenceCraftingData, effectNames: readonly stri
 
 const cloneItemForBackup = (data: EssenceCraftingData, item: PlannedItem): EssencePlanBackupItem => ({
   ...(item.twoHanded && { twoHanded: true }),
+  ...(item.traits && { traits: { ...item.traits } }),
   prefixEnhancementId: item.prefixEnhancementId,
   suffixEnhancementId: item.suffixEnhancementId,
   extraEnhancementId: item.extraEnhancementId,
@@ -225,12 +221,6 @@ function augmentLines(data: EssenceCraftingData, augment: ReturnType<typeof sele
   return presentation.flatMap((group) => [group.name, ...group.rows.map(scopedEffectLabel)])
 }
 
-const resolvedEffectsForSelection = (
-  data: EssenceCraftingData,
-  enhancementId: string,
-  effectiveItemLevel: number
-): readonly EssenceEffectDisplayData[] => resolveEnhancementEffects(data, enhancementId, effectiveItemLevel).effects
-
 const recipeDescription = (
   data: EssenceCraftingData,
   step: Extract<EssenceMaterialStep, { status: 'resolved' }>
@@ -258,7 +248,17 @@ const humanItemData = (context: ExportContext, equipmentSlotId: EquipmentSlotId)
   const item = context.plan.itemsBySlotId[equipmentSlotId]
   const materials = context.planMaterials.items.find((candidate) => candidate.equipmentSlotId === equipmentSlotId)
   if (!item || !materials) return undefined
-  return { item, materials, stepsBySource: itemStepsBySource(materials.steps) }
+  const resolveEffects = (source: 'prefix' | 'suffix' | 'extra', id: string) =>
+    plannedEffects(
+      context.data,
+      id,
+      materials.effectiveItemLevel,
+      source,
+      equipmentSlotId,
+      item.traits,
+      context.plan.itemsBySlotId['main-hand']?.traits?.form
+    )
+  return { item, materials, resolveEffects, stepsBySource: itemStepsBySource(materials.steps) }
 }
 
 const formatDiscordStep = (context: ExportContext, step: EssenceMaterialStep): string[] => {
@@ -272,14 +272,16 @@ const formatDiscordStep = (context: ExportContext, step: EssenceMaterialStep): s
 
 type ExportItem = NonNullable<ReturnType<typeof humanItemData>>
 
-function discordEnhancementLines(context: ExportContext, { item, materials, stepsBySource }: ExportItem) {
+function discordEnhancementLines(context: ExportContext, { item, resolveEffects, stepsBySource }: ExportItem) {
   const { data } = context
   const lines: string[] = []
   for (const [source, enhancementId] of selectedEnhancements(item)) {
     if (!enhancementId) continue
     const enhancement = data.indexes.enhancementById.get(enhancementId)
     lines.push(`- ${source[0].toUpperCase()}${source.slice(1)}: ${enhancement?.displayName ?? 'Unknown enhancement'}`)
-    for (const effect of resolvedEffectsForSelection(data, enhancementId, materials.effectiveItemLevel)) {
+    const effects = resolveEffects(source, enhancementId)
+    if (!effects.length) lines.push('  - No matching effect for this item.')
+    for (const effect of effects) {
       lines.push(`  - Effect: ${formatEssenceEffect(effect)}`)
     }
     const step = stepsBySource.get(source)
@@ -350,7 +352,7 @@ const formatBbCodeStep = (context: ExportContext, step: EssenceMaterialStep): st
   ]
 }
 
-function bbCodeEnhancementLines(context: ExportContext, { item, materials, stepsBySource }: ExportItem) {
+function bbCodeEnhancementLines(context: ExportContext, { item, resolveEffects, stepsBySource }: ExportItem) {
   const { data } = context
   const lines: string[] = []
   for (const [source, enhancementId] of selectedEnhancements(item)) {
@@ -358,7 +360,9 @@ function bbCodeEnhancementLines(context: ExportContext, { item, materials, steps
     const enhancement = data.indexes.enhancementById.get(enhancementId)
     const label = `${source[0].toUpperCase()}${source.slice(1)}`
     lines.push(`[*][b]${label}:[/b] ${escapeBbCode(enhancement?.displayName ?? 'Unknown enhancement')}`, '[list]')
-    for (const effect of resolvedEffectsForSelection(data, enhancementId, materials.effectiveItemLevel)) {
+    const effects = resolveEffects(source, enhancementId)
+    if (!effects.length) lines.push('[*]No matching effect for this item.')
+    for (const effect of effects) {
       lines.push(`[*]Effect: ${escapeBbCode(formatEssenceEffect(effect))}`)
     }
     const step = stepsBySource.get(source)

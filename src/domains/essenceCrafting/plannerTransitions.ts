@@ -1,3 +1,5 @@
+import { plannedEffects } from './enhancementEffects'
+import { readItemTraits } from './itemTraits'
 import {
   type AugmentEffectFilterMode,
   getAugmentSlotMinimumItemLevel,
@@ -28,6 +30,11 @@ export type EquipmentChange =
   | { type: 'set-two-handed'; enabled: boolean }
 
 export type EssencePlanAction =
+  | {
+      type: 'set-item-traits'
+      equipmentSlotId: string
+      traits: { armorType?: string | null; baseTrait?: string | null; form?: string | null }
+    }
   | EquipmentChange
   | { type: 'resolve-equipment-conflict'; change: EquipmentChange; blockers: readonly EquipmentSlotId[] }
   | { type: 'set-master-minimum-level'; minimumLevel: number }
@@ -217,7 +224,16 @@ const selectEnhancement = (
   updateActiveItem(state, equipmentSlotId, (item, slotId) => {
     if (
       enhancementId !== null &&
-      !isSelectedEnhancementStillValid(data, enhancementId, slotId, position, getEffectiveMinimumLevel(state, item))
+      (!isSelectedEnhancementStillValid(data, enhancementId, slotId, position, getEffectiveMinimumLevel(state, item)) ||
+        !plannedEffects(
+          data,
+          enhancementId,
+          getEffectiveMinimumLevel(state, item),
+          position,
+          slotId,
+          item.traits,
+          state.itemsBySlotId['main-hand']?.traits?.form
+        ).length)
     ) {
       return item
     }
@@ -303,6 +319,7 @@ const sanitizeHydratedItem = (
       : null
   const { slots, selectedAugmentIds } = sanitizeHydratedAugmentSlots(data, equipmentSlotId, candidate.augmentSlots)
   let item: PlannedItem = {
+    traits: readItemTraits(equipmentSlotId, candidate.traits),
     ...(equipmentSlotId === 'main-hand' && candidate.twoHanded === true && { twoHanded: true }),
     prefixEnhancementId: readNullableString(candidate.prefixEnhancementId),
     suffixEnhancementId: readNullableString(candidate.suffixEnhancementId),
@@ -517,6 +534,11 @@ export const transitionEssencePlan = (
     }
     case 'activate-equipment-slot':
       return activateEquipmentSlot(state, action)
+    case 'set-item-traits':
+      return updateActiveItem(state, action.equipmentSlotId, (item, slot) => ({
+        ...item,
+        traits: readItemTraits(slot, action.traits)
+      }))
     case 'set-two-handed':
       return setTwoHanded(state, action)
     case 'resolve-equipment-conflict':
