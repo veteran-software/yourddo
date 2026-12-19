@@ -1,4 +1,4 @@
-import KnownDiscrepancies from './KnownDiscrepancies'
+import KnownDiscrepancies from '../../../shared/items/KnownDiscrepancies'
 import { keyedEntries } from '../../../shared/ui/keyedEntries'
 import { Badge, Group, Text } from '@mantine/core'
 import { normaliseAugmentSlotType, augmentColors } from '../../../shared/augments/compatibility'

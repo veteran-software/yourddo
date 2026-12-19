@@ -109,7 +109,7 @@ describe('LGS sharing', () => {
   })
 
   it('puts labeled discrepancy notes last in both human-readable exports', () => {
-    const note = 'Positive Energy Spell Power: stated 37, actual 34.75.'
+    const note = 'Positive Energy Spell Power: stated 37, actual 34.'
     const catalog = { ...data, tier1: data.tier1.map((tier) => ({ ...tier, discrepancies: [note] })) }
     const view = resolveLgsBuildView(complete, catalog)
     expect(formatLgsBbCode(view).split('\n').slice(-3)).toEqual([

@@ -1,3 +1,4 @@
+import { discrepancyValue } from '../gearPlanner/effectAmounts'
 import { isVisibleEffect } from '../../shared/data/visibleEffect'
 export const alchemicalStages = ['material', 'tier1', 'tier2', 'tier3'] as const
 export type AlchemicalStage = (typeof alchemicalStages)[number]
@@ -381,7 +382,14 @@ export function buildAlchemicalData(raw: AlchemicalResources): AlchemicalData {
         addEffectIds: r.addEffectIds,
         removeMutationIds,
         discrepancies: (r.knownDiscrepancies ?? []).map(
-          (d) => 'Stated ' + String(d.stated) + ', actual ' + String(d.resolved) + ' ' + d.unit + '.'
+          (d) =>
+            'Stated ' +
+            discrepancyValue(d.stated, d) +
+            ', actual ' +
+            discrepancyValue(d.resolved, d) +
+            ' ' +
+            d.unit +
+            '.'
         )
       })
     }

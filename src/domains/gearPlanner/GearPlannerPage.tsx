@@ -2,7 +2,7 @@ import { catalogIdentity } from './troveVariants'
 import { combinedLoadoutEffects } from './importedCharacter'
 import CharacterImportPanel from './tools/CharacterImportPanel'
 import { keyedEntries } from '../../shared/ui/keyedEntries'
-import KnownDiscrepancies from './components/KnownDiscrepancies'
+import KnownDiscrepancies from '../../shared/items/KnownDiscrepancies'
 import {
   violatesDruidicOath,
   characterAllowsItem,

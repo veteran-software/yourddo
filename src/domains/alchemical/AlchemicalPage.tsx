@@ -1,3 +1,4 @@
+import KnownDiscrepancies from '../../shared/items/KnownDiscrepancies'
 import IngredientLabel from '../../shared/items/IngredientLabel'
 import {
   Alert,
@@ -277,19 +278,7 @@ function AlchemicalWorkspace({ data, onOpenRecipe }: { data: AlchemicalData; onO
                                   </Badge>
                                 )}
                               </Group>
-                              {!!recipe.discrepancies.length && (
-                                <>
-                                  <Divider />
-                                  <Text size='xs' fw={700}>
-                                    Discrepancies
-                                  </Text>
-                                  {recipe.discrepancies.map((note) => (
-                                    <Text key={note} size='xs'>
-                                      {note}
-                                    </Text>
-                                  ))}
-                                </>
-                              )}
+                              <KnownDiscrepancies separated notes={recipe.discrepancies} />
                             </Stack>
                           )}
                         </Stack>

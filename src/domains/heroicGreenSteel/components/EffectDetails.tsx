@@ -1,4 +1,4 @@
-import KnownDiscrepancies from '../../gearPlanner/components/KnownDiscrepancies'
+import KnownDiscrepancies from '../../../shared/items/KnownDiscrepancies'
 import { keyedEntries } from '../../../shared/ui/keyedEntries'
 import { Accordion, Badge, Group, List, Stack, Text } from '@mantine/core'
 import type {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button, Group, Modal, ScrollArea, Select, Stack, Table, Text } from '@mantine/core'
 import { IconArrowUpRight } from '@tabler/icons-react'
-import KnownDiscrepancies from './KnownDiscrepancies'
+import KnownDiscrepancies from '../../../shared/items/KnownDiscrepancies'
 import { aggregateEffectSummary, collectEquippedEffects } from '../effects'
 import type { GearPlannerData, GearPlannerItem } from '../gearPlanner.types'
 import { comparisonRows, statValue } from '../loadoutComparison'

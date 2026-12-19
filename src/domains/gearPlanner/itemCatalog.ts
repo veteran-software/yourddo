@@ -1,7 +1,7 @@
 import { isMythicBoostName, mythicEffectNames } from './mythicCrafting'
 import { loadItemSetResource } from '../../shared/data/loadItemSetResource'
 import { isVisibleEffect } from '../../shared/data/visibleEffect'
-import { percentModifier } from './effectAmounts'
+import { discrepancyValue, percentModifier } from './effectAmounts'
 import { hasDatasetFile, loadDatasetFile } from '../../shared/data/loadDataset'
 import {
   allGearPlannerSlots,
@@ -118,7 +118,8 @@ function discrepancyNotes(record: Row, source?: EffectSource): string[] {
     const name = String(entry.statDisplayName ?? stat?.displayName ?? entry.stat)
     const field = entry.field === 'displayName' ? 'name' : 'description'
     const format = (value: unknown) =>
-      String(value) + (typeof value === 'number' && entry.unit === 'percent' ? '%' : '')
+      discrepancyValue(value, { stat: entry.stat, statDisplayName: name, unit: stat?.unit ?? entry.unit }) +
+      (typeof value === 'number' && entry.unit === 'percent' ? '%' : '')
     // The discrepancy feed also scales percentage-point coefficients by 100.
     const actual =
       source === 'augment' && stat?.unit === 'coefficient' && augmentPercentagePoints.has(String(stat.name))

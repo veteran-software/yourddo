@@ -1,10 +1,10 @@
+import KnownDiscrepancies from '../../shared/items/KnownDiscrepancies'
 import IngredientLabel from '../../shared/items/IngredientLabel'
 import {
   Alert,
   Badge,
   Button,
   Center,
-  Divider,
   Grid,
   Group,
   List,
@@ -126,19 +126,7 @@ function OptionDetails({
           <StatList stats={threshold.effects} />
         </Stack>
       ))}
-      {option.discrepancies.length > 0 && (
-        <>
-          <Divider />
-          <Text fw={700} size='xs' c='dimmed'>
-            Discrepancies
-          </Text>
-          {option.discrepancies.map((note) => (
-            <Text key={note} size='xs'>
-              {note}
-            </Text>
-          ))}
-        </>
-      )}
+      <KnownDiscrepancies separated notes={option.discrepancies} />
     </Stack>
   )
 }

@@ -9,6 +9,23 @@ export function displayedAmount(amount: number, unit = '', rounding?: 'round' | 
   return amount
 }
 
+// Discrepancy data is already in display units, including percentage points.
+export function discrepancyValue(
+  value: unknown,
+  { stat, statDisplayName, unit }: { stat?: unknown; statDisplayName?: unknown; unit?: unknown }
+) {
+  if (typeof value !== 'number') return String(value)
+  if (
+    stat === 'BaseWeaponDamageDiceModifier' ||
+    statDisplayName === 'Weapon Damage Dice' ||
+    stat === 'Weapon Damage Dice' ||
+    unit === '[W]'
+  )
+    return String(value)
+  const rounding = unit === 'coefficient' || unit === 'multiplier' ? 'round' : 'trunc'
+  return String(displayedAmount(value, '', rounding))
+}
+
 interface Amount {
   amount?: number
   unit?: string

@@ -1,5 +1,5 @@
 import { Stack, Text } from '@mantine/core'
-import DiscrepancyList from './DiscrepancyList.tsx'
+import KnownDiscrepancies from '../../shared/items/KnownDiscrepancies'
 import type { LgsBonusEffect } from './legendaryGreenSteel.types.ts'
 
 export default function BonusDetails({ bonus }: Readonly<{ bonus: LgsBonusEffect }>) {
@@ -10,7 +10,7 @@ export default function BonusDetails({ bonus }: Readonly<{ bonus: LgsBonusEffect
           {paragraph}
         </Text>
       ))}
-      <DiscrepancyList notes={bonus.discrepancies} />
+      <KnownDiscrepancies separated notes={bonus.discrepancies} />
     </Stack>
   )
 }

@@ -1,4 +1,4 @@
-import KnownDiscrepancies from './KnownDiscrepancies'
+import KnownDiscrepancies from '../../../shared/items/KnownDiscrepancies'
 import { IconLayersLinked } from '@tabler/icons-react'
 import { statFamily } from '../finding'
 import classes from '../../../shared/layout/PlannerWorkspace.module.css'

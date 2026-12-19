@@ -1,3 +1,4 @@
+import KnownDiscrepancies from '../../shared/items/KnownDiscrepancies'
 import { createCraftingSelection } from '../../shared/layout/craftingSession'
 import IngredientLabel from '../../shared/items/IngredientLabel'
 import { Badge, Group, List, Paper, SegmentedControl, Select, Stack, Text, Title } from '@mantine/core'
@@ -64,18 +65,7 @@ export default function FerrocrystalRecipes({ weapons }: Readonly<{ weapons: Wea
                 <List.Item key={effect}>{effect}</List.Item>
               ))}
             </List>
-            {Boolean(current.discrepancies?.length) && (
-              <section aria-label='Known in-game discrepancies'>
-                <Title order={3} size='h4'>
-                  Known in-game discrepancies
-                </Title>
-                <List>
-                  {current.discrepancies?.map((note) => (
-                    <List.Item key={note}>{note}</List.Item>
-                  ))}
-                </List>
-              </section>
-            )}
+            <KnownDiscrepancies separated notes={current.discrepancies} />
           </Stack>
         ) : (
           <Text c='dimmed'>Choose a weapon to view its ingredients and effects.</Text>

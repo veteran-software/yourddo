@@ -1,3 +1,4 @@
+import { discrepancyValue } from '../gearPlanner/effectAmounts'
 import { baseItemArt } from '../../shared/items/itemArt'
 import { isVisibleEffect } from '../../shared/data/visibleEffect'
 import { loadDatasetFile } from '../../shared/data/loadDataset.ts'
@@ -78,7 +79,9 @@ function discrepancyNotes(record: Row): string[] {
   return list(record.knownDiscrepancies ?? [], 'knownDiscrepancies').map((entry) => {
     const note = row(entry, 'knownDiscrepancies')
     const value = (v: unknown) =>
-      (typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean' ? String(v) : str(v, 'discrepancy value')
+      (typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean'
+        ? discrepancyValue(v, note)
+        : str(v, 'discrepancy value')
     const unit = note.unit === undefined || note.unit === 'points' ? '' : ' ' + str(note.unit, 'unit')
     // Some discrepancies describe a mechanic in plain language and have no display name.
     const label =

@@ -1,4 +1,4 @@
-import KnownDiscrepancies from './KnownDiscrepancies'
+import KnownDiscrepancies from '../../../shared/items/KnownDiscrepancies'
 import ScopedAugmentDetails from '../../../shared/augments/ScopedAugmentDetails'
 import AugmentPicker from '../../../shared/augments/AugmentPicker'
 import EquippedEffect from './EquippedEffect'
