@@ -1,3 +1,4 @@
+import { readItemTraits } from './itemTraits'
 import { augmentFilterEffects } from './augmentRules'
 import LZString from 'lz-string'
 import { loadDatasetFile } from '../../shared/data/loadDataset.ts'
@@ -28,7 +29,8 @@ export type EssenceCraftingPermalinkV4Item = [
   suffixEnhancementId: string,
   extraEnhancementId: string,
   augments: EssenceCraftingPermalinkV4Augment[],
-  twoHanded?: 1
+  twoHanded?: 0 | 1,
+  traits?: PlannedItem['traits']
 ]
 
 export interface EssenceCraftingPermalinkV4Payload {
@@ -147,7 +149,8 @@ const encodeV4Item = (
       .sort((left, right) => compareStableIds(left.augmentSlotTypeId, right.augmentSlotTypeId))
       .map((augmentSlot) => encodeV4Augment(data, augmentSlot))
   ]
-  if (item.twoHanded) encoded.push(1)
+  if (item.twoHanded || item.traits) encoded.push(item.twoHanded ? 1 : 0)
+  if (item.traits) encoded.push(item.traits)
   return encoded
 }
 
@@ -239,6 +242,7 @@ const decodeV4Payload = (data: EssenceCraftingData, payload: Record<string, unkn
     activeSlotIds.push(equipmentSlotId)
     itemsBySlotId[equipmentSlotId] = {
       ...(candidate[7] === 1 && { twoHanded: true }),
+      traits: readItemTraits(equipmentSlotId, candidate[8]),
       minimumLevelOverride: candidate[1] || null,
       hasCannithMark: candidate[2] === 1,
       prefixEnhancementId: readString(candidate[3]) || null,

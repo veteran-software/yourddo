@@ -199,6 +199,7 @@ export default function EssencePlanWorkspace({
                           <ToggleIcon size={15} aria-hidden />
                         </UnstyledButton>
                         <PlannedItemEditor
+                          mainHandForm={plan.itemsBySlotId['main-hand']?.traits?.form}
                           data={data}
                           equipmentSlotId={id}
                           item={planned}
@@ -292,6 +293,7 @@ export default function EssencePlanWorkspace({
             <div className={layout.detailBody} key={current ?? 'empty'}>
               {item && current ? (
                 <PlannedItemEditor
+                  mainHandForm={plan.itemsBySlotId['main-hand']?.traits?.form}
                   data={data}
                   equipmentSlotId={current}
                   item={item}

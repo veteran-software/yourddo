@@ -1,3 +1,4 @@
+import type { ItemTraits } from './itemTraits'
 import type { AugmentEffectFilterMode } from './augmentRules.ts'
 import type { EquipmentSlotId, PetClass } from './equipment.ts'
 import type { EssenceCraftingData } from './essenceCrafting.types.ts'
@@ -14,6 +15,7 @@ export interface PlannedAugmentSlot {
 
 export interface PlannedItem {
   twoHanded?: true
+  traits?: ItemTraits
   prefixEnhancementId: string | null
   suffixEnhancementId: string | null
   extraEnhancementId: string | null

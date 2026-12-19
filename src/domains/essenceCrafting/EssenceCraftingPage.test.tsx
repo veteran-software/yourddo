@@ -180,6 +180,44 @@ describe('EssenceCraftingPage', () => {
       })
     })
   })
+  it('filters Twilight by armor, supports an ASF override and retains a conflicting selection for review', async () => {
+    const data = createEssenceCraftingTestPayload()
+    const twilight = {
+      id: 'twilight',
+      displayName: 'Twilight',
+      minimumItemLevel: 1,
+      recipes: { boundRecipeId: 'recipe-enhancement-bound', unboundRecipeId: 'recipe-enhancement-unbound' },
+      effects: [{ id: 'effect-twilight', displayName: 'Twilight' }],
+      placements: [
+        {
+          position: 'prefix',
+          itemCategoryIds: ['armor'],
+          effectTraits: [
+            {
+              effect: 'Twilight',
+              itemCategoryIds: ['armor'],
+              requires: [{ key: 'arcane-spell-failure', label: 'Arcane spell failure' }]
+            }
+          ]
+        }
+      ]
+    }
+    vi.mocked(loadEssenceCraftingData).mockResolvedValue(
+      validateEssenceCraftingDataset({ ...data, enhancements: [...data.enhancements, twilight] })
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await activateSlot(user, 'Armor')
+    await selectOption(user, 'Armor type', 'Cloth')
+    await user.click(getSelect('Prefix for Armor'))
+    expect(screen.queryByRole('option', { name: 'Twilight' })).toBeNull()
+    await user.keyboard('{Escape}')
+    await selectOption(user, 'Armor type', 'Medium')
+    await selectOption(user, 'Prefix for Armor', 'Twilight')
+    await selectOption(user, 'Arcane spell failure', 'No arcane spell failure')
+    expect(getSelect('Prefix for Armor').value).toBe('Twilight')
+    expect(screen.getByText(/No matching effect/)).toBeTruthy()
+  })
   it('undoes and redoes affix edits and keeps a readable History tool after reloading', async () => {
     const user = userEvent.setup()
     renderPage()

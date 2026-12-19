@@ -103,6 +103,30 @@ afterEach(() => {
 })
 
 describe('Essence Crafting permalink v4', () => {
+  it('preserves independent armor and weapon properties across sessions, links and backups', async () => {
+    const { data, plan } = createRepresentativePlan()
+    const armor = { armorType: 'Heavy', baseTrait: 'no-arcane-spell-failure' }
+    const weapon = { form: 'ranged-weapon', baseTrait: 'bludgeoning-damage' }
+    const withArmor = transitionEssencePlan(data, plan, {
+      type: 'set-item-traits',
+      equipmentSlotId: 'armor',
+      traits: armor
+    })
+    const updated = transitionEssencePlan(data, withArmor, {
+      type: 'set-item-traits',
+      equipmentSlotId: 'main-hand',
+      traits: weapon
+    })
+    expect(updated.itemsBySlotId.armor?.traits).toEqual(armor)
+    expect(updated.itemsBySlotId['main-hand']?.traits).toEqual(weapon)
+    expect(hydrateEssencePlan(data, createEssenceCraftingSessionPayload(updated))).toEqual(updated)
+    expect(await decodeEssenceCraftingPermalink(data, encodeEssenceCraftingPermalink(data, updated))).toMatchObject({
+      ok: true,
+      plan: updated
+    })
+    expect(readEssencePlanBackup(data, formatEssencePlanJsonBackup(data, updated, 'bound')).plan).toEqual(updated)
+  })
+
   it('preserves the two-handed Main Hand setting in session data, shared plans, and backups', async () => {
     const { data, plan } = createRepresentativePlan()
     const twoHandedPlan = transitionEssencePlan(data, plan, { type: 'set-two-handed', enabled: true })

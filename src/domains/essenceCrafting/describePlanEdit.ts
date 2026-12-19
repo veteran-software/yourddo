@@ -15,6 +15,8 @@ export function describePlanEdit(
       return `Added ${slot} to the plan`
     case 'deactivate-equipment-slot':
       return `Removed ${slot} from the plan`
+    case 'set-item-traits':
+      return 'Changed base item properties for ' + slot
     case 'set-two-handed':
       return action.enabled ? 'Set Main Hand to two-handed' : 'Set Main Hand to one-handed'
     case 'resolve-equipment-conflict':

@@ -1,3 +1,5 @@
+import { matchesEffectTrait, type ItemTraits } from './itemTraits'
+import { EQUIPMENT_SLOTS, type EquipmentSlotId } from './equipment'
 import type {
   EssenceAffixPosition,
   EssenceCraftingData,
@@ -203,4 +205,22 @@ export function formatEssenceEffect(resolved: EssenceEffectDisplayData): string 
   return `${essenceEffectDisplayName(resolved)}${modifier ? ': ' + modifier : ''}${
     bonus ? ' (' + bonus + ')' : ''
   }${condition ? ' · ' + condition : ''}`
+}
+
+export function plannedEffects(
+  data: EssenceCraftingData,
+  id: string,
+  level: number,
+  position: EssenceAffixPosition,
+  slot: EquipmentSlotId,
+  traits?: ItemTraits,
+  mainHandForm?: ItemTraits['form']
+) {
+  const itemCategoryId = EQUIPMENT_SLOTS.find((entry) => entry.id === slot)?.itemCategoryIds[0]
+  if (!itemCategoryId) return []
+  const context =
+    itemCategoryId === 'weapon' || itemCategoryId === 'pet-collar' ? (traits ?? {}) : { ...traits, form: mainHandForm }
+  return resolveEnhancementEffects(data, id, level, { position, itemCategoryId }).effects.filter(({ trait }) =>
+    matchesEffectTrait(trait, context, true)
+  )
 }

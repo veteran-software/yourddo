@@ -22,6 +22,7 @@ import {
   describeEssenceEffectTrait,
   essenceEffectDisplayName,
   formatResolvedEffectModifier,
+  plannedEffects,
   resolveEnhancementEffects
 } from './enhancementEffects'
 import { getAvailableEquipmentSlots } from './equipment'
@@ -603,12 +604,23 @@ const ShardLookup = ({ data, plan, onAction }: ShardLookupProps) => {
                             <dt>{label}</dt>
                             <dd className={styles.slotButtons}>
                               {slots.map(({ id, label: slotLabel }) => {
+                                const compatible =
+                                  plannedEffects(
+                                    data,
+                                    enhancementId,
+                                    effectiveLevel,
+                                    value,
+                                    id,
+                                    plan.itemsBySlotId[id]?.traits,
+                                    plan.itemsBySlotId['main-hand']?.traits?.form
+                                  ).length > 0
                                 const applied = plan.itemsBySlotId[id]?.[`${value}EnhancementId`] === enhancementId
                                 return (
                                   <Button
                                     key={id}
                                     variant='light'
                                     size='compact-xs'
+                                    disabled={!compatible}
                                     aria-label={`${slotLabel} ${value}${applied ? ' (applied)' : ''}`}
                                     aria-haspopup='dialog'
                                     rightSection={applied ? <IconCheck size={12} aria-hidden /> : undefined}
@@ -623,6 +635,7 @@ const ShardLookup = ({ data, plan, onAction }: ShardLookupProps) => {
                                     }}
                                   >
                                     {slotLabel}
+                                    {!compatible && ' (no matching effect)'}
                                   </Button>
                                 )
                               })}

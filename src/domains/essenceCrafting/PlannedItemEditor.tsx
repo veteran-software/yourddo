@@ -1,3 +1,11 @@
+import {
+  armorDefault,
+  armorTypes,
+  weaponForms,
+  essenceWeaponDamageOptions,
+  essenceArmorSpellFailureOptions,
+  type ItemTraits
+} from './itemTraits'
 import ScopedAugmentDetails from '../../shared/augments/ScopedAugmentDetails'
 import {
   Alert,
@@ -32,6 +40,7 @@ import {
   type EssenceEffectDisplayData,
   formatEssenceEffect,
   resolveEnhancementEffects,
+  plannedEffects,
   resolveEssenceEffects
 } from './enhancementEffects.ts'
 import { getAvailableEnhancementChoices, hasCannithMarkExtraAffixPermission } from './enhancementEligibility.ts'
@@ -41,6 +50,7 @@ import type { PlannedItem } from './plannerState.ts'
 import type { EssencePlanAction } from './plannerTransitions.ts'
 
 interface PlannedItemEditorProps {
+  mainHandForm?: ItemTraits['form']
   board?: boolean
   data: EssenceCraftingData
   equipmentSlotId: EquipmentSlotId
@@ -65,7 +75,19 @@ const isDualPrefix = (enhancement: EssenceEnhancement) =>
   enhancement.minimumItemLevel === dualPrefixMinimumLevel &&
   enhancement.placements.some(({ position }) => position === 'prefix')
 
-const EffectDetails = ({ effects }: { effects: readonly EssenceEffectDisplayData[] }) => {
+const EffectDetails = ({
+  effects,
+  selected
+}: {
+  effects: readonly EssenceEffectDisplayData[]
+  selected?: string | null
+}) => {
+  if (selected && !effects.length)
+    return (
+      <Text size='xs' c='orange' role='status'>
+        No matching effect. Change the item properties or clear this shard.
+      </Text>
+    )
   if (effects.length === 0) return null
 
   return (
@@ -87,6 +109,7 @@ const PlannedItemEditor = memo(
     masterMinimumLevel,
     collapsed,
     board = false,
+    mainHandForm,
     onAction,
     onRequestDeactivate
   }: PlannedItemEditorProps) => {
@@ -97,7 +120,18 @@ const PlannedItemEditor = memo(
     const { label } = equipmentSlot
     const detailsId = `planned-item-${equipmentSlotId}-details`
     const effectiveMinimumLevel = item.minimumLevelOverride ?? masterMinimumLevel
-    const prefixChoices = getAvailableEnhancementChoices(data, equipmentSlotId, 'prefix', effectiveMinimumLevel)
+    const resolveSelectedEnhancementEffects = (id: string | null, position: 'prefix' | 'suffix' | 'extra') =>
+      id ? plannedEffects(data, id, effectiveMinimumLevel, position, equipmentSlotId, item.traits, mainHandForm) : []
+    const choices = (position: 'prefix' | 'suffix' | 'extra') =>
+      getAvailableEnhancementChoices(data, equipmentSlotId, position, effectiveMinimumLevel).flatMap((shard) => {
+        if (!shard.placements.some((p) => p.position === position && p.effectTraits?.length)) return [shard]
+        const effects = resolveSelectedEnhancementEffects(shard.id, position)
+        if (!effects.length) return item[`${position}EnhancementId`] === shard.id ? [shard] : []
+        const variant = effects.length === 1 ? effects[0].trait?.effect : undefined
+        const displayName = variant && shard.displayName.split('/').includes(variant) ? variant : shard.displayName
+        return [{ ...shard, displayName, effects: effects.map(({ effect }) => effect) }]
+      })
+    const prefixChoices = choices('prefix')
     const dualPrefixOptions = prefixChoices.filter(isDualPrefix).map(({ id, displayName, effects }) => ({
       value: id,
       label: `${displayName} (${effects.map((effect) => effect.displayName).join(', ')})`
@@ -108,18 +142,8 @@ const PlannedItemEditor = memo(
           { group: 'Other prefixes', items: toSelectData(prefixChoices.filter((choice) => !isDualPrefix(choice))) }
         ]
       : toSelectData(prefixChoices)
-    const suffixChoices = getAvailableEnhancementChoices(data, equipmentSlotId, 'suffix', effectiveMinimumLevel)
-    const extraChoices = getAvailableEnhancementChoices(data, equipmentSlotId, 'extra', effectiveMinimumLevel)
-    const resolveSelectedEnhancementEffects = (
-      enhancementId: string | null,
-      position: 'prefix' | 'suffix' | 'extra'
-    ) =>
-      enhancementId === null
-        ? []
-        : resolveEnhancementEffects(data, enhancementId, effectiveMinimumLevel, {
-            position,
-            itemCategoryId: equipmentSlot.itemCategoryIds[0]
-          }).effects
+    const suffixChoices = choices('suffix')
+    const extraChoices = choices('extra')
     const prefixEffects = resolveSelectedEnhancementEffects(item.prefixEnhancementId, 'prefix')
     const suffixEffects = resolveSelectedEnhancementEffects(item.suffixEnhancementId, 'suffix')
     const extraEffects = resolveSelectedEnhancementEffects(item.extraEnhancementId, 'extra')
@@ -245,8 +269,54 @@ const PlannedItemEditor = memo(
         </SimpleGrid>
       </Stack>
     )
+    const category = equipmentSlot.itemCategoryIds[0]
+    const armor = category === 'armor'
+    const weapon = category === 'weapon' || category === 'pet-collar'
     const affixes = (
       <Stack gap='sm'>
+        {(armor || weapon) && (
+          <SimpleGrid type='container' cols={{ base: 1, '30rem': 2 }} spacing='sm'>
+            {armor ? (
+              <Select
+                label='Armor type'
+                data={armorTypes}
+                placeholder='Any armor'
+                clearable
+                value={item.traits?.armorType ?? null}
+                onChange={(armorType) => {
+                  onAction({
+                    type: 'set-item-traits',
+                    equipmentSlotId,
+                    traits: { armorType, baseTrait: armorDefault(armorType) }
+                  })
+                }}
+              />
+            ) : (
+              <Select
+                label='Weapon type'
+                aria-label={`Weapon type for ${label}`}
+                data={weaponForms}
+                placeholder='Any weapon'
+                clearable
+                value={item.traits?.form ?? null}
+                onChange={(form) => {
+                  onAction({ type: 'set-item-traits', equipmentSlotId, traits: { ...item.traits, form } })
+                }}
+              />
+            )}
+            <Select
+              label={armor ? 'Arcane spell failure' : 'Weapon damage'}
+              aria-label={armor ? 'Arcane spell failure' : `Weapon damage for ${label}`}
+              data={armor ? essenceArmorSpellFailureOptions : essenceWeaponDamageOptions}
+              placeholder='Unknown'
+              clearable
+              value={item.traits?.baseTrait ?? null}
+              onChange={(baseTrait) => {
+                onAction({ type: 'set-item-traits', equipmentSlotId, traits: { ...item.traits, baseTrait } })
+              }}
+            />
+          </SimpleGrid>
+        )}
         <Title order={3} size='h4'>
           Affixes
         </Title>
@@ -265,7 +335,7 @@ const PlannedItemEditor = memo(
               clearable
               searchable
             />
-            <EffectDetails effects={prefixEffects} />
+            <EffectDetails selected={item.prefixEnhancementId} effects={prefixEffects} />
             {effectiveMinimumLevel >= dualPrefixMinimumLevel && (
               <>
                 <Button
@@ -330,7 +400,7 @@ const PlannedItemEditor = memo(
               clearable
               searchable
             />
-            <EffectDetails effects={suffixEffects} />
+            <EffectDetails selected={item.suffixEnhancementId} effects={suffixEffects} />
           </Stack>
 
           <Stack gap={4}>
@@ -348,7 +418,7 @@ const PlannedItemEditor = memo(
               searchable
               disabled={!extraEnabled}
             />
-            <EffectDetails effects={extraEffects} />
+            <EffectDetails selected={item.extraEnhancementId} effects={extraEffects} />
             {board && mark}
           </Stack>
         </SimpleGrid>
