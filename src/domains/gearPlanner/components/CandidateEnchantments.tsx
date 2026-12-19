@@ -1,3 +1,4 @@
+import { compoundSummary } from '../compoundEnchantments'
 import CompoundEnchantment from './CompoundEnchantment'
 import { keyedEntries } from '../../../shared/ui/keyedEntries'
 import type { createCandidateComparison } from '../finding'
@@ -60,13 +61,17 @@ export default function CandidateEnchantments({
             matched: Boolean(query || bonusType) && matchesGearEffect(effect, query, bonusType, exact)
           }
         })
-        if (typeof bonus !== 'string')
+        if (typeof bonus !== 'string') {
+          const summary = compoundSummary(bonus.name, group)
           return (
             <div key={String(bandIndex) + bonus.name} className={classes.bonusBand}>
-              <div className={classes.bandLabel}>Effects</div>
-              <div className={classes.statRow} style={{ display: 'block' }}>
+              <div className={classes.bandLabel}>{summary.bonus}</div>
+              <details className={classes.compoundDetails}>
+                <summary className={classes.statRow}>
+                  <strong>{stats.some((stat) => stat.matched) ? <mark>{summary.label}</mark> : summary.label}</strong>
+                  <span>{summary.value}</span>
+                </summary>
                 <CompoundEnchantment
-                  name={bonus.name}
                   entries={stats}
                   render={({ matched, note, upgrade }, detail) => (
                     <>
@@ -75,9 +80,10 @@ export default function CandidateEnchantments({
                     </>
                   )}
                 />
-              </div>
+              </details>
             </div>
           )
+        }
         return (
           <div key={bonus} className={classes.bonusBand}>
             <div className={classes.bandLabel}>{bonus || 'Effects'}</div>

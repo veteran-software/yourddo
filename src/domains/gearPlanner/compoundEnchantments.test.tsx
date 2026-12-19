@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core'
-import { render, within } from '@testing-library/react'
+import { fireEvent, render, within } from '@testing-library/react'
 import { assert, expect, it, vi } from 'vitest'
 import CandidateEnchantments from './components/CandidateEnchantments'
 import { aggregateEffectSummary, collectEquippedEffects, resolveEffectConflicts } from './effects'
@@ -95,7 +95,13 @@ it('groups both bonuses and the proc in each view and leaves the simple bonus fl
   for (const name of ['Candidate', 'Equipped']) {
     const section = within(view.getByLabelText(name))
     const parent = section.getByText('Improved Deception +7')
-    expect([...(parent.nextElementSibling?.children ?? [])].map((child) => child.textContent)).toEqual([
+    if (name === 'Candidate') {
+      expect(section.getByText('Mixed')).toBeTruthy()
+      expect(section.getByText('Varies')).toBeTruthy()
+      fireEvent.click(parent)
+    }
+    const heading = parent.closest('summary') ?? parent
+    expect([...(heading.nextElementSibling?.children ?? [])].map((child) => child.textContent)).toEqual([
       'Bluff +7 (Competence)' + (name === 'Equipped' ? 'Redundant (Hands)' : ''),
       'Bluff +5 (Enhancement)',
       '10% chance to inflict Bluffed for 4 seconds'
@@ -103,4 +109,27 @@ it('groups both bonuses and the proc in each view and leaves the simple bonus fl
     expect(section.getAllByText(/^Skill: Bluff/)).toHaveLength(1)
     expect(section.queryByText('Bluff +7')).toBeNull()
   }
+})
+
+it.each([
+  ['Insightful Spell Focus Mastery +2', 'Insight', 'Spell Focus Mastery'],
+  ['Charisma Skills - Exceptional Bonus +2', 'Exceptional', 'Charisma Skills']
+])('shows %s in three columns and expands its matching components', (name, bonus, label) => {
+  const compound = { name }
+  const enchantments = ['First', 'Second'].map((stat) => ({ name: stat, modifier: 2, bonus, compound }))
+  const view = render(
+    <CandidateEnchantments item={{ ...item, source: { ...item.source, enchantments } }} query='second' />
+  )
+  const summary = view.getByText(label).closest('summary')
+  assert.isNotNull(summary)
+  const details = summary.closest('details')
+  expect(view.getByText(bonus).nextElementSibling).toBe(details)
+  expect(within(summary).getByText('+2')).toBeTruthy()
+  expect(summary.querySelector('mark')?.textContent).toBe(label)
+  expect(details?.open).toBe(false)
+  fireEvent.click(summary)
+  expect(details?.open).toBe(true)
+  expect(view.getByText('Second +2 (' + bonus + ')').tagName).toBe('MARK')
+  fireEvent.click(summary)
+  expect(details?.open).toBe(false)
 })
