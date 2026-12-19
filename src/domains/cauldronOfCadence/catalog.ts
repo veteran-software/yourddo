@@ -1,3 +1,4 @@
+import { discrepancyValue } from '../gearPlanner/effectAmounts'
 import { isVisibleEffect } from '../../shared/data/visibleEffect'
 import { loadDatasetFile } from '../../shared/data/loadDataset'
 import type { CauldronRecipe, CauldronRequirement } from './recipes'
@@ -119,7 +120,16 @@ function effectDiscrepancies(effect: Effect, outcomes: Discrepancies[] = []) {
         note.statDisplayName ?? effect.enchantments.find((entry) => entry.name === note.stat)?.displayName ?? note.stat
       const label = stat === 'Effect_IncludedGenus' ? 'Target creature genus' : stat
       const unit = note.unit === 'percent' ? '%' : ''
-      return label + ': stated ' + String(note.stated) + unit + ', actual ' + String(note.mechanical) + unit + '.'
+      return (
+        label +
+        ': stated ' +
+        discrepancyValue(note.stated, note) +
+        unit +
+        ', actual ' +
+        discrepancyValue(note.mechanical, note) +
+        unit +
+        '.'
+      )
     })
   )
   return [...new Set(notes)]

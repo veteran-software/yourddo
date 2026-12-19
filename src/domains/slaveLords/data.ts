@@ -1,3 +1,4 @@
+import { discrepancyValue } from '../gearPlanner/effectAmounts'
 import { isVisibleEffect } from '../../shared/data/visibleEffect'
 export type SlaveLordsTier = 'heroic' | 'legendary'
 export type SlaveLordsCategory = 'prefix' | 'suffix' | 'extra' | 'bonus' | 'set' | 'augment' | 'mythic'
@@ -214,7 +215,15 @@ function buildOption(
     discrepancies: (application.knownDiscrepancies ?? recipe.knownDiscrepancies ?? []).map(
       ({ stated, resolved, unit }) => {
         const suffix = unit === 'percent' ? '%' : ''
-        return 'Stated ' + String(stated) + suffix + ', actual ' + String(resolved) + suffix + '.'
+        return (
+          'Stated ' +
+          discrepancyValue(stated, { unit }) +
+          suffix +
+          ', actual ' +
+          discrepancyValue(resolved, { unit }) +
+          suffix +
+          '.'
+        )
       }
     ),
     setId: option.setId,

@@ -24,7 +24,7 @@ import { IconCrown } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import BonusDetails from './BonusDetails.tsx'
-import DiscrepancyList from './DiscrepancyList.tsx'
+import KnownDiscrepancies from '../../shared/items/KnownDiscrepancies'
 import EffectList from '../../shared/items/EffectList.tsx'
 import WorkspaceHeader from '../../shared/layout/WorkspaceHeader'
 import styles from '../../shared/layout/workspace.module.css'
@@ -126,7 +126,7 @@ const TierSection = ({
         <>
           <TierBadges tier={tier} />
           <EffectList effects={[...tier.effects, ...tier.details]} empty='No published effects.' />
-          <DiscrepancyList notes={tier.discrepancies} />
+          <KnownDiscrepancies separated notes={tier.discrepancies} />
         </>
       )}
     </Stack>
@@ -480,7 +480,7 @@ const LegendaryGreenSteelPage = () => {
                     }}
                   />
                 )}
-                {baseItem && <DiscrepancyList notes={baseItem.discrepancies} />}
+                {baseItem && <KnownDiscrepancies separated notes={baseItem.discrepancies} />}
               </Stack>
             </Paper>
 
@@ -611,7 +611,7 @@ const LegendaryGreenSteelPage = () => {
                         {activeAugment.description}
                       </Text>
                     )}
-                    {activeAugment && <DiscrepancyList notes={activeAugment.discrepancies} />}
+                    {activeAugment && <KnownDiscrepancies separated notes={activeAugment.discrepancies} />}
                   </Stack>
                 </Paper>
               </Grid.Col>

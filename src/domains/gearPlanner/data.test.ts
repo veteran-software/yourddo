@@ -443,6 +443,44 @@ describe('Gear Planner data validation', () => {
     expect(category.records[0].enchantments?.map((stat) => stat.modifier)).toEqual([140, '-5%'])
   })
 
+  it('formats discrepancy amounts like stat bonuses and preserves fractional weapon dice', () => {
+    const index = effectIndex([
+      {
+        id: 21,
+        enchantments: [
+          {
+            name: 'Spell_DamageMod_SlashPower',
+            displayName: 'Spell Power: Slashing',
+            unit: 'points',
+            value: 8.0749996
+          },
+          { name: 'bonus', displayName: 'Bonus', unit: 'coefficient', value: 0.0875 },
+          { name: 'BaseWeaponDamageDiceModifier', displayName: 'Weapon Damage Dice', value: 0.75 }
+        ],
+        knownDiscrepancies: [
+          {
+            stat: 'Spell_DamageMod_SlashPower',
+            field: 'displayName',
+            stated: 9,
+            mechanical: 8.0749996,
+            unit: 'points'
+          },
+          { stat: 'bonus', stated: 10, mechanical: 8.75, unit: 'percent' },
+          { stat: 'Penalty', stated: -2.9, mechanical: -1.9, unit: 'percent' },
+          { stat: 'BaseWeaponDamageDiceModifier', stated: 0.5, mechanical: 0.75 },
+          { stat: 'Damage', stated: '15d6', mechanical: '16d6', unit: 'dice' }
+        ]
+      }
+    ])
+    expect(index.get('21')?.[0].discrepancyNotes).toEqual([
+      'Spell Power: Slashing. The name lists 9. The in-game value is 8.',
+      'Bonus. The description lists 10%. The in-game value is 9%.',
+      'Penalty. The description lists -2%. The in-game value is -1%.',
+      'Weapon Damage Dice. The description lists 0.5. The in-game value is 0.75.',
+      'Damage. The description lists 15d6. The in-game value is 16d6.'
+    ])
+  })
+
   it('resolves item-set percentages and flat amounts from the published effect IDs', () => {
     const index = effectIndex([
       {

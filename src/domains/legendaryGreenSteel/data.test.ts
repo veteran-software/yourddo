@@ -94,7 +94,7 @@ describe('LGS release resources', () => {
     expect(tier?.discrepancies).toEqual([
       'Effect: stated 1, actual 2.',
       'Silver bypass: stated omitted, actual true.',
-      'Positive Energy Spell Power: stated 37, actual 34.75.',
+      'Positive Energy Spell Power: stated 37, actual 34.',
       'Critical Damage: stated 5, actual 20 percent.',
       'Damage type: stated Acid, actual Fire.'
     ])

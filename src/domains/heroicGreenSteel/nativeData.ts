@@ -1,3 +1,4 @@
+import { discrepancyValue } from '../gearPlanner/effectAmounts'
 import { isVisibleEffect } from '../../shared/data/visibleEffect'
 import type { HgsEffect, HgsMechanic, HgsTargetEligibility } from './heroicGreenSteel.types'
 
@@ -134,7 +135,8 @@ function nativeMechanics(row: Row, parent?: Row): HgsMechanic[] {
 
 function discrepancyNotes(entry: Row) {
   return rows(entry.knownDiscrepancies ?? []).map((note) => {
-    const amount = (v: unknown) => (typeof v === 'number' || typeof v === 'boolean' ? String(v) : text(v))
+    const amount = (v: unknown) =>
+      typeof v === 'number' || typeof v === 'boolean' ? discrepancyValue(v, note) : text(v)
     return `${text(note.statDisplayName ?? note.stat)}: stated ${amount(note.stated)}, actual ${amount(note.mechanical)}.`
   })
 }

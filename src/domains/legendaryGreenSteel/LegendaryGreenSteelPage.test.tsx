@@ -146,8 +146,8 @@ describe('LegendaryGreenSteelPage', () => {
     expect(parts.join('\n').split(/\s+/)).toEqual(expected.split(/\s+/))
   })
 
-  it('places the discrepancy heading and notes after a horizontal rule at the end of the tier list', async () => {
-    const note = 'Positive Energy Spell Power: stated 37, actual 34.75.'
+  it('only shows the collapsible discrepancy section for tiers with notes', async () => {
+    const note = 'Positive Energy Spell Power: stated 37, actual 34.'
     vi.mocked(loadLgsData).mockResolvedValue({
       ...data,
       tier1: data.tier1.map((tier) => ({ ...tier, discrepancies: [note] }))
@@ -158,14 +158,20 @@ describe('LegendaryGreenSteelPage', () => {
     const section = within(screen.getByRole('region', { name: 'Tier 1' }))
     expect(section.queryByRole('separator')).toBeNull()
     await choose(user, 'Tier 1 upgrade', /^Electric Spell Power/)
-    const [effects, notes] = section.getAllByRole('list')
+    const [effects] = section.getAllByRole('list')
     const rule = section.getByRole('separator')
     expect(rule.tagName).toBe('HR')
     expect(effects.nextElementSibling).toBe(rule)
-    expect(rule.nextElementSibling).toBe(section.getByRole('heading', { name: 'Discrepancies' }))
-    expect(rule.nextElementSibling?.nextElementSibling).toBe(notes)
-    expect(notes.nextElementSibling).toBeNull()
-    expect(within(notes).getByText(note)).toBeTruthy()
+    const area = section.getByLabelText('Known in-game discrepancies')
+    expect(rule.nextElementSibling).toBe(area)
+    const summary = within(area).getByText('Known in-game discrepancy')
+    const details = summary.closest('details')
+    expect(details?.open).toBe(false)
+    await user.click(summary)
+    expect(details?.open).toBe(true)
+    expect(within(area).getByText(note)).toBeTruthy()
+    await user.click(summary)
+    expect(details?.open).toBe(false)
   })
 
   it('shows gameplay descriptions and omits internal annotations', async () => {

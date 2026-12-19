@@ -1,4 +1,4 @@
-import KnownDiscrepancies from './KnownDiscrepancies'
+import KnownDiscrepancies from '../../../shared/items/KnownDiscrepancies'
 import { Badge, Button, Group, Modal, Paper, ScrollArea, Stack, Text, TextInput } from '@mantine/core'
 import { useMemo, useState } from 'react'
 import { gearPlannerCurseIdentity } from '../curses.ts'

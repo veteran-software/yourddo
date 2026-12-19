@@ -1,3 +1,4 @@
+import KnownDiscrepancies from '../../shared/items/KnownDiscrepancies'
 import { createCraftingSelection } from '../../shared/layout/craftingSession'
 import IngredientLabel from '../../shared/items/IngredientLabel'
 import {
@@ -194,23 +195,7 @@ const CauldronOfCadencePage = () => {
               )}
             </Stack>
           </SimpleGrid>
-          {selectedRecipe.setBonus.some((bonus) => bonus.discrepancies?.length) && (
-            <>
-              <Divider />
-              <Stack gap={4}>
-                <Text fw={700} size='sm'>
-                  Discrepancy
-                </Text>
-                {selectedRecipe.setBonus
-                  .flatMap((bonus) => bonus.discrepancies ?? [])
-                  .map((note) => (
-                    <Text key={note} size='sm'>
-                      {note}
-                    </Text>
-                  ))}
-              </Stack>
-            </>
-          )}
+          <KnownDiscrepancies separated notes={selectedRecipe.setBonus.flatMap((bonus) => bonus.discrepancies ?? [])} />
         </Stack>
       )
     if (selectedItem && selectedSetBonus)
