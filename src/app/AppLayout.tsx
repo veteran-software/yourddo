@@ -3,7 +3,7 @@ import { IconBrandDiscord, IconBrandGithub, IconBeer } from '@tabler/icons-react
 import RouteSeo from '../shared/seo/RouteSeo'
 import { useEffect, useState } from 'react'
 import { recordVisit } from '../domains/home/shelves'
-import { Link, Outlet, useLocation } from 'react-router-dom'
+import { Link, Outlet, useLocation, useMatch } from 'react-router-dom'
 import { TroveImport, TroveProvider } from '../domains/gearPlanner/components/TroveInventory'
 import { ActionIcon, AppShell, Badge, Burger, Drawer, Group, Image, ScrollArea, Text } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
@@ -39,6 +39,7 @@ const AppLayout = ({ develop }: { develop: boolean }) => {
   }, [])
 
   const location = useLocation()
+  const themeRoute = useMatch('/themes/:slug?')
   const { pathname } = location
   const visitState: unknown = location.state
   const recentPath =
@@ -66,7 +67,7 @@ const AppLayout = ({ develop }: { develop: boolean }) => {
         }}
         padding={0}
       >
-        <RouteSeo />
+        {!themeRoute && <RouteSeo />}
         <AppShell.Header>
           {develop && (
             <Text bg='orange.9' c='white' ta='center' h={30} lh='30px' size='xs' fw={600}>

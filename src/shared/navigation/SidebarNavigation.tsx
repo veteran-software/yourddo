@@ -8,7 +8,7 @@ interface SidebarNavigationProps {
 }
 
 const groupContainsPath = (group: NavigationGroup, pathname: string) =>
-  group.items.some((item) => item.path === pathname)
+  group.items.some((item) => pathname === item.path || pathname.startsWith(`${item.path}/`))
 
 const sortItemsByLabel = (group: NavigationGroup) =>
   [...group.items].sort((first, second) => first.label.localeCompare(second.label))
@@ -71,7 +71,7 @@ const SidebarNavigation = ({ onNavigate }: SidebarNavigationProps) => {
                   component={RouterNavLink}
                   to={item.path}
                   label={item.label}
-                  active={pathname === item.path}
+                  active={pathname === item.path || pathname.startsWith(`${item.path}/`)}
                   onClick={onNavigate}
                 />
               ))}

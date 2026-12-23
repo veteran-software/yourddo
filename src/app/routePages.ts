@@ -11,6 +11,8 @@ const routes = [
   ['/gear-planner', 'gearPlanner/GearPlannerPage'],
   ['/inventory-explorer', 'inventoryExplorer/InventoryExplorerPage'],
   ['/set-reference', 'setReference/SetReferencePage'],
+  ['/themes', 'themes/ThemesPage'],
+  ['/themes/:slug', 'themes/ThemesPage'],
   ['/green-steel', 'heroicGreenSteel/HeroicGreenSteelPage'],
   ['/legendary-green-steel', 'legendaryGreenSteel/LegendaryGreenSteelPage'],
   ['/alchemical', 'alchemical/AlchemicalPage'],

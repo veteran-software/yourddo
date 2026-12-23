@@ -1,3 +1,4 @@
+import { cdnBaseUrl, fetchResponse, parseJson } from './cdn'
 import { readDataset, type DatasetFile } from './datasetCache'
 
 interface GeneratedFile extends DatasetFile {
@@ -32,8 +33,6 @@ export class UnsupportedManifestSchemaError extends Error {
   }
 }
 
-const cdnBaseUrl = import.meta.env.DEV ? '/data-cdn' : 'https://cdn.yourddo.com'
-
 const isManifestFile = (value: unknown): value is Omit<GeneratedFile, 'domain'> => {
   if (typeof value !== 'object' || value === null) return false
 
@@ -46,14 +45,6 @@ const isGeneratedFile = (value: unknown): value is GeneratedFile =>
 
 const isManualPayload = (value: unknown): value is ManualPayload =>
   isManifestFile(value) && typeof (value as Record<string, unknown>).name === 'string'
-
-const parseJson = async (response: Response, label: string): Promise<unknown> => {
-  try {
-    return await response.json()
-  } catch (cause) {
-    throw new Error(`Invalid ${label} response: expected valid JSON`, { cause })
-  }
-}
 
 const parseLatestRelease = async (response: Response): Promise<LatestRelease> => {
   const value = await parseJson(response, 'latest release')
@@ -101,22 +92,6 @@ const parseManifest = async (response: Response): Promise<DataManifest> => {
   }
 
   return manifest as unknown as DataManifest
-}
-
-const fetchResponse = async (url: string, label: string, init?: RequestInit): Promise<Response> => {
-  let response: Response
-
-  try {
-    response = await fetch(url, init)
-  } catch (cause) {
-    throw new Error(`${label} request failed: ${url}`, { cause })
-  }
-
-  if (!response.ok) {
-    throw new Error(`${label} request failed: ${response.status.toString()} ${response.statusText}`)
-  }
-
-  return response
 }
 
 interface ResolvedRelease {
