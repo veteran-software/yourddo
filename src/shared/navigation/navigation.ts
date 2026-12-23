@@ -66,7 +66,8 @@ export const navigation: NavigationGroup[] = [
     icon: IconLibrary,
     items: [
       { label: 'Inventory Explorer', path: '/inventory-explorer' },
-      { label: 'Set & Effect Reference', path: '/set-reference' }
+      { label: 'Set & Effect Reference', path: '/set-reference' },
+      { label: 'UI Themes', path: '/themes' }
     ]
   }
 ]

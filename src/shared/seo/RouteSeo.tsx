@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useLocation } from 'react-router-dom'
-import { buildStructuredData, normalizeCanonicalPath, resolveSeo } from './seoConfig.ts'
-import { SITE_NAME, SITE_ORIGIN, SITE_PREVIEW_IMAGE_PATH } from './siteMeta.ts'
+import { buildStructuredData, normalizeCanonicalPath, resolveSeo, type SeoConfig } from './seoConfig.ts'
+import { SITE_NAME, SITE_ORIGIN, defaultPreview } from './siteMeta.ts'
 
 const setMetaTagByName = (name: string, value: string) => {
   const selector = `meta[name="${name}"]`
@@ -38,14 +38,18 @@ const setLinkHref = (selector: string, href: string) => {
   tag.href = href
 }
 
-const setImageMeta = (origin: string) => {
-  const imageUrl = `${origin}${SITE_PREVIEW_IMAGE_PATH}`
-  setMetaTagByProperty('og:image', imageUrl)
-  setMetaTagByProperty('og:image:width', '1200')
-  setMetaTagByProperty('og:image:height', '630')
-  setMetaTagByProperty('og:image:alt', 'YourDDO homepage preview')
-  setMetaTagByName('twitter:image', imageUrl)
-  setMetaTagByName('twitter:image:alt', 'YourDDO homepage preview')
+const setImageMeta = ({ url, alt, width, height }: NonNullable<SeoConfig['image']>) => {
+  setMetaTagByProperty('og:image', url)
+  if (width && height) {
+    setMetaTagByProperty('og:image:width', String(width))
+    setMetaTagByProperty('og:image:height', String(height))
+  } else {
+    document.head.querySelector('meta[property="og:image:width"]')?.remove()
+    document.head.querySelector('meta[property="og:image:height"]')?.remove()
+  }
+  setMetaTagByProperty('og:image:alt', alt)
+  setMetaTagByName('twitter:image', url)
+  setMetaTagByName('twitter:image:alt', alt)
 }
 
 const setJsonLd = (id: string, data: Record<string, unknown>) => {
@@ -61,11 +65,11 @@ const setJsonLd = (id: string, data: Record<string, unknown>) => {
   tag.textContent = JSON.stringify(data)
 }
 
-const RouteSeo = () => {
+const RouteSeo = ({ config }: Readonly<{ config?: SeoConfig }>) => {
   const location = useLocation()
 
   const seo = useMemo(() => {
-    const base = resolveSeo(location.pathname)
+    const base = config ?? resolveSeo(location.pathname)
     const isDevelop = typeof window !== 'undefined' && window.location.hostname.startsWith('develop.')
 
     return {
@@ -73,7 +77,7 @@ const RouteSeo = () => {
       noIndex: base.noIndex ?? isDevelop,
       canonicalPath: base.canonicalPath ?? base.path
     }
-  }, [location.pathname])
+  }, [location.pathname, config])
 
   useEffect(() => {
     const origin = SITE_ORIGIN
@@ -87,7 +91,7 @@ const RouteSeo = () => {
     setMetaTagByName('twitter:card', 'summary_large_image')
     setMetaTagByName('twitter:title', seo.title)
     setMetaTagByName('twitter:description', seo.description)
-    setImageMeta(origin)
+    setImageMeta(seo.image ?? defaultPreview)
     if (seo.canonicalPath) {
       const canonicalUrl = origin + normalizeCanonicalPath(seo.canonicalPath)
       setMetaTagByProperty('og:url', canonicalUrl)

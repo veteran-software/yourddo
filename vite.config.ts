@@ -1,3 +1,4 @@
+import { themeAssets } from './scripts/themeAssets.ts'
 /// <reference types="vitest" />
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
@@ -8,7 +9,7 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     environment: 'node'
   },
-  plugins: [react()],
+  plugins: [react(), themeAssets()],
   server: {
     // Editors can truncate a module briefly while saving it.
     watch: { awaitWriteFinish: { stabilityThreshold: 150, pollInterval: 25 } },

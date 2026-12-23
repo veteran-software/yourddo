@@ -7,9 +7,18 @@ export interface SeoConfig {
   path?: string
   canonicalPath?: string
   noIndex?: boolean
+  image?: { url: string; alt: string; width?: number; height?: number }
+  pageType?: 'CollectionPage' | 'WebPage'
+  mainEntity?: Record<string, unknown>
+  breadcrumb?: Record<string, unknown>
 }
 
 const ROUTE_SEO_DATA = [
+  [
+    '/themes',
+    'DDO UI Themes & Custom Skins | YourDDO',
+    'Browse and download DDO UI themes and custom skins for Dungeons & Dragons Online. Preview screenshots, explore releases and learn how to install each skin.'
+  ],
   ['/', 'YourDDO | DDO crafting tools and planners', DEFAULT_DESCRIPTION],
   [
     '/character-builder',
@@ -128,7 +137,7 @@ export const routeAliases = [
   { path: '/toxic-treatment', target: '/monastery-of-the-scorpion' }
 ] as const
 
-const notFoundSeo: SeoConfig = {
+export const notFoundSeo: SeoConfig = {
   title: 'Page not found | YourDDO',
   description:
     'This page could not be found. Visit the YourDDO homepage to browse crafting tools, planners, and puzzle solvers.',
@@ -175,7 +184,9 @@ export const buildStructuredData = (origin: string, seo: SeoConfig, canonicalUrl
       }
     },
     {
-      '@type': 'WebPage',
+      '@type': seo.pageType ?? 'WebPage',
+      mainEntity: seo.mainEntity,
+      breadcrumb: seo.breadcrumb,
       '@id': `${canonicalUrl}#webpage`,
       name: seo.title,
       description: seo.description,
@@ -187,17 +198,21 @@ export const buildStructuredData = (origin: string, seo: SeoConfig, canonicalUrl
         '@id': `${origin}#organization`
       }
     },
-    {
-      '@type': 'WebApplication',
-      '@id': `${canonicalUrl}#application`,
-      name: SITE_NAME,
-      url: canonicalUrl,
-      description: seo.description,
-      applicationCategory: 'UtilitiesApplication',
-      operatingSystem: 'Web',
-      isPartOf: {
-        '@id': `${origin}#website`
-      }
-    }
+    ...(seo.pageType
+      ? []
+      : [
+          {
+            '@type': 'WebApplication',
+            '@id': `${canonicalUrl}#application`,
+            name: SITE_NAME,
+            url: canonicalUrl,
+            description: seo.description,
+            applicationCategory: 'UtilitiesApplication',
+            operatingSystem: 'Web',
+            isPartOf: {
+              '@id': `${origin}#website`
+            }
+          }
+        ])
   ]
 })

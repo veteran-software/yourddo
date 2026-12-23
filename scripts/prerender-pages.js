@@ -32,10 +32,10 @@ const escapeRegExp = (value) => {
 
 const replaceOrInsert = (html, pattern, replacement) => {
   if (pattern.test(html)) {
-    return html.replace(pattern, replacement)
+    return html.replace(pattern, () => replacement)
   }
 
-  return html.replace('</head>', `${replacement}\n</head>`)
+  return html.replace('</head>', () => `${replacement}\n</head>`)
 }
 
 const upsertMetaName = (html, name, content) => {
@@ -67,7 +67,7 @@ const escapeJsonLd = (value) =>
     .replaceAll('\u2028', String.raw`\u2028`)
     .replaceAll('\u2029', String.raw`\u2029`)
 
-const upsertTitle = (html, title) => html.replace(/<title>.*?<\/title>/is, `<title>${escapeHtml(title)}</title>`)
+const upsertTitle = (html, title) => html.replace(/<title>.*?<\/title>/is, () => `<title>${escapeHtml(title)}</title>`)
 
 const addRouteAssets = (template, manifest, entry) => {
   const seen = new Set()
@@ -98,15 +98,19 @@ const buildHtml = (template, manifest, prerender) => {
   html = upsertMetaProperty(html, 'og:description', prerender.description)
   html = upsertMetaProperty(html, 'og:type', 'website')
   if (prerender.canonicalUrl) html = upsertMetaProperty(html, 'og:url', prerender.canonicalUrl)
-  html = upsertMetaProperty(html, 'og:image', prerender.imageUrl)
-  html = upsertMetaProperty(html, 'og:image:width', '1200')
-  html = upsertMetaProperty(html, 'og:image:height', '630')
-  html = upsertMetaProperty(html, 'og:image:alt', prerender.imageAlt)
+  html = upsertMetaProperty(html, 'og:image', prerender.image.url)
+  if (prerender.image.width && prerender.image.height) {
+    html = upsertMetaProperty(html, 'og:image:width', String(prerender.image.width))
+    html = upsertMetaProperty(html, 'og:image:height', String(prerender.image.height))
+  } else {
+    html = html.replace(/<meta\s+property="og:image:(width|height)"[^>]*>/gi, '')
+  }
+  html = upsertMetaProperty(html, 'og:image:alt', prerender.image.alt)
   html = upsertMetaName(html, 'twitter:card', 'summary_large_image')
   html = upsertMetaName(html, 'twitter:title', prerender.title)
   html = upsertMetaName(html, 'twitter:description', prerender.description)
-  html = upsertMetaName(html, 'twitter:image', prerender.imageUrl)
-  html = upsertMetaName(html, 'twitter:image:alt', prerender.imageAlt)
+  html = upsertMetaName(html, 'twitter:image', prerender.image.url)
+  html = upsertMetaName(html, 'twitter:image:alt', prerender.image.alt)
   if (prerender.canonicalUrl) html = upsertCanonical(html, prerender.canonicalUrl)
   if (prerender.structuredData)
     html = replaceOrInsert(
@@ -114,7 +118,7 @@ const buildHtml = (template, manifest, prerender) => {
       /<script\s+id="structured-data"\s+type="application\/ld\+json">.*?<\/script>/is,
       `<script id="structured-data" type="application/ld+json">${escapeJsonLd(prerender.structuredData)}</script>`
     )
-  html = html.replace(/<div id="root"><\/div>/, `<div id="root">${prerender.html}</div>`)
+  html = html.replace(/<div id="root"><\/div>/, () => `<div id="root">${prerender.html}</div>`)
 
   return html
 }
@@ -125,20 +129,23 @@ const writeRouteHtml = async (routePath, html) => {
   await mkdir(path.dirname(outputPath), { recursive: true })
   await writeFile(outputPath, html, 'utf8')
   // Static hosts resolve /tool and /tool/ through different files.
-  if (routePath !== '/') await writeFile(path.join(distDir, routePath.slice(1) + '.html'), html, 'utf8')
+  // A slug named "index" shares its .html alias with the gallery's directory index.
+  if (routePath !== '/' && !routePath.endsWith('/index'))
+    await writeFile(path.join(distDir, routePath.slice(1) + '.html'), html, 'utf8')
 }
 
 const main = async () => {
   const template = await readFile(templatePath, 'utf8')
   const manifest = JSON.parse(await readFile(path.join(distDir, '.vite', 'manifest.json'), 'utf8'))
-  const { render, ROUTE_SEO, routeAliases } = await import(pathToFileURL(ssrBundlePath).href)
+  const { render, ROUTE_SEO, routeAliases, themeRoutes } = await import(pathToFileURL(ssrBundlePath).href)
   const origin =
     process.env.AWS_BRANCH === 'develop'
       ? 'https://develop.yourddo.com'
       : process.env.SITE_URL || process.env.VITE_SITE_URL || 'https://yourddo.com'
 
+  const routes = [...ROUTE_SEO, ...themeRoutes]
   const canonicalUrls = await Promise.all(
-    ROUTE_SEO.map(async ({ path: routePath, noIndex }) => {
+    routes.map(async ({ path: routePath, noIndex }) => {
       const prerender = await render(routePath, origin)
       const html = buildHtml(template, manifest, prerender)
       await writeRouteHtml(routePath, html)
@@ -166,7 +173,7 @@ const main = async () => {
     'utf8'
   )
 
-  console.log(`Prerendered ${ROUTE_SEO.length} routes, ${routeAliases.length} aliases, and 404.html`)
+  console.log(`Prerendered ${routes.length} routes, ${routeAliases.length} aliases, and 404.html`)
 }
 
 try {
